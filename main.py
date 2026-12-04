@@ -42,7 +42,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.0.7"
+YURIUI_VERSION = "3.0.8"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1018,30 +1018,16 @@ class YuriUIWindow(QMainWindow):
                 self.webview.show()
 
     def _restore_active_icon(self):
-        if isinstance(self.active_icon_widget, QPushButton):
-            if self.active_icon_style:
-                self.active_icon_widget.setStyleSheet(self.active_icon_style)
-            if not self.active_icon_size.isEmpty():
-                self.active_icon_widget.setIconSize(self.active_icon_size)
-        self.active_icon_widget = None
-        self.active_icon_style = ""
+        pass
 
     def _prep_floating_icon(self, source_widget: QWidget | None):
-        if self.active_icon_widget is not None and self.active_icon_widget is not source_widget:
-            self._restore_active_icon()
         if isinstance(source_widget, QPushButton):
-            if self.active_icon_widget is not source_widget:
-                self.active_icon_style = source_widget.styleSheet()
-                self.active_icon_size = source_widget.iconSize()
             self.active_icon_widget = source_widget
             self.floating_icon.setIcon(source_widget.icon())
-            self.floating_icon.setIconSize(self.active_icon_size)
+            self.floating_icon.setIconSize(source_widget.iconSize())
             self.floating_icon.setText(source_widget.text())
             self.floating_icon.setFont(source_widget.font())
-            self.floating_icon.setStyleSheet(self.active_icon_style)
-            # Делаем оригинал невидимым БЕЗ hide(), чтобы layout дока и сетки не сдвигался!
-            source_widget.setStyleSheet("background: transparent; color: transparent; border: none;")
-            source_widget.setIconSize(QSize(0, 0))
+            self.floating_icon.setStyleSheet(source_widget.styleSheet())
             self.floating_icon.setGeometry(self.last_origin_rect)
             self.floating_icon.show()
             self.floating_icon.raise_()
@@ -1065,7 +1051,7 @@ class YuriUIWindow(QMainWindow):
 
     def _finish_floating_icon(self):
         self.floating_icon.hide()
-        self._restore_active_icon()
+        self.active_icon_widget = None
 
     def animate_to_view(self, view_name: str, source_widget: QWidget | None = None):
         if self.cc_open:
