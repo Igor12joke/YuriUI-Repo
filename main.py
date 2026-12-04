@@ -29,6 +29,7 @@ from PyQt6.QtWebChannel import QWebChannel
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWidgets import (
     QApplication,
+    QDialog,
     QFrame,
     QGraphicsOpacityEffect,
     QGridLayout,
@@ -42,7 +43,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.1.2"
+YURIUI_VERSION = "3.1.3"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -554,6 +555,7 @@ class YuriUIWindow(QMainWindow):
         self.cc_open = False
         self.current_view = "home"
         self.workers = []
+        self.last_store_items = []
         self.pending_ota_url = ""
         self.last_origin_rect = QRect(self.W // 2 - 40, self.H - 120, 80, 80)
 
@@ -716,6 +718,10 @@ class YuriUIWindow(QMainWindow):
         worker.start()
 
     def on_store_catalog_loaded(self, items: list, err: str):
+        self.last_store_items = items or []
+        self._render_store_list(err)
+
+    def _render_store_list(self, err: str = ""):
         while self.store_list_layout.count():
             it = self.store_list_layout.takeAt(0)
             if it.widget():
@@ -725,7 +731,10 @@ class YuriUIWindow(QMainWindow):
             self.store_status_lbl.setText(err)
             return
 
+        items = self.last_store_items
+        installed_map = {a["name"]: a for a in self.state.get("apps", [])}
         self.store_status_lbl.setText(f"Доступно программ: {len(items)}")
+
         for item in items:
             card = QFrame()
             card.setStyleSheet("background: rgba(255,255,255,0.14); border-radius: 18px;")
@@ -733,22 +742,71 @@ class YuriUIWindow(QMainWindow):
             c_lay.setContentsMargins(14, 12, 14, 12)
 
             info = QVBoxLayout()
-            t_lbl = QLabel(item["name"])
-            t_lbl.setFont(QFont("Sans", 13, QFont.Weight.Bold))
-            d_lbl = QLabel(item["desc"])
+            is_inst = item["name"] in installed_map
+
+            title_btn = QPushButton(item["name"])
+            title_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            title_btn.setStyleSheet("text-align: left; background: transparent; border: none; font-size: 14px; font-weight: bold; padding: 0;")
+            title_btn.clicked.connect(lambda _, it=item: self.show_store_details(it))
+
+            sub_txt = ("Установлено • " if is_inst else "") + (item["desc"] or "Нажми на имя для подробностей")
+            d_lbl = QLabel(sub_txt)
             d_lbl.setStyleSheet("font-size: 11px; opacity: 0.8;")
-            info.addWidget(t_lbl)
+            info.addWidget(title_btn)
             info.addWidget(d_lbl)
 
-            inst_btn = QPushButton("Установить")
-            inst_btn.setFixedHeight(38)
-            inst_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            inst_btn.setStyleSheet("background: #18bfa5; color: #071514; border-radius: 12px; padding: 0 14px; font-weight: bold;")
-            inst_btn.clicked.connect(lambda _, u=item["url"], n=item["name"]: self.install_from_github(u, n))
+            if is_inst:
+                act_btn = QPushButton("Открыть")
+                act_btn.setStyleSheet("background: #4c66f5; color: #fff; border-radius: 12px; padding: 0 14px; font-weight: bold;")
+                act_btn.clicked.connect(lambda _, app_obj=installed_map[item["name"]], b=None: self.launch_app(app_obj, self.dock_store_btn))
+            else:
+                act_btn = QPushButton("Установить")
+                act_btn.setStyleSheet("background: #18bfa5; color: #071514; border-radius: 12px; padding: 0 14px; font-weight: bold;")
+                act_btn.clicked.connect(lambda _, u=item["url"], n=item["name"]: self.install_from_github(u, n))
+            act_btn.setFixedHeight(38)
+            act_btn.setCursor(Qt.CursorShape.PointingHandCursor)
 
             c_lay.addLayout(info, 1)
-            c_lay.addWidget(inst_btn)
+            c_lay.addWidget(act_btn)
             self.store_list_layout.addWidget(card)
+
+    def show_store_details(self, item: dict):
+        installed_map = {a["name"]: a for a in self.state.get("apps", [])}
+        is_inst = item["name"] in installed_map
+        dlg = QDialog(self)
+        dlg.setWindowTitle(item["name"])
+        dlg.setFixedWidth(360)
+        lay = QVBoxLayout(dlg)
+        lay.setSpacing(10)
+
+        t_lbl = QLabel(item["name"])
+        t_lbl.setFont(QFont("Sans", 15, QFont.Weight.Bold))
+        st_lbl = QLabel("Статус: Установлено" if is_inst else "Статус: Не установлено")
+        d_lbl = QLabel(item.get("desc") or "Описание отсутствует")
+        d_lbl.setWordWrap(True)
+        u_lbl = QLabel(f"Пакет: {item.get('url', '')}")
+        u_lbl.setWordWrap(True)
+        u_lbl.setStyleSheet("font-size: 11px; opacity: 0.75;")
+
+        lay.addWidget(t_lbl)
+        lay.addWidget(st_lbl)
+        lay.addWidget(d_lbl)
+        lay.addWidget(u_lbl)
+
+        row = QHBoxLayout()
+        if is_inst:
+            b_open = QPushButton("Открыть")
+            b_open.clicked.connect(lambda: (dlg.accept(), self.launch_app(installed_map[item["name"]], self.dock_store_btn)))
+            b_re = QPushButton("Переустановить")
+            b_re.clicked.connect(lambda: (dlg.accept(), self.install_from_github(item["url"], item["name"])))
+            row.addWidget(b_open)
+            row.addWidget(b_re)
+        else:
+            b_inst = QPushButton("Установить")
+            b_inst.clicked.connect(lambda: (dlg.accept(), self.install_from_github(item["url"], item["name"])))
+            row.addWidget(b_inst)
+        lay.addLayout(row)
+        dlg.exec()
 
     def install_from_github(self, url: str, name: str):
         self.show_toast("YuriStore", f"Скачиваю {name}...")
@@ -763,6 +821,8 @@ class YuriUIWindow(QMainWindow):
             self.show_toast("YuriStore", f"Ошибка загрузки {name}: {err}")
             return
         self._install_ypkg_file(tmp_path, fallback_name=name)
+        if self.last_store_items:
+            self._render_store_list()
         try:
             os.remove(tmp_path)
         except Exception:
@@ -1004,6 +1064,8 @@ class YuriUIWindow(QMainWindow):
 
         if view_name == "settings":
             self.refresh_settings_apps()
+        if self.last_store_items:
+            self._render_store_list()
         elif view_name == "store":
             self.fetch_github_store()
 
@@ -1332,6 +1394,8 @@ class YuriUIWindow(QMainWindow):
         save_state(self.state)
         self.refresh_apps_grid()
         self.refresh_settings_apps()
+        if self.last_store_items:
+            self._render_store_list()
 
     def _clear_native_widget(self):
         if self.native_widget is not None:
