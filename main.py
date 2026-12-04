@@ -42,7 +42,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.1.1"
+YURIUI_VERSION = "3.1.2"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -297,7 +297,7 @@ class GitHubCatalogWorker(QThread):
             except Exception:
                 pass
 
-        for sub in ("", "apps"):
+        for sub in ("store_apps", ""):
             api_url = f"https://api.github.com/repos/{self.repo}/contents/{sub}".rstrip("/")
             try:
                 entries = self._fetch_json(api_url)
