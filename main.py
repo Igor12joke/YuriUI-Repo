@@ -42,7 +42,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.0.2"
+YURIUI_VERSION = "3.0.3"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -618,6 +618,10 @@ class YuriUIWindow(QMainWindow):
 
         # Bottom Gesture Pill
         self.view_anim = None
+        self.active_icon_widget = None
+        self.floating_icon = QPushButton(self.canvas)
+        self.floating_icon.hide()
+        self.floating_icon.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.gesture_pill = GesturePill(self.on_pill_start, self.on_pill_move, self.on_pill_end, self.canvas)
         self.gesture_pill.setGeometry(0, self.H - 28, self.W, 28)
 
@@ -973,6 +977,47 @@ class YuriUIWindow(QMainWindow):
             except Exception:
                 pass
             self.view_anim = None
+        self.active_icon_widget = None
+        self.floating_icon = QPushButton(self.canvas)
+        self.floating_icon.hide()
+        self.floating_icon.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def _prep_floating_icon(self, source_widget: QWidget | None):
+        if self.active_icon_widget is not None and self.active_icon_widget is not source_widget:
+            self.active_icon_widget.show()
+        self.active_icon_widget = source_widget
+        if isinstance(source_widget, QPushButton):
+            self.floating_icon.setIcon(source_widget.icon())
+            self.floating_icon.setIconSize(source_widget.iconSize())
+            self.floating_icon.setText(source_widget.text())
+            self.floating_icon.setFont(source_widget.font())
+            self.floating_icon.setStyleSheet(source_widget.styleSheet())
+            source_widget.hide()
+            self.floating_icon.setGeometry(self.last_origin_rect)
+            self.floating_icon.show()
+            self.floating_icon.raise_()
+        else:
+            self.floating_icon.hide()
+
+    def _sync_floating_icon(self, win_geo: QRect):
+        if not self.floating_icon.isVisible() or not isinstance(self.active_icon_widget, QPushButton):
+            return
+        full_h = max(1, self.H - 70)
+        t = max(0.0, min(1.0, (win_geo.height() - self.last_origin_rect.height()) / max(1, full_h - self.last_origin_rect.height())))
+        iw = int(self.last_origin_rect.width() + (96 - self.last_origin_rect.width()) * t * 0.4)
+        ih = int(self.last_origin_rect.height() + (96 - self.last_origin_rect.height()) * t * 0.4)
+        ix = win_geo.center().x() - iw // 2
+        iy = win_geo.y() + int((win_geo.height() - ih) * (0.5 - 0.15 * t))
+        self.floating_icon.setGeometry(ix, iy, iw, ih)
+        self.floating_icon.raise_()
+        self.status_bar.raise_()
+        self.gesture_pill.raise_()
+
+    def _finish_floating_icon(self):
+        self.floating_icon.hide()
+        if self.active_icon_widget is not None:
+            self.active_icon_widget.show()
+            self.active_icon_widget = None
 
     def animate_to_view(self, view_name: str, source_widget: QWidget | None = None):
         if self.cc_open:
@@ -1002,6 +1047,7 @@ class YuriUIWindow(QMainWindow):
         else:
             start_geo = self._source_rect_for_widget(source_widget)
             self.last_origin_rect = start_geo
+            self._prep_floating_icon(source_widget)
 
         self.current_view = view_name
         end_geo = QRect(0, 42, self.W, self.H - 70)
@@ -1020,6 +1066,8 @@ class YuriUIWindow(QMainWindow):
         curve = QEasingCurve(QEasingCurve.Type.OutBack)
         curve.setOvershoot(0.55)
         anim.setEasingCurve(curve)
+        anim.valueChanged.connect(lambda val: self._sync_floating_icon(val))
+        anim.finished.connect(lambda: self.floating_icon.hide() if self.view_anim is anim else None)
         self.view_anim = anim
         anim.start()
 
@@ -1027,6 +1075,9 @@ class YuriUIWindow(QMainWindow):
         if self.cc_open or self.current_view == "home":
             return
         self._stop_view_anim()
+        if isinstance(self.active_icon_widget, QPushButton):
+            self.floating_icon.show()
+            self.floating_icon.raise_()
 
     def on_pill_move(self, dx: float, dy: float):
         if self.cc_open or self.current_view == "home":
@@ -1043,6 +1094,7 @@ class YuriUIWindow(QMainWindow):
         nx = max(-40, min(self.W - nw + 40, cx - nw // 2))
         ny = max(42, min(self.H - 90, cy - nh // 2))
         cur.setGeometry(nx, ny, nw, nh)
+        self._sync_floating_icon(cur.geometry())
 
     def on_pill_end(self, dx: float, dy: float):
         if self.cc_open:
@@ -1065,6 +1117,8 @@ class YuriUIWindow(QMainWindow):
             curve = QEasingCurve(QEasingCurve.Type.OutBack)
             curve.setOvershoot(0.75)
             anim.setEasingCurve(curve)
+            anim.valueChanged.connect(lambda val: self._sync_floating_icon(val))
+            anim.finished.connect(lambda: self.floating_icon.hide() if self.view_anim is anim else None)
             self.view_anim = anim
             anim.start()
 
@@ -1079,16 +1133,22 @@ class YuriUIWindow(QMainWindow):
             return
         self._stop_view_anim()
 
+        if isinstance(self.active_icon_widget, QPushButton):
+            self.floating_icon.show()
+            self.floating_icon.raise_()
+
         anim = QPropertyAnimation(cur, b"geometry", self)
         anim.setDuration(320)
         anim.setStartValue(cur.geometry())
         anim.setEndValue(self.last_origin_rect)
         anim.setEasingCurve(QEasingCurve.Type.OutQuint)
+        anim.valueChanged.connect(lambda val: self._sync_floating_icon(val))
 
         def finish_close():
             if self.view_anim is not anim:
                 return
             cur.hide()
+            self._finish_floating_icon()
             if cur is self.app_view:
                 self.webview.setHtml("")
                 self._clear_native_widget()
