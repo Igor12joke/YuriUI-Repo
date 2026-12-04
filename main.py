@@ -42,13 +42,104 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.0.1"
+YURIUI_VERSION = "3.0.2"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
+
+
+WALLET_SKINS = [
+    ("Genshin Impact", """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 210">
+      <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#141b4d"/><stop offset="100%" stop-color="#3b2678"/></linearGradient></defs>
+      <rect width="400" height="210" rx="22" fill="url(#g)" stroke="#f5d57a" stroke-width="3"/>
+      <circle cx="320" cy="50" r="2.5" fill="#fff"/><circle cx="280" cy="34" r="1.8" fill="#fff"/><circle cx="360" cy="82" r="2" fill="#f5d57a"/>
+      <polygon points="315,58 332,96 370,113 332,130 315,168 298,130 260,113 298,96" fill="#7cf7ff" stroke="#ffffff" stroke-width="2.5"/>
+      <text x="26" y="44" fill="#f5d57a" font-family="sans-serif" font-size="18" font-weight="bold">GENSHIN IMPACT</text>
+      <text x="26" y="66" fill="#cbd5ff" font-family="sans-serif" font-size="11">TEYVAT TRAVELER PASS</text>
+      <text x="26" y="182" fill="#f5d57a" font-family="sans-serif" font-size="12" font-weight="bold">PRIMOGEM EDITION</text>
+    </svg>"""),
+    ("Minecraft", """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 210">
+      <rect width="400" height="210" rx="22" fill="#1b2b1a" stroke="#56d364" stroke-width="3"/>
+      <rect x="275" y="45" width="90" height="90" rx="8" fill="#2d4a2b" stroke="#56d364" stroke-width="2"/>
+      <rect x="292" y="62" width="56" height="56" fill="#46e6d4"/>
+      <rect x="304" y="74" width="20" height="20" fill="#a8fff5"/>
+      <text x="26" y="44" fill="#56d364" font-family="monospace" font-size="19" font-weight="bold">MINECRAFT</text>
+      <text x="26" y="66" fill="#b6e3bd" font-family="monospace" font-size="11">DIAMOND BLOCK CLUB</text>
+      <text x="26" y="182" fill="#46e6d4" font-family="monospace" font-size="12" font-weight="bold">CRAFT // SURVIVAL</text>
+    </svg>"""),
+    ("Garrys Mod", """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 210">
+      <rect width="400" height="210" rx="22" fill="#0d2347" stroke="#2d9cff" stroke-width="3"/>
+      <rect x="276" y="46" width="94" height="94" rx="18" fill="#1688ff"/>
+      <text x="323" y="114" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="64" font-weight="bold">g</text>
+      <line x1="26" y1="125" x2="265" y2="95" stroke="#5ce1ff" stroke-width="3" stroke-dasharray="8 6"/>
+      <text x="26" y="44" fill="#ffffff" font-family="sans-serif" font-size="18" font-weight="bold">GARRY'S MOD</text>
+      <text x="26" y="66" fill="#8fd3ff" font-family="sans-serif" font-size="11">SANDBOX // PHYSGUN</text>
+      <text x="26" y="182" fill="#5ce1ff" font-family="sans-serif" font-size="12" font-weight="bold">SOURCE ENGINE</text>
+    </svg>"""),
+    ("Half-Life 2", """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 210">
+      <rect width="400" height="210" rx="22" fill="#1f1812" stroke="#ff7a18" stroke-width="3"/>
+      <circle cx="318" cy="105" r="52" fill="#2b2016" stroke="#ff7a18" stroke-width="5"/>
+      <text x="318" y="128" text-anchor="middle" fill="#ff7a18" font-family="sans-serif" font-size="64" font-weight="bold">λ</text>
+      <text x="26" y="44" fill="#ff7a18" font-family="sans-serif" font-size="19" font-weight="bold">HALF-LIFE 2</text>
+      <text x="26" y="66" fill="#e0b589" font-family="sans-serif" font-size="11">CITY 17 // BLACK MESA</text>
+      <text x="26" y="182" fill="#ff9e44" font-family="sans-serif" font-size="12" font-weight="bold">HEV SUIT MK V</text>
+    </svg>"""),
+    ("ULTRAKILL", """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 210">
+      <rect width="400" height="210" rx="22" fill="#1a060b" stroke="#ff2e55" stroke-width="3"/>
+      <polygon points="270,55 365,55 340,145 295,145" fill="#1e3c8c" stroke="#ffd426" stroke-width="3"/>
+      <circle cx="318" cy="96" r="18" fill="#ffd426"/>
+      <text x="26" y="44" fill="#ff2e55" font-family="sans-serif" font-size="20" font-weight="bold">ULTRAKILL</text>
+      <text x="26" y="66" fill="#ff99ad" font-family="sans-serif" font-size="11">MANKIND IS DEAD // BLOOD IS FUEL</text>
+      <text x="26" y="182" fill="#ffd426" font-family="sans-serif" font-size="12" font-weight="bold">SUPREME MACHINE V1</text>
+    </svg>"""),
+    ("GTA V", """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 210">
+      <defs><linearGradient id="gta" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#143b24"/><stop offset="100%" stop-color="#0b1824"/></linearGradient></defs>
+      <rect width="400" height="210" rx="22" fill="url(#gta)" stroke="#4ade80" stroke-width="3"/>
+      <circle cx="325" cy="96" r="46" fill="#f97316" fill-opacity="0.85"/>
+      <rect x="270" y="114" width="110" height="32" fill="#0b1824" fill-opacity="0.7"/>
+      <text x="26" y="46" fill="#4ade80" font-family="sans-serif" font-size="21" font-weight="bold">GRAND THEFT AUTO V</text>
+      <text x="26" y="68" fill="#bbf7d0" font-family="sans-serif" font-size="11">LOS SANTOS // VINEWOOD</text>
+      <text x="26" y="182" fill="#4ade80" font-family="sans-serif" font-size="12" font-weight="bold">MAZE BANK VIP</text>
+    </svg>"""),
+    ("Terraria", """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 210">
+      <rect width="400" height="210" rx="22" fill="#0d2538" stroke="#38bdf8" stroke-width="3"/>
+      <path d="M275 125 L365 125 L350 155 L290 155 Z" fill="#7c4a2d"/>
+      <rect x="272" y="115" width="96" height="12" rx="4" fill="#22c55e"/>
+      <circle cx="320" cy="82" r="24" fill="#22c55e" stroke="#86efac" stroke-width="3"/>
+      <text x="26" y="44" fill="#38bdf8" font-family="sans-serif" font-size="20" font-weight="bold">TERRARIA</text>
+      <text x="26" y="66" fill="#bae6fd" font-family="sans-serif" font-size="11">DIG // FIGHT // EXPLORE</text>
+      <text x="26" y="182" fill="#4ade80" font-family="sans-serif" font-size="12" font-weight="bold">FLOATING ISLAND</text>
+    </svg>"""),
+    ("Cyberpunk 2077", """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 210">
+      <rect width="400" height="210" rx="22" fill="#171408" stroke="#facc15" stroke-width="3"/>
+      <rect x="268" y="48" width="102" height="102" rx="14" fill="#facc15"/>
+      <polygon points="295,66 345,66 320,104 345,104 295,138 312,104 290,104" fill="#0ea5e9"/>
+      <text x="26" y="44" fill="#facc15" font-family="sans-serif" font-size="19" font-weight="bold">CYBERPUNK 2077</text>
+      <text x="26" y="66" fill="#38bdf8" font-family="sans-serif" font-size="11">NIGHT CITY // SAMURAI</text>
+      <text x="26" y="182" fill="#facc15" font-family="sans-serif" font-size="12" font-weight="bold">EDGERUNNER PASS</text>
+    </svg>"""),
+    ("Portal", """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 210">
+      <rect width="400" height="210" rx="22" fill="#121821" stroke="#38bdf8" stroke-width="3"/>
+      <ellipse cx="288" cy="105" rx="22" ry="48" fill="none" stroke="#38bdf8" stroke-width="6"/>
+      <ellipse cx="348" cy="105" rx="22" ry="48" fill="none" stroke="#fb923c" stroke-width="6"/>
+      <text x="26" y="44" fill="#ffffff" font-family="sans-serif" font-size="20" font-weight="bold">PORTAL 2</text>
+      <text x="26" y="66" fill="#94a3b8" font-family="sans-serif" font-size="11">APERTURE SCIENCE</text>
+      <text x="26" y="182" fill="#fb923c" font-family="sans-serif" font-size="12" font-weight="bold">TEST SUBJECT PASS</text>
+    </svg>"""),
+    ("BytesFree Cloud", """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 210">
+      <defs><linearGradient id="bf" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#172347"/><stop offset="100%" stop-color="#0b1020"/></linearGradient></defs>
+      <rect width="400" height="210" rx="22" fill="url(#bf)" stroke="#38e2c7" stroke-width="3"/>
+      <polygon points="322,52 368,78 368,132 322,158 276,132 276,78" fill="none" stroke="#38e2c7" stroke-width="5"/>
+      <polygon points="308,84 344,105 308,126" fill="#6c8cff"/>
+      <text x="26" y="44" fill="#38e2c7" font-family="sans-serif" font-size="20" font-weight="bold">BYTESFREE CLOUD</text>
+      <text x="26" y="66" fill="#cbd5ff" font-family="sans-serif" font-size="11">CLOUD GAMING // TURBOWARP</text>
+      <text x="26" y="182" fill="#6c8cff" font-family="sans-serif" font-size="12" font-weight="bold">PRO // PREMIUM ACCESS</text>
+    </svg>"""),
+]
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "yuriui_data"
 ICONS_DIR = DATA_DIR / "icons"
+SKINS_DIR = DATA_DIR / "skins"
 STATE_FILE = DATA_DIR / "state.json"
 
 
@@ -64,6 +155,7 @@ def load_state() -> dict:
             pass
     st = {
         "balance": 576,
+        "wallet_skin": 0,
         "wallet_id": f"{random.randint(100, 999)} {random.randint(100, 999)}",
         "dark_theme": False,
         "clock_24h": True,
@@ -677,31 +769,42 @@ class YuriUIWindow(QMainWindow):
 
     def build_wallet_view(self):
         lay = QVBoxLayout(self.wallet_view)
-        lay.setContentsMargins(24, 34, 24, 24)
-        lay.setSpacing(18)
+        lay.setContentsMargins(24, 28, 24, 24)
+        lay.setSpacing(14)
 
-        card = QFrame()
-        card.setFixedHeight(210)
-        card.setStyleSheet(
-            "background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #1d0d4a, stop:0.55 #4d1970, stop:1 #cf2b6f);"
-            "border-radius: 22px; border: 2px solid #38e2c7;"
-        )
-        c_lay = QVBoxLayout(card)
-        c_lay.setContentsMargins(22, 20, 22, 20)
-        lbl_top = QLabel("ARCADE PASS\nHIGH SCORE CLUB")
-        lbl_top.setStyleSheet("color: #38e2c7; font-weight: bold; font-size: 14px; background: transparent;")
-        lbl_bot = QLabel("INSERT COIN")
-        lbl_bot.setStyleSheet("color: rgba(255,255,255,0.8); font-size: 11px; background: transparent;")
-        c_lay.addWidget(lbl_top)
-        c_lay.addStretch()
-        c_lay.addWidget(lbl_bot)
-        lay.addWidget(card)
+        self.wallet_card_lbl = QLabel()
+        self.wallet_card_lbl.setFixedSize(400, 210)
+        self.wallet_card_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lay.addWidget(self.wallet_card_lbl, 0, Qt.AlignmentFlag.AlignCenter)
+
+        nav = QHBoxLayout()
+        btn_prev = QPushButton("<")
+        btn_next = QPushButton(">")
+        self.skin_name_lbl = QLabel("Genshin Impact")
+        self.skin_name_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.skin_name_lbl.setFont(QFont("Sans", 11, QFont.Weight.Bold))
+        for b in (btn_prev, btn_next):
+            b.setFixedSize(42, 34)
+            b.setStyleSheet("background: rgba(255,255,255,0.22); border-radius: 10px; font-weight: bold;")
+        btn_prev.clicked.connect(lambda: self.switch_wallet_skin(-1))
+        btn_next.clicked.connect(lambda: self.switch_wallet_skin(1))
+        nav.addWidget(btn_prev)
+        nav.addWidget(self.skin_name_lbl, 1)
+        nav.addWidget(btn_next)
+        lay.addLayout(nav)
 
         self.wallet_bal_lbl = QLabel("Your Balance : 576 YP")
         self.wallet_bal_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.wallet_bal_lbl.setFont(QFont("Sans", 18, QFont.Weight.Bold))
         lay.addWidget(self.wallet_bal_lbl)
         lay.addStretch()
+
+    def switch_wallet_skin(self, delta: int):
+        idx = int(self.state.get("wallet_skin", 0))
+        idx = (idx + delta) % len(WALLET_SKINS)
+        self.state["wallet_skin"] = idx
+        save_state(self.state)
+        self.refresh_wallet()
 
     def build_settings_view(self):
         lay = QVBoxLayout(self.settings_view)
@@ -1094,6 +1197,14 @@ class YuriUIWindow(QMainWindow):
 
     def refresh_wallet(self):
         self.wallet_bal_lbl.setText(f"Your Balance : {self.state['balance']} YP")
+        idx = int(self.state.get("wallet_skin", 0)) % len(WALLET_SKINS)
+        name, svg_code = WALLET_SKINS[idx]
+        SKINS_DIR.mkdir(parents=True, exist_ok=True)
+        svg_path = SKINS_DIR / f"skin_{idx}.svg"
+        svg_path.write_text(svg_code, encoding="utf-8")
+        pm = QIcon(str(svg_path)).pixmap(400, 210)
+        self.wallet_card_lbl.setPixmap(pm)
+        self.skin_name_lbl.setText(f"{name} ({idx + 1}/{len(WALLET_SKINS)})")
 
     def _install_ypkg_file(self, path: str, fallback_name=""):
         try:
