@@ -1,5 +1,5 @@
 {
-  "version": "3.0.8",
-  "changelog": "Упрощённая копия иконки для перехода к окну без изменения оригинальных кнопок дока",
+  "version": "3.0.9",
+  "changelog": "Чистый морфинг окна из иконки и обратно в иконку без лишних дубликатов",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
