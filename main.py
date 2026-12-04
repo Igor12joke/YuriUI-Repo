@@ -42,7 +42,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.0.6"
+YURIUI_VERSION = "3.0.7"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -663,6 +663,7 @@ class YuriUIWindow(QMainWindow):
         b_set = QPushButton("Set")
         b_wal = QPushButton("Pay")
         b_store = QPushButton("App")
+        self.dock_store_btn = b_store
         for b in (b_set, b_wal, b_store):
             b.setFixedSize(58, 58)
             b.setFont(QFont("Sans", 13, QFont.Weight.Bold))
@@ -855,9 +856,17 @@ class YuriUIWindow(QMainWindow):
         row_ota.addWidget(self.btn_ota_install)
         lay.addLayout(row_ota)
 
-        self.settings_apps_box = QVBoxLayout()
-        lay.addLayout(self.settings_apps_box)
-        lay.addStretch()
+        scroll_set = QScrollArea()
+        scroll_set.setWidgetResizable(True)
+        scroll_set.setFrameShape(QFrame.Shape.NoFrame)
+        scroll_set.setStyleSheet("background: transparent;")
+        set_apps_widget = QWidget()
+        set_apps_widget.setStyleSheet("background: transparent;")
+        self.settings_apps_box = QVBoxLayout(set_apps_widget)
+        self.settings_apps_box.setSpacing(8)
+        self.settings_apps_box.setAlignment(Qt.AlignmentFlag.AlignTop)
+        scroll_set.setWidget(set_apps_widget)
+        lay.addWidget(scroll_set, 1)
 
     def build_app_view(self):
         self.app_layout = QVBoxLayout(self.app_view)
@@ -868,14 +877,18 @@ class YuriUIWindow(QMainWindow):
         self.channel.registerObject("yuriBridge", self.bridge)
         self.webview.page().setWebChannel(self.channel)
         self.native_widget = None
+        self.webview_snapshot = QLabel()
+        self.webview_snapshot.setScaledContents(True)
+        self.webview_snapshot.hide()
         self.app_layout.addWidget(self.webview)
+        self.app_layout.addWidget(self.webview_snapshot)
 
     def build_control_center(self):
         # Плитки позиционируются абсолютно, чтобы красиво лететь из батарейки (Circ Out)
         self.cc_tiles = []
         specs = [
             ("Wi-Fi", QRect(32, 92, 180, 68), lambda: self.show_toast("Control Center", "Wi-Fi: Connected")),
-            ("Store", QRect(226, 92, 96, 68), lambda: self.animate_to_view("store")),
+            ("Store", QRect(226, 92, 96, 68), lambda: self.animate_to_view("store", self.dock_store_btn)),
             ("Theme", QRect(334, 92, 96, 68), self.toggle_theme),
         ]
         for text, target_rect, cb in specs:
@@ -990,6 +1003,20 @@ class YuriUIWindow(QMainWindow):
         self.floating_icon.hide()
         self.floating_icon.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
 
+    def _freeze_webview_for_anim(self):
+        if self.current_view == "app" and self.webview.isVisible():
+            snap = self.webview.grab()
+            self.webview_snapshot.setPixmap(snap)
+            self.webview.hide()
+            self.webview_snapshot.show()
+
+    def _unfreeze_webview(self):
+        if self.webview_snapshot.isVisible():
+            self.webview_snapshot.hide()
+            self.webview_snapshot.clear()
+            if self.native_widget is None:
+                self.webview.show()
+
     def _restore_active_icon(self):
         if isinstance(self.active_icon_widget, QPushButton):
             if self.active_icon_style:
@@ -1044,6 +1071,7 @@ class YuriUIWindow(QMainWindow):
         if self.cc_open:
             self.close_cc()
         self._stop_view_anim()
+        self._unfreeze_webview()
 
         views = {
             "home": self.home_view,
@@ -1062,7 +1090,6 @@ class YuriUIWindow(QMainWindow):
         elif view_name == "store":
             self.fetch_github_store()
 
-        # Если открываем заново уже закрывающееся окно — подхватываем его текущую позицию!
         if self.current_view == view_name and target.isVisible():
             start_geo = target.geometry()
         else:
@@ -1073,6 +1100,7 @@ class YuriUIWindow(QMainWindow):
         self.current_view = view_name
         end_geo = QRect(0, 42, self.W, self.H - 70)
 
+        target.setMinimumSize(0, 0)
         target.setGeometry(start_geo)
         target.show()
         target.raise_()
@@ -1081,14 +1109,30 @@ class YuriUIWindow(QMainWindow):
         self.toast_banner.raise_()
 
         anim = QPropertyAnimation(target, b"geometry", self)
-        anim.setDuration(420)
+        anim.setDuration(380)
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
         curve = QEasingCurve(QEasingCurve.Type.OutBack)
-        curve.setOvershoot(0.55)
+        curve.setOvershoot(0.5)
         anim.setEasingCurve(curve)
-        anim.valueChanged.connect(lambda val: self._sync_floating_icon(val))
-        anim.finished.connect(lambda: self.floating_icon.hide() if self.view_anim is anim else None)
+
+        if isinstance(self.active_icon_widget, QPushButton):
+            icon_end = QRect(end_geo.center().x() - 48, end_geo.y() + 140, 96, 96)
+            ianim = QPropertyAnimation(self.floating_icon, b"geometry", self)
+            ianim.setDuration(260)
+            ianim.setStartValue(self.floating_icon.geometry())
+            ianim.setEndValue(icon_end)
+            ianim.setEasingCurve(QEasingCurve.Type.OutExpo)
+            ianim.finished.connect(lambda: self.floating_icon.hide() if self.icon_anim is ianim else None)
+            self.icon_anim = ianim
+            ianim.start()
+
+        def on_open_done():
+            if self.view_anim is anim:
+                self.floating_icon.hide()
+                self.view_anim = None
+
+        anim.finished.connect(on_open_done)
         self.view_anim = anim
         anim.start()
 
@@ -1096,6 +1140,7 @@ class YuriUIWindow(QMainWindow):
         if self.cc_open or self.current_view == "home":
             return
         self._stop_view_anim()
+        self._freeze_webview_for_anim()
         if isinstance(self.active_icon_widget, QPushButton):
             self.floating_icon.show()
             self.floating_icon.raise_()
@@ -1106,6 +1151,9 @@ class YuriUIWindow(QMainWindow):
         cur = self._active_target_widget()
         if not cur:
             return
+        cur.setMinimumSize(0, 0)
+        if cur.layout():
+            cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetNoConstraint)
         progress = max(0.0, min(1.0, dy / 320.0))
         scale = 1.0 - progress * 0.55
         nw = max(90, int(self.W * scale))
@@ -1123,7 +1171,6 @@ class YuriUIWindow(QMainWindow):
             return
         if self.current_view == "home":
             return
-        # Тап или свайп вверх > 65px -> закрываем в иконку; иначе пружиним обратно на весь экран
         if dy > 65 or (abs(dx) < 8 and abs(dy) <= 8):
             self.gesture_go_home()
         else:
@@ -1132,14 +1179,20 @@ class YuriUIWindow(QMainWindow):
                 return
             self._stop_view_anim()
             anim = QPropertyAnimation(cur, b"geometry", self)
-            anim.setDuration(320)
+            anim.setDuration(300)
             anim.setStartValue(cur.geometry())
             anim.setEndValue(QRect(0, 42, self.W, self.H - 70))
             curve = QEasingCurve(QEasingCurve.Type.OutBack)
-            curve.setOvershoot(0.75)
+            curve.setOvershoot(0.7)
             anim.setEasingCurve(curve)
-            anim.valueChanged.connect(lambda val: self._sync_floating_icon(val))
-            anim.finished.connect(lambda: self.floating_icon.hide() if self.view_anim is anim else None)
+
+            def on_spring_done():
+                self.floating_icon.hide()
+                self._unfreeze_webview()
+                if self.view_anim is anim:
+                    self.view_anim = None
+
+            anim.finished.connect(on_spring_done)
             self.view_anim = anim
             anim.start()
 
@@ -1155,6 +1208,7 @@ class YuriUIWindow(QMainWindow):
             self._finish_floating_icon()
             return
         self._stop_view_anim()
+        self._freeze_webview_for_anim()
 
         cur.setMinimumSize(0, 0)
         if cur.layout():
@@ -1163,14 +1217,12 @@ class YuriUIWindow(QMainWindow):
         start_rect = cur.geometry()
         end_rect = self.last_origin_rect
 
-        # Анимация самого окна обратно в иконку
         anim = QPropertyAnimation(cur, b"geometry", self)
-        anim.setDuration(280)
+        anim.setDuration(260)
         anim.setStartValue(start_rect)
         anim.setEndValue(end_rect)
         anim.setEasingCurve(QEasingCurve.Type.OutQuint)
 
-        # Отдельная прямая анимация плавающей иконки из центра окна прямо в её место в доке/сетке
         if isinstance(self.active_icon_widget, QPushButton):
             icon_start = self.floating_icon.geometry() if self.floating_icon.isVisible() else QRect(
                 start_rect.center().x() - 40, start_rect.center().y() - 40, 80, 80
@@ -1182,7 +1234,7 @@ class YuriUIWindow(QMainWindow):
             self.gesture_pill.raise_()
 
             ianim = QPropertyAnimation(self.floating_icon, b"geometry", self)
-            ianim.setDuration(280)
+            ianim.setDuration(260)
             ianim.setStartValue(icon_start)
             ianim.setEndValue(end_rect)
             ianim.setEasingCurve(QEasingCurve.Type.OutQuint)
@@ -1191,17 +1243,19 @@ class YuriUIWindow(QMainWindow):
 
         def finish_close():
             cur.hide()
+            self._unfreeze_webview()
             self._finish_floating_icon()
             if cur is self.app_view:
                 self.webview.setHtml("")
                 self._clear_native_widget()
             self.home_view.show()
             self.current_view = "home"
-            if self.view_anim is anim:
-                self.view_anim = None
+            self.view_anim = None
             self.icon_anim = None
 
         anim.finished.connect(finish_close)
+        # Страховка на случай прерывания анимации: через 280мс гарантированно убираем floating_icon, если уже дома
+        QTimer.singleShot(280, lambda: self._finish_floating_icon() if self.current_view == "home" else None)
         self.view_anim = anim
         anim.start()
 
