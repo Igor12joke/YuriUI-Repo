@@ -43,7 +43,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.1.4"
+YURIUI_VERSION = "3.1.5"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -561,27 +561,27 @@ class YuriUIWindow(QMainWindow):
 
         # Home View
         self.home_view = QWidget(self.canvas)
-        self.home_view.setGeometry(0, 42, self.W, self.H - 70)
+        self.home_view.setGeometry(0, 40, self.W, self.H - 68)
         self.build_home_view()
 
         # App Views with explicit solid/glass backgrounds so apps never lose background!
         self.wallet_view = QFrame(self.canvas)
-        self.wallet_view.setGeometry(0, 42, self.W, self.H - 70)
+        self.wallet_view.setGeometry(0, 40, self.W, self.H - 68)
         self.wallet_view.hide()
         self.build_wallet_view()
 
         self.store_view = QFrame(self.canvas)
-        self.store_view.setGeometry(0, 42, self.W, self.H - 70)
+        self.store_view.setGeometry(0, 40, self.W, self.H - 68)
         self.store_view.hide()
         self.build_store_view()
 
         self.settings_view = QFrame(self.canvas)
-        self.settings_view.setGeometry(0, 42, self.W, self.H - 70)
+        self.settings_view.setGeometry(0, 40, self.W, self.H - 68)
         self.settings_view.hide()
         self.build_settings_view()
 
         self.app_view = QFrame(self.canvas)
-        self.app_view.setGeometry(0, 42, self.W, self.H - 70)
+        self.app_view.setGeometry(0, 40, self.W, self.H - 68)
         self.app_view.hide()
         self.build_app_view()
 
@@ -1078,7 +1078,7 @@ class YuriUIWindow(QMainWindow):
             self.last_origin_rect = start_geo
 
         self.current_view = view_name
-        end_geo = QRect(0, 42, self.W, self.H - 70)
+        end_geo = QRect(0, 40, self.W, self.H - 68)
 
         target.setMinimumSize(0, 0)
         if target.layout():
@@ -1099,6 +1099,8 @@ class YuriUIWindow(QMainWindow):
         anim.setEasingCurve(curve)
         def on_open_done():
             target.setGeometry(end_geo)
+            self.status_bar.raise_()
+            self.gesture_pill.raise_()
             if target.layout():
                 target.layout().activate()
             if target is self.app_view and self.native_widget is None:
@@ -1127,9 +1129,9 @@ class YuriUIWindow(QMainWindow):
         progress = max(0.0, min(1.0, dy / 320.0))
         scale = 1.0 - progress * 0.55
         nw = max(90, int(self.W * scale))
-        nh = max(140, int((self.H - 70) * scale))
+        nh = max(140, int((self.H - 68) * scale))
         cx = int(self.W / 2 + dx * 0.85)
-        cy = int(42 + (self.H - 70) / 2 - dy * 0.72)
+        cy = int(40 + (self.H - 68) / 2 - dy * 0.72)
         nx = max(-40, min(self.W - nw + 40, cx - nw // 2))
         ny = max(42, min(self.H - 90, cy - nh // 2))
         cur.setGeometry(nx, ny, nw, nh)
@@ -1150,7 +1152,7 @@ class YuriUIWindow(QMainWindow):
             anim = QPropertyAnimation(cur, b"geometry", self)
             anim.setDuration(300)
             anim.setStartValue(cur.geometry())
-            anim.setEndValue(QRect(0, 42, self.W, self.H - 70))
+            anim.setEndValue(QRect(0, 40, self.W, self.H - 68))
             curve = QEasingCurve(QEasingCurve.Type.OutBack)
             curve.setOvershoot(0.65)
             anim.setEasingCurve(curve)
@@ -1290,11 +1292,9 @@ class YuriUIWindow(QMainWindow):
         self.canvas.set_dark(dark)
         fg = "#f3f6ff" if dark else "#1b1c20"
         panel_bg = "#141824" if dark else "#dfe4ef"
-        for panel in (self.wallet_view, self.store_view, self.settings_view, self.app_view):
-            panel.setMinimumSize(0, 0)
-            if panel.layout():
-                panel.layout().setSizeConstraint(panel.layout().SizeConstraint.SetNoConstraint)
+        for panel in (self.wallet_view, self.store_view, self.settings_view):
             panel.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 26px; }} QLabel {{ background: transparent; color: {fg}; }}")
+        self.app_view.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 0px; }} QLabel {{ background: transparent; color: {fg}; }}")
         self.clock_lbl.setStyleSheet(f"color: {fg}; background: transparent;")
         self.wallet_bal_lbl.setStyleSheet(f"color: {fg}; background: transparent;")
         self.store_status_lbl.setStyleSheet(f"color: {fg}; font-size: 12px; background: transparent;")
