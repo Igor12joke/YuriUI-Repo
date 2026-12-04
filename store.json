@@ -1,0 +1,12 @@
+[
+  {
+    "name": "YP Catcher",
+    "desc": "Неоновая аркада с заработком YP",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/yp_catcher.ypkg"
+  },
+  {
+    "name": "BytesFree",
+    "desc": "Облачный гейминг клиент с покупкой тарифов",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/bytesfree.ypkg"
+  }
+]

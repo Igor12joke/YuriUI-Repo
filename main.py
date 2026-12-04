@@ -42,8 +42,8 @@ from PyQt6.QtWidgets import (
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
 YURIUI_VERSION = "3.0.0"
-STORE_GITHUB_REPO = "OWNER/REPO"
-OTA_GITHUB_REPO = "OWNER/REPO"
+STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
+OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "yuriui_data"
