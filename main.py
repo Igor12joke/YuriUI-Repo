@@ -1,6 +1,7 @@
 import json
 import os
 import random
+import subprocess
 import sys
 import tempfile
 import time
@@ -41,7 +42,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.0.0"
+YURIUI_VERSION = "3.0.1"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1058,12 +1059,16 @@ class YuriUIWindow(QMainWindow):
         w.finished.connect(lambda: self.workers.remove(w) if w in self.workers else None)
         w.start()
 
+    def _restart_app(self):
+        subprocess.Popen([sys.executable, str(BASE_DIR / "main.py")], cwd=str(BASE_DIR))
+        QApplication.quit()
+
     def on_ota_installed(self, ok: bool, msg: str):
         self.ota_status_lbl.setText(msg)
         self.btn_ota_install.setEnabled(True)
         if ok:
             self.show_toast("Updates", msg)
-            QTimer.singleShot(1200, lambda: os.execv(sys.executable, [sys.executable] + sys.argv))
+            QTimer.singleShot(1000, self._restart_app)
 
     def toggle_clock(self):
         self.state["clock_24h"] = not self.state.get("clock_24h", True)
