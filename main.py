@@ -42,7 +42,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.1.0"
+YURIUI_VERSION = "3.1.1"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -870,11 +870,7 @@ class YuriUIWindow(QMainWindow):
         self.channel.registerObject("yuriBridge", self.bridge)
         self.webview.page().setWebChannel(self.channel)
         self.native_widget = None
-        self.webview_snapshot = QLabel()
-        self.webview_snapshot.setScaledContents(True)
-        self.webview_snapshot.hide()
         self.app_layout.addWidget(self.webview)
-        self.app_layout.addWidget(self.webview_snapshot)
 
     def build_control_center(self):
         # Плитки позиционируются абсолютно, чтобы красиво лететь из батарейки (Circ Out)
@@ -989,25 +985,10 @@ class YuriUIWindow(QMainWindow):
                     pass
                 setattr(self, a_name, None)
 
-    def _freeze_webview_for_anim(self):
-        if self.current_view == "app" and self.webview.isVisible():
-            snap = self.webview.grab()
-            self.webview_snapshot.setPixmap(snap)
-            self.webview.hide()
-            self.webview_snapshot.show()
-
-    def _unfreeze_webview(self):
-        if self.webview_snapshot.isVisible():
-            self.webview_snapshot.hide()
-            self.webview_snapshot.clear()
-            if self.native_widget is None:
-                self.webview.show()
-
     def animate_to_view(self, view_name: str, source_widget: QWidget | None = None):
         if self.cc_open:
             self.close_cc()
         self._stop_view_anim()
-        self._unfreeze_webview()
 
         views = {
             "home": self.home_view,
@@ -1053,8 +1034,12 @@ class YuriUIWindow(QMainWindow):
         curve.setOvershoot(0.45)
         anim.setEasingCurve(curve)
         def on_open_done():
+            target.setGeometry(end_geo)
             if target.layout():
                 target.layout().activate()
+            if target is self.app_view and self.native_widget is None:
+                self.webview.setGeometry(0, 0, target.width(), target.height())
+                self.webview.update()
             if self.view_anim is anim:
                 self.view_anim = None
         anim.finished.connect(on_open_done)
@@ -1065,7 +1050,6 @@ class YuriUIWindow(QMainWindow):
         if self.cc_open or self.current_view == "home":
             return
         self._stop_view_anim()
-        self._freeze_webview_for_anim()
 
     def on_pill_move(self, dx: float, dy: float):
         if self.cc_open or self.current_view == "home":
@@ -1111,7 +1095,6 @@ class YuriUIWindow(QMainWindow):
                 if cur.layout():
                     cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetDefaultConstraint)
                     cur.layout().activate()
-                self._unfreeze_webview()
                 if self.view_anim is anim:
                     self.view_anim = None
 
@@ -1129,7 +1112,6 @@ class YuriUIWindow(QMainWindow):
         if not cur:
             return
         self._stop_view_anim()
-        self._freeze_webview_for_anim()
 
         cur.setMinimumSize(0, 0)
         if cur.layout():
@@ -1143,7 +1125,6 @@ class YuriUIWindow(QMainWindow):
 
         def finish_close():
             cur.hide()
-            self._unfreeze_webview()
             if cur is self.app_view:
                 self.webview.setHtml("")
                 self._clear_native_widget()
