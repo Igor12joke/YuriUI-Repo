@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.0"
+YURIUI_VERSION = "3.2.1"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -651,16 +651,17 @@ class YuriUIWindow(QMainWindow):
 
     def build_home_view(self):
         lay = QVBoxLayout(self.home_view)
-        lay.setContentsMargins(18, 22, 18, 16)
+        lay.setContentsMargins(12, 18, 12, 14)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setStyleSheet("background: transparent;")
         self.apps_container = QWidget()
         self.apps_container.setStyleSheet("background: transparent;")
         self.apps_grid = QGridLayout(self.apps_container)
-        self.apps_grid.setSpacing(16)
+        self.apps_grid.setSpacing(10)
         self.apps_grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         scroll.setWidget(self.apps_container)
         lay.addWidget(scroll, 1)
@@ -1474,7 +1475,7 @@ class YuriUIWindow(QMainWindow):
             lay.setSpacing(6)
 
             btn = QPushButton()
-            btn.setFixedSize(78, 78)
+            btn.setFixedSize(74, 74)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setStyleSheet("background: rgba(24,24,28,0.88); border-radius: 22px; border: 2px solid rgba(255,255,255,0.22); color: #fff; font-weight: bold;")
             ic = app_info.get("icon", "")
@@ -1486,6 +1487,8 @@ class YuriUIWindow(QMainWindow):
             btn.clicked.connect(lambda _, a=app_info, b=btn: self.launch_app(a, b))
 
             lbl = QLabel(app_info["name"])
+            lbl.setWordWrap(True)
+            lbl.setFixedWidth(84)
             lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
             lbl.setStyleSheet("color: #fff; font-size: 12px; font-weight: bold; background: transparent;")
             lay.addWidget(btn)

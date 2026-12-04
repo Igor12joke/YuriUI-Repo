@@ -1,5 +1,5 @@
 {
-  "version": "3.2.0",
-  "changelog": "Добавлен Сетапер базового пакета программ и вкладки General / Display / Apps в настройках",
+  "version": "3.2.1",
+  "changelog": "Убрана горизонтальная прокрутка в лаунчере рабочего стола",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
