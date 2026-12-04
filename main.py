@@ -42,7 +42,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.0.9"
+YURIUI_VERSION = "3.1.0"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1036,6 +1036,8 @@ class YuriUIWindow(QMainWindow):
         end_geo = QRect(0, 42, self.W, self.H - 70)
 
         target.setMinimumSize(0, 0)
+        if target.layout():
+            target.layout().setSizeConstraint(target.layout().SizeConstraint.SetDefaultConstraint)
         target.setGeometry(start_geo)
         target.show()
         target.raise_()
@@ -1050,7 +1052,12 @@ class YuriUIWindow(QMainWindow):
         curve = QEasingCurve(QEasingCurve.Type.OutBack)
         curve.setOvershoot(0.45)
         anim.setEasingCurve(curve)
-        anim.finished.connect(lambda: setattr(self, "view_anim", None) if self.view_anim is anim else None)
+        def on_open_done():
+            if target.layout():
+                target.layout().activate()
+            if self.view_anim is anim:
+                self.view_anim = None
+        anim.finished.connect(on_open_done)
         self.view_anim = anim
         anim.start()
 
@@ -1101,6 +1108,9 @@ class YuriUIWindow(QMainWindow):
             anim.setEasingCurve(curve)
 
             def on_spring_done():
+                if cur.layout():
+                    cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetDefaultConstraint)
+                    cur.layout().activate()
                 self._unfreeze_webview()
                 if self.view_anim is anim:
                     self.view_anim = None
