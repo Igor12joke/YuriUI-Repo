@@ -42,7 +42,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.0.4"
+YURIUI_VERSION = "3.0.5"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1144,22 +1144,42 @@ class YuriUIWindow(QMainWindow):
             self.close_cc()
             return
         if self.current_view == "home":
+            self._finish_floating_icon()
             return
         cur = self._active_target_widget()
         if not cur:
+            self._finish_floating_icon()
             return
         self._stop_view_anim()
+
+        cur.setMinimumSize(0, 0)
+        if cur.layout():
+            cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetNoConstraint)
 
         if isinstance(self.active_icon_widget, QPushButton):
             self.floating_icon.show()
             self.floating_icon.raise_()
 
+        start_rect = cur.geometry()
+        end_rect = self.last_origin_rect
+
         anim = QPropertyAnimation(cur, b"geometry", self)
-        anim.setDuration(320)
-        anim.setStartValue(cur.geometry())
-        anim.setEndValue(self.last_origin_rect)
+        anim.setDuration(300)
+        anim.setStartValue(start_rect)
+        anim.setEndValue(end_rect)
         anim.setEasingCurve(QEasingCurve.Type.OutQuint)
-        anim.valueChanged.connect(lambda val: self._sync_floating_icon(val))
+
+        def on_tick(val):
+            # Интерполируем позицию иконки напрямую от start_rect -> end_rect, чтобы не застревала!
+            prog = anim.currentTime() / max(1, anim.duration())
+            eased = anim.easingCurve().valueForProgress(prog)
+            rx = int(start_rect.x() + (end_rect.x() - start_rect.x()) * eased)
+            ry = int(start_rect.y() + (end_rect.y() - start_rect.y()) * eased)
+            rw = int(start_rect.width() + (end_rect.width() - start_rect.width()) * eased)
+            rh = int(start_rect.height() + (end_rect.height() - start_rect.height()) * eased)
+            self._sync_floating_icon(QRect(rx, ry, rw, rh))
+
+        anim.valueChanged.connect(on_tick)
 
         def finish_close():
             if self.view_anim is not anim:
@@ -1267,6 +1287,9 @@ class YuriUIWindow(QMainWindow):
         fg = "#f3f6ff" if dark else "#1b1c20"
         panel_bg = "#141824" if dark else "#dfe4ef"
         for panel in (self.wallet_view, self.store_view, self.settings_view, self.app_view):
+            panel.setMinimumSize(0, 0)
+            if panel.layout():
+                panel.layout().setSizeConstraint(panel.layout().SizeConstraint.SetNoConstraint)
             panel.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 26px; }} QLabel {{ background: transparent; color: {fg}; }}")
         self.clock_lbl.setStyleSheet(f"color: {fg}; background: transparent;")
         self.wallet_bal_lbl.setStyleSheet(f"color: {fg}; background: transparent;")
