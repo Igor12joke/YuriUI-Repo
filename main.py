@@ -42,7 +42,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.0.5"
+YURIUI_VERSION = "3.0.6"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -618,6 +618,7 @@ class YuriUIWindow(QMainWindow):
 
         # Bottom Gesture Pill
         self.view_anim = None
+        self.icon_anim = None
         self.active_icon_widget = None
         self.active_icon_style = ""
         self.active_icon_size = QSize()
@@ -973,12 +974,15 @@ class YuriUIWindow(QMainWindow):
         return views.get(self.current_view)
 
     def _stop_view_anim(self):
-        if self.view_anim is not None:
-            try:
-                self.view_anim.stop()
-            except Exception:
-                pass
-            self.view_anim = None
+        for a_name in ("view_anim", "icon_anim"):
+            a = getattr(self, a_name, None)
+            if a is not None:
+                try:
+                    a.stop()
+                except Exception:
+                    pass
+                setattr(self, a_name, None)
+        self.icon_anim = None
         self.active_icon_widget = None
         self.active_icon_style = ""
         self.active_icon_size = QSize()
@@ -1156,34 +1160,36 @@ class YuriUIWindow(QMainWindow):
         if cur.layout():
             cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetNoConstraint)
 
-        if isinstance(self.active_icon_widget, QPushButton):
-            self.floating_icon.show()
-            self.floating_icon.raise_()
-
         start_rect = cur.geometry()
         end_rect = self.last_origin_rect
 
+        # Анимация самого окна обратно в иконку
         anim = QPropertyAnimation(cur, b"geometry", self)
-        anim.setDuration(300)
+        anim.setDuration(280)
         anim.setStartValue(start_rect)
         anim.setEndValue(end_rect)
         anim.setEasingCurve(QEasingCurve.Type.OutQuint)
 
-        def on_tick(val):
-            # Интерполируем позицию иконки напрямую от start_rect -> end_rect, чтобы не застревала!
-            prog = anim.currentTime() / max(1, anim.duration())
-            eased = anim.easingCurve().valueForProgress(prog)
-            rx = int(start_rect.x() + (end_rect.x() - start_rect.x()) * eased)
-            ry = int(start_rect.y() + (end_rect.y() - start_rect.y()) * eased)
-            rw = int(start_rect.width() + (end_rect.width() - start_rect.width()) * eased)
-            rh = int(start_rect.height() + (end_rect.height() - start_rect.height()) * eased)
-            self._sync_floating_icon(QRect(rx, ry, rw, rh))
+        # Отдельная прямая анимация плавающей иконки из центра окна прямо в её место в доке/сетке
+        if isinstance(self.active_icon_widget, QPushButton):
+            icon_start = self.floating_icon.geometry() if self.floating_icon.isVisible() else QRect(
+                start_rect.center().x() - 40, start_rect.center().y() - 40, 80, 80
+            )
+            self.floating_icon.setGeometry(icon_start)
+            self.floating_icon.show()
+            self.floating_icon.raise_()
+            self.status_bar.raise_()
+            self.gesture_pill.raise_()
 
-        anim.valueChanged.connect(on_tick)
+            ianim = QPropertyAnimation(self.floating_icon, b"geometry", self)
+            ianim.setDuration(280)
+            ianim.setStartValue(icon_start)
+            ianim.setEndValue(end_rect)
+            ianim.setEasingCurve(QEasingCurve.Type.OutQuint)
+            self.icon_anim = ianim
+            ianim.start()
 
         def finish_close():
-            if self.view_anim is not anim:
-                return
             cur.hide()
             self._finish_floating_icon()
             if cur is self.app_view:
@@ -1191,7 +1197,9 @@ class YuriUIWindow(QMainWindow):
                 self._clear_native_widget()
             self.home_view.show()
             self.current_view = "home"
-            self.view_anim = None
+            if self.view_anim is anim:
+                self.view_anim = None
+            self.icon_anim = None
 
         anim.finished.connect(finish_close)
         self.view_anim = anim

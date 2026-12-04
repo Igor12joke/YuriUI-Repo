@@ -1,5 +1,5 @@
 {
-  "version": "3.0.5",
-  "changelog": "Фикс застревания иконки в центре при закрытии (снят minimumSize у layout)",
+  "version": "3.0.6",
+  "changelog": "Прямая анимация полёта иконки обратно в док/сетку (3.0.6)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
