@@ -38,12 +38,13 @@ from PyQt6.QtWidgets import (
     QMainWindow,
     QPushButton,
     QScrollArea,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.1.5"
+YURIUI_VERSION = "3.2.0"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -137,6 +138,9 @@ WALLET_SKINS = [
     </svg>"""),
 ]
 
+BASE_SYSTEM_APPS = [{'name': 'Заметки', 'code': 'import json\nfrom pathlib import Path\nfrom PyQt6.QtCore import Qt\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import (\n    QHBoxLayout, QLabel, QLineEdit, QListWidget, QPlainTextEdit,\n    QPushButton, QVBoxLayout, QWidget,\n)\n\nNOTES_FILE = Path(__file__).resolve().parent / "yuriui_data" / "notes_app.json"\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        self.api = yuri_api\n        self.notes = self._load()\n        self.cur_idx = -1\n\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(16, 16, 16, 16)\n        lay.setSpacing(10)\n\n        top = QHBoxLayout()\n        hdr = QLabel("Заметки")\n        hdr.setFont(QFont("Sans", 16, QFont.Weight.Bold))\n        btn_new = QPushButton("+ Новая")\n        btn_del = QPushButton("Удалить")\n        btn_new.setStyleSheet("background:#18bfa5;color:#071514;border-radius:12px;padding:8px 14px;font-weight:bold;")\n        btn_del.setStyleSheet("background:#e0315a;color:#fff;border-radius:12px;padding:8px 14px;font-weight:bold;")\n        btn_new.clicked.connect(self.new_note)\n        btn_del.clicked.connect(self.del_note)\n        top.addWidget(hdr)\n        top.addStretch()\n        top.addWidget(btn_new)\n        top.addWidget(btn_del)\n        lay.addLayout(top)\n\n        self.search_in = QLineEdit()\n        self.search_in.setPlaceholderText("Поиск заметок...")\n        self.search_in.textChanged.connect(self.refresh_list)\n        lay.addWidget(self.search_in)\n\n        self.list_w = QListWidget()\n        self.list_w.setFixedHeight(150)\n        self.list_w.currentRowChanged.connect(self.select_note)\n        lay.addWidget(self.list_w)\n\n        self.title_in = QLineEdit()\n        self.title_in.setPlaceholderText("Заголовок")\n        self.title_in.textChanged.connect(self.save_current)\n        lay.addWidget(self.title_in)\n\n        self.body_in = QPlainTextEdit()\n        self.body_in.setPlaceholderText("Текст заметки...")\n        self.body_in.textChanged.connect(self.save_current)\n        lay.addWidget(self.body_in, 1)\n\n        self.refresh_list()\n        if self.notes:\n            self.list_w.setCurrentRow(0)\n\n    def _load(self):\n        if NOTES_FILE.exists():\n            try:\n                return json.loads(NOTES_FILE.read_text(encoding="utf-8"))\n            except Exception:\n                pass\n        return [{"title": "Первая заметка", "body": "Привет из YuriUI Notes!"}]\n\n    def _persist(self):\n        NOTES_FILE.parent.mkdir(parents=True, exist_ok=True)\n        NOTES_FILE.write_text(json.dumps(self.notes, ensure_ascii=False, indent=2), encoding="utf-8")\n\n    def refresh_list(self):\n        q = self.search_in.text().strip().lower()\n        self.list_w.blockSignals(True)\n        self.list_w.clear()\n        self._filtered_indices = []\n        for i, n in enumerate(self.notes):\n            if not q or q in n["title"].lower() or q in n["body"].lower():\n                self._filtered_indices.append(i)\n                self.list_w.addItem(n["title"] or "Без названия")\n        self.list_w.blockSignals(False)\n\n    def select_note(self, row):\n        if 0 <= row < len(self._filtered_indices):\n            self.cur_idx = self._filtered_indices[row]\n            n = self.notes[self.cur_idx]\n            self.title_in.blockSignals(True)\n            self.body_in.blockSignals(True)\n            self.title_in.setText(n["title"])\n            self.body_in.setPlainText(n["body"])\n            self.title_in.blockSignals(False)\n            self.body_in.blockSignals(False)\n\n    def save_current(self):\n        if 0 <= self.cur_idx < len(self.notes):\n            self.notes[self.cur_idx] = {"title": self.title_in.text(), "body": self.body_in.toPlainText()}\n            self._persist()\n            cur_row = self.list_w.currentRow()\n            if cur_row >= 0:\n                self.list_w.item(cur_row).setText(self.title_in.text() or "Без названия")\n\n    def new_note(self):\n        self.notes.insert(0, {"title": "Новая заметка", "body": ""})\n        self._persist()\n        self.refresh_list()\n        self.list_w.setCurrentRow(0)\n\n    def del_note(self):\n        if 0 <= self.cur_idx < len(self.notes):\n            self.notes.pop(self.cur_idx)\n            self.cur_idx = -1\n            self._persist()\n            self.refresh_list()\n            if self.notes:\n                self.list_w.setCurrentRow(0)\n            else:\n                self.title_in.clear()\n                self.body_in.clear()\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <rect x="30" y="26" width="68" height="76" rx="10" stroke="#cccccc" stroke-width="10"/><line x1="44" y1="48" x2="84" y2="48" stroke="#cccccc" stroke-width="8" stroke-linecap="round"/><line x1="44" y1="68" x2="84" y2="68" stroke="#cccccc" stroke-width="8" stroke-linecap="round"/><line x1="44" y1="88" x2="68" y2="88" stroke="#cccccc" stroke-width="8" stroke-linecap="round"/>\n</svg>\n'}, {'name': 'Калькулятор', 'code': 'from PyQt6.QtCore import Qt\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import QGridLayout, QLabel, QPushButton, QVBoxLayout, QWidget\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        self.expr = ""\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(16, 16, 16, 16)\n        lay.setSpacing(10)\n\n        self.hist = QLabel("")\n        self.hist.setAlignment(Qt.AlignmentFlag.AlignRight)\n        self.hist.setStyleSheet("font-size:13px;opacity:0.7;")\n        lay.addWidget(self.hist)\n\n        self.disp = QLabel("0")\n        self.disp.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)\n        self.disp.setFont(QFont("Sans", 30, QFont.Weight.Bold))\n        self.disp.setFixedHeight(86)\n        self.disp.setStyleSheet("background:rgba(255,255,255,0.08);border-radius:18px;padding:0 16px;")\n        lay.addWidget(self.disp)\n\n        grid = QGridLayout()\n        grid.setSpacing(8)\n        rows = [\n            ["C", "(", ")", "/"],\n            ["7", "8", "9", "*"],\n            ["4", "5", "6", "-"],\n            ["1", "2", "3", "+"],\n            ["0", ".", "DEL", "="],\n        ]\n        for r, row in enumerate(rows):\n            for c, ch in enumerate(row):\n                btn = QPushButton(ch)\n                btn.setFixedHeight(64)\n                btn.setFont(QFont("Sans", 16, QFont.Weight.Bold))\n                if ch in ("/", "*", "-", "+"):\n                    btn.setStyleSheet("background:#4c66f5;color:#fff;border-radius:16px;")\n                elif ch == "=":\n                    btn.setStyleSheet("background:#18bfa5;color:#071514;border-radius:16px;")\n                elif ch in ("C", "DEL"):\n                    btn.setStyleSheet("background:#e0315a;color:#fff;border-radius:16px;")\n                else:\n                    btn.setStyleSheet("background:rgba(255,255,255,0.14);border-radius:16px;")\n                btn.clicked.connect(lambda _, key=ch: self.press(key))\n                grid.addWidget(btn, r, c)\n        lay.addLayout(grid, 1)\n\n    def press(self, key):\n        if key == "C":\n            self.expr = ""\n            self.hist.setText("")\n            self.disp.setText("0")\n        elif key == "DEL":\n            self.expr = self.expr[:-1]\n            self.disp.setText(self.expr or "0")\n        elif key == "=":\n            try:\n                allowed = set("0123456789+-*/.() ")\n                if not self.expr or not set(self.expr) <= allowed:\n                    raise ValueError("bad")\n                res = str(round(eval(self.expr, {"__builtins__": None}, {}), 8)).rstrip("0").rstrip(".")\n                self.hist.setText(self.expr + " =")\n                self.expr = res\n                self.disp.setText(res)\n            except Exception:\n                self.disp.setText("Error")\n                self.expr = ""\n        else:\n            self.expr += key\n            self.disp.setText(self.expr)\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <line x1="34" y1="44" x2="56" y2="44" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/><line x1="45" y1="33" x2="45" y2="55" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/><line x1="72" y1="44" x2="94" y2="44" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/><line x1="36" y1="76" x2="92" y2="76" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/><line x1="36" y1="94" x2="92" y2="94" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n</svg>\n'}, {'name': 'Браузер', 'code': 'from PyQt6.QtCore import QUrl\nfrom PyQt6.QtWebEngineWidgets import QWebEngineView\nfrom PyQt6.QtWidgets import QHBoxLayout, QLineEdit, QPushButton, QVBoxLayout, QWidget\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(6, 6, 6, 6)\n        lay.setSpacing(6)\n\n        bar = QHBoxLayout()\n        b_back = QPushButton("<")\n        b_fwd = QPushButton(">")\n        b_rel = QPushButton("R")\n        self.url_in = QLineEdit("https://www.google.com")\n        b_go = QPushButton("Go")\n        for b in (b_back, b_fwd, b_rel, b_go):\n            b.setFixedSize(36, 36)\n            b.setStyleSheet("background:rgba(255,255,255,0.18);border-radius:10px;font-weight:bold;")\n        self.url_in.setFixedHeight(36)\n        self.url_in.setStyleSheet("background:rgba(255,255,255,0.12);border-radius:10px;padding:0 10px;")\n\n        bar.addWidget(b_back)\n        bar.addWidget(b_fwd)\n        bar.addWidget(b_rel)\n        bar.addWidget(self.url_in, 1)\n        bar.addWidget(b_go)\n        lay.addLayout(bar)\n\n        self.web = QWebEngineView()\n        self.web.urlChanged.connect(lambda u: self.url_in.setText(u.toString()))\n        b_back.clicked.connect(self.web.back)\n        b_fwd.clicked.connect(self.web.forward)\n        b_rel.clicked.connect(self.web.reload)\n        b_go.clicked.connect(self.navigate)\n        self.url_in.returnPressed.connect(self.navigate)\n\n        lay.addWidget(self.web, 1)\n        self.web.setUrl(QUrl("https://www.google.com"))\n\n    def navigate(self):\n        raw = self.url_in.text().strip()\n        if not raw:\n            return\n        if "://" not in raw:\n            if "." in raw and " " not in raw:\n                raw = "https://" + raw\n            else:\n                raw = "https://www.google.com/search?q=" + raw.replace(" ", "+")\n        self.web.setUrl(QUrl(raw))\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <circle cx="64" cy="64" r="34" stroke="#cccccc" stroke-width="10"/><ellipse cx="64" cy="64" rx="16" ry="34" stroke="#cccccc" stroke-width="8"/><line x1="30" y1="64" x2="98" y2="64" stroke="#cccccc" stroke-width="8"/>\n</svg>\n'}, {'name': 'Секундомер', 'code': 'from PyQt6.QtCore import Qt, QTimer\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        self.ms = 0\n        self.running = False\n        lay = QVBoxLayout(self)\n        lay.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        lay.setSpacing(18)\n\n        title = QLabel("Секундомер")\n        title.setFont(QFont("Sans", 18, QFont.Weight.Bold))\n        title.setAlignment(Qt.AlignmentFlag.AlignCenter)\n\n        self.time_lbl = QLabel("00:00.0")\n        self.time_lbl.setFont(QFont("Monospace", 36, QFont.Weight.Bold))\n        self.time_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n\n        row = QHBoxLayout()\n        self.btn_toggle = QPushButton("Старт")\n        self.btn_reset = QPushButton("Сброс")\n        for b in (self.btn_toggle, self.btn_reset):\n            b.setFixedHeight(48)\n            b.setStyleSheet("background:#4c66f5;color:#fff;border-radius:16px;font-weight:bold;padding:0 20px;")\n        self.btn_reset.setStyleSheet("background:rgba(255,255,255,0.18);border-radius:16px;font-weight:bold;padding:0 20px;")\n        self.btn_toggle.clicked.connect(self.toggle)\n        self.btn_reset.clicked.connect(self.reset)\n        row.addWidget(self.btn_toggle)\n        row.addWidget(self.btn_reset)\n\n        lay.addWidget(title)\n        lay.addWidget(self.time_lbl)\n        lay.addLayout(row)\n\n        self.timer = QTimer(self)\n        self.timer.timeout.connect(self.tick)\n        self.timer.start(100)\n\n    def toggle(self):\n        self.running = not self.running\n        self.btn_toggle.setText("Пауза" if self.running else "Старт")\n\n    def reset(self):\n        self.running = False\n        self.ms = 0\n        self.btn_toggle.setText("Старт")\n        self.time_lbl.setText("00:00.0")\n\n    def tick(self):\n        if self.running:\n            self.ms += 100\n            sec = self.ms // 1000\n            m, s = divmod(sec, 60)\n            d = (self.ms % 1000) // 100\n            self.time_lbl.setText(f"{m:02d}:{s:02d}.{d}")\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <circle cx="64" cy="68" r="32" stroke="#cccccc" stroke-width="10"/><line x1="64" y1="68" x2="64" y2="48" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/><line x1="64" y1="68" x2="80" y2="76" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/><line x1="54" y1="26" x2="74" y2="26" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n</svg>\n'}, {'name': 'Файлы', 'code': 'from pathlib import Path\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QPushButton, QVBoxLayout, QWidget\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        self.cur_dir = Path.home()\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(14, 14, 14, 14)\n        lay.setSpacing(8)\n\n        top = QHBoxLayout()\n        btn_up = QPushButton("Наверх")\n        btn_up.setFixedHeight(36)\n        btn_up.setStyleSheet("background:#4c66f5;color:#fff;border-radius:10px;padding:0 12px;font-weight:bold;")\n        btn_up.clicked.connect(self.go_up)\n        self.path_lbl = QLabel(str(self.cur_dir))\n        self.path_lbl.setFont(QFont("Sans", 10, QFont.Weight.Bold))\n        top.addWidget(btn_up)\n        top.addWidget(self.path_lbl, 1)\n        lay.addLayout(top)\n\n        self.list_w = QListWidget()\n        self.list_w.itemDoubleClicked.connect(self.open_item)\n        lay.addWidget(self.list_w, 1)\n        self.refresh()\n\n    def refresh(self):\n        self.path_lbl.setText(str(self.cur_dir))\n        self.list_w.clear()\n        try:\n            entries = sorted(self.cur_dir.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))\n            for p in entries[:150]:\n                prefix = "[DIR] " if p.is_dir() else "      "\n                self.list_w.addItem(prefix + p.name)\n        except Exception as exc:\n            self.list_w.addItem("Ошибка: " + str(exc))\n\n    def go_up(self):\n        if self.cur_dir.parent != self.cur_dir:\n            self.cur_dir = self.cur_dir.parent\n            self.refresh()\n\n    def open_item(self, item):\n        name = item.text()[6:]\n        target = self.cur_dir / name\n        if target.is_dir():\n            self.cur_dir = target\n            self.refresh()\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <path d="M26 42 H54 L64 52 H102 V96 H26 Z" stroke="#cccccc" stroke-width="10" stroke-linejoin="round" fill="none"/>\n</svg>\n'}]
+BASE_APP_NAMES = {a['name'] for a in BASE_SYSTEM_APPS}
+
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "yuriui_data"
 ICONS_DIR = DATA_DIR / "icons"
@@ -160,6 +164,7 @@ def load_state() -> dict:
         "wallet_id": f"{random.randint(100, 999)} {random.randint(100, 999)}",
         "dark_theme": False,
         "clock_24h": True,
+        "setup_done": False,
         "apps": [],
     }
     save_state(st)
@@ -628,6 +633,18 @@ class YuriUIWindow(QMainWindow):
         self.timer.start(1000)
         self.update_clock()
 
+        self.btn_theme.setText("Theme: " + ("Dark" if self.state["dark_theme"] else "Light"))
+        self.setup_view = QFrame(self.canvas)
+        self.setup_view.setGeometry(0, 40, self.W, self.H - 68)
+        self.build_setup_view()
+        if self.state.get("setup_done", False):
+            self.setup_view.hide()
+        else:
+            self.setup_view.show()
+            self.setup_view.raise_()
+            self.status_bar.raise_()
+            self.gesture_pill.raise_()
+
         self.apply_theme()
         self.refresh_apps_grid()
         self.refresh_wallet()
@@ -732,7 +749,7 @@ class YuriUIWindow(QMainWindow):
             self.store_status_lbl.setText(err)
             return
 
-        items = self.last_store_items
+        items = [it for it in self.last_store_items if it.get("name") not in BASE_APP_NAMES]
         installed_map = {a["name"]: a for a in self.state.get("apps", [])}
         self.store_status_lbl.setText(f"Доступно программ: {len(items)}")
 
@@ -871,29 +888,37 @@ class YuriUIWindow(QMainWindow):
 
     def build_settings_view(self):
         lay = QVBoxLayout(self.settings_view)
-        lay.setContentsMargins(20, 24, 20, 20)
-        lay.setSpacing(14)
+        lay.setContentsMargins(16, 20, 16, 16)
+        lay.setSpacing(12)
 
         banner = QLabel(f"YuriUI V{YURIUI_VERSION}")
         banner.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        banner.setFixedHeight(74)
-        banner.setStyleSheet("background: rgba(255,255,255,0.16); color: #ff6b57; font-size: 19px; font-weight: bold; border-radius: 24px;")
+        banner.setFixedHeight(64)
+        banner.setStyleSheet("background: rgba(255,255,255,0.16); color: #ff6b57; font-size: 18px; font-weight: bold; border-radius: 22px;")
         lay.addWidget(banner)
 
-        self.btn_clock = QPushButton("Clock Type: 24H")
-        self.btn_theme = QPushButton("Theme: Light / Dark")
-        for b in (self.btn_clock, self.btn_theme):
-            b.setFixedHeight(52)
-            b.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 22px; font-weight: bold; font-size: 14px; border: none;")
-            lay.addWidget(b)
+        self.settings_tabs = QTabWidget()
+        self.settings_tabs.setStyleSheet(
+            "QTabBar::tab { padding: 8px 18px; border-radius: 14px; font-weight: bold; margin-right: 6px; background: rgba(255,255,255,0.12); }"
+            "QTabBar::tab:selected { background: #4c66f5; color: #fff; }"
+            "QTabWidget::pane { border: none; }"
+        )
 
+        # Tab 1: General (Clock, OTA, Re-run Setup)
+        tab_gen = QWidget()
+        g_lay = QVBoxLayout(tab_gen)
+        g_lay.setSpacing(12)
+
+        self.btn_clock = QPushButton("Clock Type: " + ("24H" if self.state.get("clock_24h", True) else "12H"))
+        self.btn_clock.setFixedHeight(48)
+        self.btn_clock.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 18px; font-weight: bold;")
         self.btn_clock.clicked.connect(self.toggle_clock)
-        self.btn_theme.clicked.connect(self.toggle_theme)
+        g_lay.addWidget(self.btn_clock)
 
         self.ota_status_lbl = QLabel(f"Текущая версия: {YURIUI_VERSION}")
         self.ota_status_lbl.setWordWrap(True)
         self.ota_status_lbl.setStyleSheet("font-size: 12px; background: transparent;")
-        lay.addWidget(self.ota_status_lbl)
+        g_lay.addWidget(self.ota_status_lbl)
 
         row_ota = QHBoxLayout()
         self.btn_ota_check = QPushButton("Проверить OTA")
@@ -909,10 +934,33 @@ class YuriUIWindow(QMainWindow):
 
         row_ota.addWidget(self.btn_ota_check)
         row_ota.addWidget(self.btn_ota_install)
-        lay.addLayout(row_ota)
+        g_lay.addLayout(row_ota)
 
+        btn_rerun_setup = QPushButton("Запустить Сетапер (базовый пак)")
+        btn_rerun_setup.setFixedHeight(46)
+        btn_rerun_setup.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 18px; font-weight: bold;")
+        btn_rerun_setup.clicked.connect(self.open_setup_wizard)
+        g_lay.addWidget(btn_rerun_setup)
+        g_lay.addStretch()
+
+        # Tab 2: Display (Theme, Wallpaper info)
+        tab_disp = QWidget()
+        d_lay = QVBoxLayout(tab_disp)
+        d_lay.setSpacing(12)
+
+        self.btn_theme = QPushButton("Theme: " + ("Dark" if self.state.get("dark_theme", False) else "Light"))
+        self.btn_theme.setFixedHeight(48)
+        self.btn_theme.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 18px; font-weight: bold;")
+        self.btn_theme.clicked.connect(self.toggle_theme)
+        d_lay.addWidget(self.btn_theme)
+        d_lay.addStretch()
+
+        # Tab 3: Apps (Installed list with ScrollArea)
+        tab_apps = QWidget()
+        a_lay = QVBoxLayout(tab_apps)
         scroll_set = QScrollArea()
         scroll_set.setWidgetResizable(True)
+        scroll_set.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll_set.setFrameShape(QFrame.Shape.NoFrame)
         scroll_set.setStyleSheet("background: transparent;")
         set_apps_widget = QWidget()
@@ -921,7 +969,75 @@ class YuriUIWindow(QMainWindow):
         self.settings_apps_box.setSpacing(8)
         self.settings_apps_box.setAlignment(Qt.AlignmentFlag.AlignTop)
         scroll_set.setWidget(set_apps_widget)
-        lay.addWidget(scroll_set, 1)
+        a_lay.addWidget(scroll_set, 1)
+
+        self.settings_tabs.addTab(tab_gen, "General")
+        self.settings_tabs.addTab(tab_disp, "Display")
+        self.settings_tabs.addTab(tab_apps, "Apps")
+        lay.addWidget(self.settings_tabs, 1)
+
+    def build_setup_view(self):
+        self.setup_view.setStyleSheet("QFrame { background: #141824; color: #f3f6ff; } QLabel { background: transparent; color: #f3f6ff; }")
+        lay = QVBoxLayout(self.setup_view)
+        lay.setContentsMargins(28, 48, 28, 36)
+        lay.setSpacing(16)
+
+        hdr = QLabel("Добро пожаловать в YuriUI")
+        hdr.setFont(QFont("Sans", 20, QFont.Weight.Bold))
+        hdr.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        desc = QLabel("Сетапер установит базовый пакет программ (Заметки, Калькулятор, Браузер, Секундомер, Файлы) и настроит систему.")
+        desc.setWordWrap(True)
+        desc.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        desc.setStyleSheet("color: #9aa8cc; font-size: 13px;")
+
+        btn_theme = QPushButton("Переключить тему (Light / Dark)")
+        btn_theme.setFixedHeight(48)
+        btn_theme.setStyleSheet("background: rgba(255,255,255,0.14); color: #fff; border-radius: 18px; font-weight: bold;")
+        btn_theme.clicked.connect(self.toggle_theme)
+
+        btn_finish = QPushButton("Установить базовый пак и начать")
+        btn_finish.setFixedHeight(54)
+        btn_finish.setStyleSheet("background: #18bfa5; color: #071514; border-radius: 20px; font-weight: bold; font-size: 15px;")
+        btn_finish.clicked.connect(self.run_base_setup)
+
+        lay.addStretch()
+        lay.addWidget(hdr)
+        lay.addWidget(desc)
+        lay.addSpacing(12)
+        lay.addWidget(btn_theme)
+        lay.addWidget(btn_finish)
+        lay.addStretch()
+
+    def open_setup_wizard(self):
+        self.setup_view.show()
+        self.setup_view.raise_()
+        self.status_bar.raise_()
+        self.gesture_pill.raise_()
+
+    def run_base_setup(self):
+        ICONS_DIR.mkdir(parents=True, exist_ok=True)
+        existing_names = {a["name"] for a in self.state.get("apps", [])}
+        added = 0
+        for idx, bapp in enumerate(BASE_SYSTEM_APPS):
+            if bapp["name"] in existing_names:
+                continue
+            app_id = f"base_{idx}_{int(time.time() * 1000)}"
+            icon_path = ICONS_DIR / f"{app_id}.svg"
+            icon_path.write_text(bapp["icon"], encoding="utf-8")
+            self.state["apps"].append({
+                "id": app_id,
+                "name": bapp["name"],
+                "icon": str(icon_path),
+                "type": "qt6",
+                "html": bapp["code"],
+            })
+            added += 1
+        self.state["setup_done"] = True
+        save_state(self.state)
+        self.refresh_apps_grid()
+        self.setup_view.hide()
+        self.show_toast("Setup", f"Установлено базовых программ: {added}" if added else "Базовый пакет уже установлен")
 
     def build_app_view(self):
         self.app_layout = QVBoxLayout(self.app_view)
@@ -1285,6 +1401,7 @@ class YuriUIWindow(QMainWindow):
     def toggle_theme(self):
         self.state["dark_theme"] = not self.state.get("dark_theme", False)
         save_state(self.state)
+        self.btn_theme.setText("Theme: " + ("Dark" if self.state["dark_theme"] else "Light"))
         self.apply_theme()
 
     def apply_theme(self):
