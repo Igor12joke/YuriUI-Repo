@@ -43,7 +43,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.1.3"
+YURIUI_VERSION = "3.1.4"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -699,6 +699,7 @@ class YuriUIWindow(QMainWindow):
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setStyleSheet("background: transparent;")
         self.store_list_widget = QWidget()
@@ -751,6 +752,7 @@ class YuriUIWindow(QMainWindow):
 
             sub_txt = ("Установлено • " if is_inst else "") + (item["desc"] or "Нажми на имя для подробностей")
             d_lbl = QLabel(sub_txt)
+            d_lbl.setWordWrap(True)
             d_lbl.setStyleSheet("font-size: 11px; opacity: 0.8;")
             info.addWidget(title_btn)
             info.addWidget(d_lbl)
