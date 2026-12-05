@@ -47,7 +47,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.23"
+YURIUI_VERSION = "3.2.24"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -978,6 +978,7 @@ class YuriUIWindow(QMainWindow):
         self.view_origins = {}
         self.view_icons = {}
         self.icon_overlays = {}
+        self.app_views = {}
         self.gesture_pill = GesturePill(self.on_pill_start, self.on_pill_move, self.on_pill_end, self.canvas)
         self.gesture_pill.setGeometry(0, self.H - 38, self.W, 38)
 
@@ -1810,14 +1811,19 @@ class YuriUIWindow(QMainWindow):
             return QRect(p.x(), p.y(), w.width(), w.height())
         return QRect(self.W // 2 - 40, self.H - 120, 80, 80)
 
-    def _active_target_widget(self):
-        views = {
+    def _widget_for_key(self, key: str):
+        if key.startswith("app:"):
+            return self.app_views.get(key)
+        return {
+            "home": self.home_view,
             "wallet": self.wallet_view,
             "store": self.store_view,
             "settings": self.settings_view,
             "app": self.app_view,
-        }
-        return views.get(self.current_view)
+        }.get(key)
+
+    def _active_target_widget(self):
+        return self._widget_for_key(self.current_view)
 
     def _get_icon_overlay(self, view_name: str):
         if view_name not in self.icon_overlays:
@@ -1897,20 +1903,20 @@ class YuriUIWindow(QMainWindow):
             "wallet": self.wallet_view,
             "store": self.store_view,
             "settings": self.settings_view,
-            "app": self.app_view,
         }
-        target = views[view_name]
+        views.update(self.app_views)
+        target = self._widget_for_key(view_name)
+        if target is None:
+            return
         target.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
 
-        # Hide only other views that are NOT currently animating closed in parallel
-        for k, v in views.items():
+        # Hide only other views that are NOT currently animating in parallel
+        for k, v in list(views.items()):
             if k not in (view_name, "home") and k not in self.view_anims:
                 v.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
                 v.hide()
 
-        same_view = (self.current_view == view_name or self.closing_view == view_name)
-        same_app = (view_name != "app") or (app_id and (app_id == self.current_app_id or app_id == self.closing_app_id))
-        catching = bool(same_view and same_app and target.isVisible())
+        catching = bool((self.current_view == view_name or view_name in self.view_anims) and target.isVisible())
 
         if view_name == "settings" and not catching:
             self.settings_stack.setCurrentIndex(0)
@@ -1965,9 +1971,10 @@ class YuriUIWindow(QMainWindow):
             if target.layout():
                 target.layout().setSizeConstraint(target.layout().SizeConstraint.SetDefaultConstraint)
                 target.layout().activate()
-            if target is self.app_view and self.native_widget is None:
-                self.webview.setGeometry(0, 0, target.width(), target.height())
-                self.webview.update()
+            wv = getattr(target, "_yuri_webview", None)
+            if wv is not None and wv.isVisible():
+                wv.setGeometry(0, 0, target.width(), target.height())
+                wv.update()
             if self.view_anims.get(view_name) is anim:
                 self.view_anims.pop(view_name, None)
 
@@ -2087,9 +2094,12 @@ class YuriUIWindow(QMainWindow):
             self._hide_icon_overlay(vn)
             cur.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
             cur.hide()
-            if cur is self.app_view:
-                self.webview.setHtml("")
-                self._clear_native_widget()
+            if vn.startswith("app:"):
+                wv = getattr(cur, "_yuri_webview", None)
+                if wv is not None:
+                    wv.setHtml("")
+                self.app_views.pop(vn, None)
+                cur.deleteLater()
             if self.closing_view == vn:
                 self.closing_view = ""
                 self.closing_app_id = ""
@@ -2204,7 +2214,8 @@ class YuriUIWindow(QMainWindow):
         panel_bg = "#141824" if dark else "#dfe4ef"
         for panel in (self.wallet_view, self.store_view, self.settings_view):
             panel.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 26px; }} QLabel {{ background: transparent; color: {fg}; }}")
-        self.app_view.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 0px; }} QLabel {{ background: transparent; color: {fg}; }}")
+        for av in [self.app_view] + list(self.app_views.values()):
+            av.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 0px; }} QLabel {{ background: transparent; color: {fg}; }}")
         self.clock_lbl.setStyleSheet(f"color: {fg}; background: transparent;")
         self.wallet_bal_lbl.setStyleSheet(f"color: {fg}; background: transparent;")
         self.store_status_lbl.setStyleSheet(f"color: {fg}; font-size: 12px; background: transparent;")
@@ -2323,33 +2334,58 @@ class YuriUIWindow(QMainWindow):
             self.native_widget = None
 
     def launch_app(self, app_info: dict, source_widget: QWidget | None = None):
-        aid = str(app_info.get("id", ""))
-        if self.closing_view == "app" and aid and aid == self.closing_app_id and self.app_view.isVisible():
-            self.animate_to_view("app", source_widget, app_id=aid)
+        aid = str(app_info.get("id", app_info.get("name", "0")))
+        vkey = f"app:{aid}"
+
+        # If this exact app is currently mid-close in parallel, catch & reverse it!
+        existing = self.app_views.get(vkey)
+        if existing is not None and existing.isVisible():
+            self.animate_to_view(vkey, source_widget, app_id=aid)
             return
-        self._clear_native_widget()
-        code = app_info.get("html", "")
-        is_qt6 = app_info.get("type") == "qt6" or "class YuriApp" in code
+
+        dark = self.state.get("dark_theme", False)
+        fg = "#f3f6ff" if dark else "#1b1c20"
+        panel_bg = "#141824" if dark else "#dfe4ef"
+
+        container = QFrame(self.canvas)
+        container.setGeometry(0, 0, self.W, self.H)
+        container.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 0px; }} QLabel {{ background: transparent; color: {fg}; }}")
+        c_lay = QVBoxLayout(container)
+        c_lay.setContentsMargins(0, 0, 0, 0)
+        container.hide()
+
+        code_txt = app_info.get("html", "")
+        is_qt6 = app_info.get("type") == "qt6" or "class YuriApp" in code_txt
         if is_qt6:
-            self.webview.hide()
             ns = {"__file__": str(BASE_DIR / "main.py")}
             try:
-                exec(compile(code, app_info["name"], "exec"), ns)
+                exec(compile(code_txt, app_info["name"], "exec"), ns)
                 cls = ns.get("YuriApp")
                 if cls:
-                    self.native_widget = cls(YuriNativeAPI(self), self.app_view)
-                    self.app_layout.addWidget(self.native_widget)
-                    self.animate_to_view("app", source_widget, app_id=str(app_info.get("id", "")))
+                    nw = cls(YuriNativeAPI(self), container)
+                    c_lay.addWidget(nw)
+                    self.app_views[vkey] = container
+                    self.animate_to_view(vkey, source_widget, app_id=aid)
                     return
             except Exception as exc:
+                container.deleteLater()
                 self.show_toast("YuriUI", self.tr("qt6_err", err=exc))
                 return
-        self.webview.show()
-        inject = f"<script>{BRIDGE_PRELOAD_JS}</script>"
-        html = code.replace("<head>", "<head>" + inject, 1) if "<head>" in code else (inject + code)
-        self.webview.setHtml(html)
-        self.animate_to_view("app", source_widget, app_id=str(app_info.get("id", "")))
 
+        wv = QWebEngineView(container)
+        ch = QWebChannel(wv.page())
+        br = YuriBridge(self)
+        ch.registerObject("yuriBridge", br)
+        wv.page().setWebChannel(ch)
+        container._yuri_webview = wv
+        container._yuri_channel = ch
+        container._yuri_bridge = br
+        c_lay.addWidget(wv)
+        inject = f"<script>{BRIDGE_PRELOAD_JS}</script>"
+        html = code_txt.replace("<head>", "<head>" + inject, 1) if "<head>" in code_txt else (inject + code_txt)
+        wv.setHtml(html)
+        self.app_views[vkey] = container
+        self.animate_to_view(vkey, source_widget, app_id=aid)
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
