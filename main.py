@@ -29,7 +29,7 @@ from PyQt6.QtCore import (
     pyqtSignal,
     pyqtSlot,
 )
-from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PyQt6.QtGui import QColor, QFont, QIcon, QKeyEvent, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6.QtWebChannel import QWebChannel
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWidgets import (
@@ -55,7 +55,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.33"
+YURIUI_VERSION = "3.2.34"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -153,6 +153,9 @@ I18N = {
         "cc_lock": "Блок",
         "cc_wallet": "Кошелёк",
         "cc_settings": "Настройки",
+        "pin_dlg_title": "Новый PIN (4-6 цифр)",
+        "pin_ok": "Сохранить",
+        "kbd_toggle": "Экранная клавиатура: {val}",
     },
     "uk": {
         "tab_general": "Загальні",
@@ -245,6 +248,9 @@ I18N = {
         "cc_lock": "Блок",
         "cc_wallet": "Гаманець",
         "cc_settings": "Налаштування",
+        "pin_dlg_title": "Новий PIN (4-6 цифр)",
+        "pin_ok": "Зберегти",
+        "kbd_toggle": "Екранна клавіатура: {val}",
     },
     "en": {
         "tab_general": "General",
@@ -337,6 +343,9 @@ I18N = {
         "cc_lock": "Lock",
         "cc_wallet": "Wallet",
         "cc_settings": "Settings",
+        "pin_dlg_title": "New PIN (4-6 digits)",
+        "pin_ok": "Save",
+        "kbd_toggle": "On-Screen Keyboard: {val}",
     },
 }
 
@@ -517,6 +526,7 @@ def load_state() -> dict:
         "wifi_on": True,
         "bt_on": False,
         "dnd_on": False,
+        "osk_enabled": True,
         "apps": [],
     }
     save_state(st)
@@ -1099,6 +1109,222 @@ class VolumeHUD(QFrame):
         self.fill.setGeometry(0, th - fh, self.track.width() or 12, fh)
 
 
+
+
+class PinSetupDialog(QDialog):
+    def __init__(self, tr_fn, parent=None):
+        super().__init__(parent)
+        self.tr_fn = tr_fn
+        self.pin_val = ""
+        self.setWindowTitle(tr_fn("pin_dlg_title"))
+        self.setFixedWidth(300)
+        self.setStyleSheet("QDialog { background: #181d2c; color: #f3f6ff; } QLabel { color: #f3f6ff; background: transparent; }")
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(18, 18, 18, 18)
+        lay.setSpacing(10)
+
+        hdr = QLabel(tr_fn("pin_dlg_title"))
+        hdr.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        hdr.setFont(QFont("Sans", 14, QFont.Weight.Bold))
+
+        self.dots_lbl = QLabel("- - - -")
+        self.dots_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.dots_lbl.setFont(QFont("Sans", 22, QFont.Weight.Bold))
+        self.dots_lbl.setStyleSheet("color: #38e2c7; letter-spacing: 6px;")
+
+        self.err_lbl = QLabel("")
+        self.err_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.err_lbl.setStyleSheet("color: #f87171; font-size: 12px;")
+
+        grid = QGridLayout()
+        grid.setSpacing(8)
+        keys = [
+            ("1", 0, 0), ("2", 0, 1), ("3", 0, 2),
+            ("4", 1, 0), ("5", 1, 1), ("6", 1, 2),
+            ("7", 2, 0), ("8", 2, 1), ("9", 2, 2),
+            ("DEL", 3, 0), ("0", 3, 1), ("OK", 3, 2),
+        ]
+        for label, r, c in keys:
+            b = QPushButton(label)
+            b.setFixedSize(76, 50)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setFont(QFont("Sans", 14, QFont.Weight.Bold))
+            if label == "OK":
+                b.setStyleSheet("background: #18bfa5; color: #071514; border-radius: 14px;")
+            elif label == "DEL":
+                b.setStyleSheet("background: #e0315a; color: #fff; border-radius: 14px;")
+            else:
+                b.setStyleSheet("background: rgba(255,255,255,0.16); color: #fff; border-radius: 14px;")
+            b.clicked.connect(lambda _, k=label: self._press(k))
+            grid.addWidget(b, r, c)
+
+        lay.addWidget(hdr)
+        lay.addWidget(self.dots_lbl)
+        lay.addWidget(self.err_lbl)
+        lay.addLayout(grid)
+
+    def _press(self, k: str):
+        if k == "DEL":
+            self.pin_val = self.pin_val[:-1]
+            self.err_lbl.setText("")
+        elif k == "OK":
+            if 4 <= len(self.pin_val) <= 6:
+                self.accept()
+            else:
+                self.err_lbl.setText(self.tr_fn("pin_invalid"))
+            return
+        elif k.isdigit() and len(self.pin_val) < 6:
+            self.pin_val += k
+            self.err_lbl.setText("")
+        self.dots_lbl.setText("* " * len(self.pin_val) if self.pin_val else "- - - -")
+
+
+class OnScreenKeyboard(QFrame):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setStyleSheet("background: rgba(18, 22, 34, 0.96); border-top: 1px solid rgba(255,255,255,0.18); border-radius: 18px;")
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.shift = False
+        self.mode = "en"  # "en", "ru", "uk", "num"
+        self.last_lang = "en"
+
+        self.layouts = {
+            "en": [
+                list("qwertyuiop"),
+                list("asdfghjkl"),
+                ["SHIFT"] + list("zxcvbnm") + ["DEL"],
+                ["123", "LANG", "SPACE", "ENTER", "HIDE"],
+            ],
+            "ru": [
+                list("йцукенгшщзх"),
+                list("фывапролджэ"),
+                ["SHIFT"] + list("ячсмитьбю") + ["DEL"],
+                ["123", "LANG", "SPACE", "ENTER", "HIDE"],
+            ],
+            "uk": [
+                list("йцукенгшщзх"),
+                list("фівапролджє"),
+                ["SHIFT"] + list("ячсмитьбюї") + ["DEL"],
+                ["123", "LANG", "SPACE", "ENTER", "HIDE"],
+            ],
+            "num": [
+                list("1234567890"),
+                list('-/:;()$&@"'),
+                [".", ",", "?", "!", "'", "+", "=", "*", "DEL"],
+                ["ABC", "LANG", "SPACE", "ENTER", "HIDE"],
+            ],
+        }
+
+        self.root_lay = QVBoxLayout(self)
+        self.root_lay.setContentsMargins(6, 8, 6, 8)
+        self.root_lay.setSpacing(6)
+        self._build_keys()
+
+    def set_lang_mode(self, lang: str):
+        if lang in ("ru", "uk", "en"):
+            self.last_lang = lang
+            if self.mode != "num":
+                self.mode = lang
+                self._build_keys()
+
+    def _clear_lay(self, lay):
+        while lay.count():
+            it = lay.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+            elif it.layout():
+                self._clear_lay(it.layout())
+
+    def _build_keys(self):
+        self._clear_lay(self.root_lay)
+        rows = self.layouts.get(self.mode, self.layouts["en"])
+        for r_idx, row in enumerate(rows):
+            hl = QHBoxLayout()
+            hl.setSpacing(4)
+            for key in row:
+                disp = key
+                if key == "SPACE":
+                    disp = self.mode.upper()
+                elif key == "HIDE":
+                    disp = "v"
+                elif key == "ENTER":
+                    disp = "OK"
+                elif key == "LANG":
+                    disp = {"en": "EN", "ru": "RU", "uk": "UA"}.get(self.last_lang, "EN")
+                elif len(key) == 1 and self.shift and self.mode != "num":
+                    disp = key.upper()
+
+                b = QPushButton(disp)
+                b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                b.setFixedHeight(38)
+                if key == "SPACE":
+                    stretch = 4
+                elif key in ("SHIFT", "DEL", "ENTER", "123", "ABC", "LANG", "HIDE"):
+                    stretch = 2
+                else:
+                    stretch = 1
+
+                if key == "ENTER":
+                    bg = "#18bfa5; color: #071514"
+                elif key in ("DEL", "HIDE"):
+                    bg = "rgba(224,49,90,0.75); color: #fff"
+                elif key in ("SHIFT",) and self.shift:
+                    bg = "#4c66f5; color: #fff"
+                elif key in ("123", "ABC", "LANG", "SHIFT"):
+                    bg = "rgba(255,255,255,0.22); color: #fff"
+                else:
+                    bg = "rgba(255,255,255,0.14); color: #fff"
+
+                b.setStyleSheet(f"background: {bg}; border-radius: 9px; font-weight: bold; font-size: 13px; border: none;")
+                b.clicked.connect(lambda _, k=key: self._on_key(k))
+                hl.addWidget(b, stretch)
+            self.root_lay.addLayout(hl)
+
+    def _on_key(self, key: str):
+        if key == "HIDE":
+            self.hide()
+            return
+        if key == "SHIFT":
+            self.shift = not self.shift
+            self._build_keys()
+            return
+        if key == "123":
+            self.mode = "num"
+            self._build_keys()
+            return
+        if key == "ABC":
+            self.mode = self.last_lang
+            self._build_keys()
+            return
+        if key == "LANG":
+            order = ["en", "ru", "uk"]
+            nxt = order[(order.index(self.last_lang) + 1) % len(order)] if self.last_lang in order else "en"
+            self.last_lang = nxt
+            self.mode = nxt
+            self._build_keys()
+            return
+
+        fw = QApplication.focusWidget()
+        if fw is None:
+            return
+        if key == "DEL":
+            QApplication.sendEvent(fw, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Backspace, Qt.KeyboardModifier.NoModifier))
+            QApplication.sendEvent(fw, QKeyEvent(QEvent.Type.KeyRelease, Qt.Key.Key_Backspace, Qt.KeyboardModifier.NoModifier))
+            return
+        if key == "ENTER":
+            QApplication.sendEvent(fw, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier))
+            QApplication.sendEvent(fw, QKeyEvent(QEvent.Type.KeyRelease, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier))
+            return
+
+        ch = " " if key == "SPACE" else (key.upper() if self.shift and self.mode != "num" else key)
+        QApplication.sendEvent(fw, QKeyEvent(QEvent.Type.KeyPress, 0, Qt.KeyboardModifier.NoModifier, ch))
+        QApplication.sendEvent(fw, QKeyEvent(QEvent.Type.KeyRelease, 0, Qt.KeyboardModifier.NoModifier, ch))
+        if self.shift and self.mode != "num":
+            self.shift = False
+            self._build_keys()
+
+
 class LockScreenOverlay(QWidget):
     def __init__(self, on_unlock, get_pin_fn, tr_fn, on_drag_opacity, parent=None):
         super().__init__(parent)
@@ -1425,6 +1651,10 @@ class YuriUIWindow(QMainWindow):
         self.lock_opacity = QGraphicsOpacityEffect(self.lock_overlay)
         self.lock_overlay.setGraphicsEffect(self.lock_opacity)
 
+        self.osk = OnScreenKeyboard(self.canvas)
+        self.osk.setGeometry(6, self.H - 234, self.W - 12, 194)
+        self.osk.hide()
+
         self.vol_hud = VolumeHUD(self.canvas)
         self.vol_hud.setGeometry(self.W - 52, (self.H - 160) // 2, 40, 160)
         self.vol_hud.hide()
@@ -1537,7 +1767,8 @@ class YuriUIWindow(QMainWindow):
         lk_center = self.state.get("lock_clock_style", "center") == "center"
         self.btn_lock_style.setText(self.tr("lock_style", val=self.tr("lock_center") if lk_center else self.tr("lock_top")))
         self.pin_title_lbl.setText(self.tr("pin_title"))
-        self.pin_input.setPlaceholderText(self.tr("pin_ph"))
+        osk_on = self.state.get("osk_enabled", True)
+        self.btn_osk_toggle.setText(self.tr("kbd_toggle", val=self.tr("lock_on") if osk_on else self.tr("lock_off")))
         self.btn_pin_save.setText(self.tr("pin_set"))
         self.btn_pin_clear.setText(self.tr("pin_clear"))
 
@@ -2005,29 +2236,29 @@ class YuriUIWindow(QMainWindow):
         self.btn_lock_style.clicked.connect(self.toggle_lock_style)
         lk_lay.addWidget(self.btn_lock_style)
 
+        self.btn_osk_toggle = QPushButton("")
+        self.btn_osk_toggle.setFixedHeight(50)
+        self.btn_osk_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_osk_toggle.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 18px; font-weight: bold;")
+        self.btn_osk_toggle.clicked.connect(self.toggle_osk)
+        lk_lay.addWidget(self.btn_osk_toggle)
+
         lk_lay.addSpacing(8)
         self.pin_title_lbl = QLabel("PIN")
         self.pin_title_lbl.setStyleSheet("font-size: 13px; font-weight: bold; background: transparent;")
         lk_lay.addWidget(self.pin_title_lbl)
 
-        self.pin_input = QLineEdit()
-        self.pin_input.setMaxLength(6)
-        self.pin_input.setEchoMode(QLineEdit.EchoMode.Password)
-        self.pin_input.setFixedHeight(44)
-        self.pin_input.setStyleSheet("background: rgba(255,255,255,0.14); border-radius: 14px; padding: 0 14px; font-weight: bold;")
-        lk_lay.addWidget(self.pin_input)
-
         pin_row = QHBoxLayout()
         self.btn_pin_save = QPushButton("")
-        self.btn_pin_save.setFixedHeight(44)
+        self.btn_pin_save.setFixedHeight(48)
         self.btn_pin_save.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_pin_save.setStyleSheet("background: #18bfa5; color: #071514; border-radius: 14px; font-weight: bold;")
-        self.btn_pin_save.clicked.connect(self.save_lock_pin)
+        self.btn_pin_save.setStyleSheet("background: #18bfa5; color: #071514; border-radius: 16px; font-weight: bold;")
+        self.btn_pin_save.clicked.connect(self.open_pin_setup_dialog)
 
         self.btn_pin_clear = QPushButton("")
-        self.btn_pin_clear.setFixedHeight(44)
+        self.btn_pin_clear.setFixedHeight(48)
         self.btn_pin_clear.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_pin_clear.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 14px; font-weight: bold;")
+        self.btn_pin_clear.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 16px; font-weight: bold;")
         self.btn_pin_clear.clicked.connect(self.clear_lock_pin)
 
         pin_row.addWidget(self.btn_pin_save)
@@ -2148,21 +2379,24 @@ class YuriUIWindow(QMainWindow):
         else:
             self.check_ota_update()
 
-    def save_lock_pin(self):
-        p = self.pin_input.text().strip()
-        if not p.isdigit() or not (4 <= len(p) <= 6):
-            self.show_toast("Lock Screen", self.tr("pin_invalid"))
-            return
-        self.state["lock_pin"] = p
-        save_state(self.state)
-        self.pin_input.clear()
-        self.show_toast("Lock Screen", self.tr("pin_saved"))
+    def open_pin_setup_dialog(self):
+        dlg = PinSetupDialog(self.tr, self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            self.state["lock_pin"] = dlg.pin_val
+            save_state(self.state)
+            self.show_toast("Lock Screen", self.tr("pin_saved"))
 
     def clear_lock_pin(self):
         self.state["lock_pin"] = ""
         save_state(self.state)
-        self.pin_input.clear()
         self.show_toast("Lock Screen", self.tr("pin_removed"))
+
+    def toggle_osk(self):
+        self.state["osk_enabled"] = not self.state.get("osk_enabled", True)
+        save_state(self.state)
+        if not self.state["osk_enabled"]:
+            self.osk.hide()
+        self.apply_language()
 
     def toggle_lock_screen(self):
         self.state["lock_screen_enabled"] = not self.state.get("lock_screen_enabled", True)
@@ -2550,6 +2784,8 @@ class YuriUIWindow(QMainWindow):
             return
         if self.nc_open:
             self.close_nc()
+        if hasattr(self, 'osk'):
+            self.osk.hide()
         self.cc_open = True
         # Снимаем кадр экрана для блюра перед показом шторки
         self.cc_overlay.hide()
@@ -2886,6 +3122,8 @@ class YuriUIWindow(QMainWindow):
         if self.nc_open:
             self.close_nc()
             return
+        if hasattr(self, 'osk'):
+            self.osk.hide()
         if self.current_view == "home":
             return
         vn = self.current_view
@@ -2969,6 +3207,12 @@ class YuriUIWindow(QMainWindow):
         QTimer.singleShot(3000, hide_toast)
 
     def eventFilter(self, obj, event):
+        if event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.FocusIn):
+            if isinstance(obj, (QLineEdit, QPlainTextEdit, QTextEdit)) and self.state.get("osk_enabled", True) and not getattr(self, "lock_open", False):
+                self.osk.set_lang_mode(self.state.get("lang", "ru"))
+                self.osk.show()
+                self.osk.raise_()
+                self.gesture_pill.raise_()
         if event.type() == QEvent.Type.KeyPress:
             k = event.key()
             if k == Qt.Key.Key_Escape:

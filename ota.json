@@ -1,5 +1,5 @@
 {
-  "version": "3.2.33",
-  "changelog": "Плавное открытие программ прямо поверх шторки (шторка скрывается после полного открытия, а закрытие летит к иконке в доке)",
+  "version": "3.2.34",
+  "changelog": "Цифровое окно установки PIN-кода (4-6 цифр) и встроенная экранная клавиатура (RU/UA/EN/123)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
