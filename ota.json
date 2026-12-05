@@ -1,5 +1,5 @@
 {
-  "version": "3.2.36",
-  "changelog": "Исправлен NameError from_cc в Notification Center (open_nc)",
+  "version": "3.2.37",
+  "changelog": "Фоновая работа программ (Часы, Музыка, Диктофон и все приложения сохраняют состояние) + меню Недавние (Recents)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }

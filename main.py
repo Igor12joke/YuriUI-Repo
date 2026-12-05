@@ -55,7 +55,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.36"
+YURIUI_VERSION = "3.2.37"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -156,6 +156,11 @@ I18N = {
         "pin_dlg_title": "Новый PIN (4-6 цифр)",
         "pin_ok": "Сохранить",
         "kbd_toggle": "Экранная клавиатура: {val}",
+        "rec_title": "Недавние",
+        "rec_clear": "Закрыть все",
+        "rec_empty": "Нет запущенных программ",
+        "rec_open": "Открыть",
+        "rec_bg": "В фоне",
     },
     "uk": {
         "tab_general": "Загальні",
@@ -251,6 +256,11 @@ I18N = {
         "pin_dlg_title": "Новий PIN (4-6 цифр)",
         "pin_ok": "Зберегти",
         "kbd_toggle": "Екранна клавіатура: {val}",
+        "rec_title": "Нещодавні",
+        "rec_clear": "Закрити всі",
+        "rec_empty": "Немає запущених програм",
+        "rec_open": "Відкрити",
+        "rec_bg": "У фоні",
     },
     "en": {
         "tab_general": "General",
@@ -346,6 +356,11 @@ I18N = {
         "pin_dlg_title": "New PIN (4-6 digits)",
         "pin_ok": "Save",
         "kbd_toggle": "On-Screen Keyboard: {val}",
+        "rec_title": "Recents",
+        "rec_clear": "Clear All",
+        "rec_empty": "No running apps",
+        "rec_open": "Open",
+        "rec_bg": "Active",
     },
 }
 
@@ -440,7 +455,7 @@ WALLET_SKINS = [
     </svg>"""),
 ]
 
-BASE_SYSTEM_APPS = [{'key': 'notes', 'name': 'Заметки', 'titles': {'ru': 'Заметки', 'uk': 'Нотатки', 'en': 'Notes'}, 'code': 'import json\nfrom pathlib import Path\nfrom PyQt6.QtCore import Qt\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import (\n    QHBoxLayout, QLabel, QLineEdit, QListWidget, QPlainTextEdit,\n    QPushButton, QVBoxLayout, QWidget,\n)\n\nT_NOTES = {\n    "ru": {\n        "title": "Заметки", "new": "+ Новая", "del": "Удалить",\n        "search": "Поиск заметок...", "hdr": "Заголовок", "body": "Текст заметки...",\n        "untitled": "Без названия", "first_t": "Первая заметка", "first_b": "Привет из YuriUI Notes!",\n        "new_t": "Новая заметка",\n    },\n    "uk": {\n        "title": "Нотатки", "new": "+ Нова", "del": "Видалити",\n        "search": "Пошук нотаток...", "hdr": "Заголовок", "body": "Текст нотатки...",\n        "untitled": "Без назви", "first_t": "Перша нотатка", "first_b": "Привіт з YuriUI Notes!",\n        "new_t": "Нова нотатка",\n    },\n    "en": {\n        "title": "Notes", "new": "+ New", "del": "Delete",\n        "search": "Search notes...", "hdr": "Title", "body": "Note text...",\n        "untitled": "Untitled", "first_t": "First Note", "first_b": "Hello from YuriUI Notes!",\n        "new_t": "New Note",\n    },\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        self.api = yuri_api\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_NOTES.get(lang, T_NOTES["ru"])\n        data_dir = yuri_api.get_data_dir() if hasattr(yuri_api, "get_data_dir") else (Path.cwd() / "yuriui_data")\n        self.notes_file = Path(data_dir) / "notes_app.json"\n        self.notes = self._load()\n        self.cur_idx = -1\n\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(16, 16, 16, 16)\n        lay.setSpacing(10)\n\n        top = QHBoxLayout()\n        hdr = QLabel(self.t["title"])\n        hdr.setFont(QFont("Sans", 16, QFont.Weight.Bold))\n        btn_new = QPushButton(self.t["new"])\n        btn_del = QPushButton(self.t["del"])\n        btn_new.setStyleSheet("background:#18bfa5;color:#071514;border-radius:12px;padding:8px 14px;font-weight:bold;")\n        btn_del.setStyleSheet("background:#e0315a;color:#fff;border-radius:12px;padding:8px 14px;font-weight:bold;")\n        btn_new.clicked.connect(self.new_note)\n        btn_del.clicked.connect(self.del_note)\n        top.addWidget(hdr)\n        top.addStretch()\n        top.addWidget(btn_new)\n        top.addWidget(btn_del)\n        lay.addLayout(top)\n\n        self.search_in = QLineEdit()\n        self.search_in.setPlaceholderText(self.t["search"])\n        self.search_in.textChanged.connect(self.refresh_list)\n        lay.addWidget(self.search_in)\n\n        self.list_w = QListWidget()\n        self.list_w.setFixedHeight(140)\n        self.list_w.currentRowChanged.connect(self.select_note)\n        lay.addWidget(self.list_w)\n\n        self.title_in = QLineEdit()\n        self.title_in.setPlaceholderText(self.t["hdr"])\n        self.title_in.textChanged.connect(self.save_current)\n        lay.addWidget(self.title_in)\n\n        self.body_in = QPlainTextEdit()\n        self.body_in.setPlaceholderText(self.t["body"])\n        self.body_in.textChanged.connect(self.save_current)\n        lay.addWidget(self.body_in, 1)\n\n        self.refresh_list()\n        if self.notes:\n            self.list_w.setCurrentRow(0)\n\n    def _load(self):\n        if self.notes_file.exists():\n            try:\n                return json.loads(self.notes_file.read_text(encoding="utf-8"))\n            except Exception:\n                pass\n        return [{"title": self.t["first_t"], "body": self.t["first_b"]}]\n\n    def _persist(self):\n        self.notes_file.parent.mkdir(parents=True, exist_ok=True)\n        self.notes_file.write_text(json.dumps(self.notes, ensure_ascii=False, indent=2), encoding="utf-8")\n\n    def refresh_list(self):\n        q = self.search_in.text().strip().lower()\n        self.list_w.blockSignals(True)\n        self.list_w.clear()\n        self._filtered_indices = []\n        for i, n in enumerate(self.notes):\n            if not q or q in n["title"].lower() or q in n["body"].lower():\n                self._filtered_indices.append(i)\n                self.list_w.addItem(n["title"] or self.t["untitled"])\n        self.list_w.blockSignals(False)\n\n    def select_note(self, row):\n        if 0 <= row < len(self._filtered_indices):\n            self.cur_idx = self._filtered_indices[row]\n            n = self.notes[self.cur_idx]\n            self.title_in.blockSignals(True)\n            self.body_in.blockSignals(True)\n            self.title_in.setText(n["title"])\n            self.body_in.setPlainText(n["body"])\n            self.title_in.blockSignals(False)\n            self.body_in.blockSignals(False)\n\n    def save_current(self):\n        if 0 <= self.cur_idx < len(self.notes):\n            self.notes[self.cur_idx] = {"title": self.title_in.text(), "body": self.body_in.toPlainText()}\n            self._persist()\n            cur_row = self.list_w.currentRow()\n            if cur_row >= 0:\n                self.list_w.item(cur_row).setText(self.title_in.text() or self.t["untitled"])\n\n    def new_note(self):\n        self.notes.insert(0, {"title": self.t["new_t"], "body": ""})\n        self._persist()\n        self.refresh_list()\n        self.list_w.setCurrentRow(0)\n\n    def del_note(self):\n        if 0 <= self.cur_idx < len(self.notes):\n            self.notes.pop(self.cur_idx)\n            self.cur_idx = -1\n            self._persist()\n            self.refresh_list()\n            if self.notes:\n                self.list_w.setCurrentRow(0)\n            else:\n                self.title_in.clear()\n                self.body_in.clear()\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <rect x="30" y="26" width="68" height="76" rx="10" stroke="#cccccc" stroke-width="10"/>\n  <line x1="44" y1="48" x2="84" y2="48" stroke="#cccccc" stroke-width="8" stroke-linecap="round"/>\n  <line x1="44" y1="68" x2="84" y2="68" stroke="#cccccc" stroke-width="8" stroke-linecap="round"/>\n  <line x1="44" y1="88" x2="68" y2="88" stroke="#cccccc" stroke-width="8" stroke-linecap="round"/>\n</svg>'}, {'key': 'calc', 'name': 'Калькулятор', 'titles': {'ru': 'Калькулятор', 'uk': 'Калькулятор', 'en': 'Calculator'}, 'code': 'from PyQt6.QtCore import Qt\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import QGridLayout, QLabel, QPushButton, QVBoxLayout, QWidget\n\nT_CALC = {\n    "ru": {"err": "Ошибка"},\n    "uk": {"err": "Помилка"},\n    "en": {"err": "Error"},\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_CALC.get(lang, T_CALC["ru"])\n        self.expr = ""\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(16, 16, 16, 16)\n        lay.setSpacing(10)\n\n        self.hist = QLabel("")\n        self.hist.setAlignment(Qt.AlignmentFlag.AlignRight)\n        self.hist.setStyleSheet("font-size:13px;opacity:0.7;")\n        lay.addWidget(self.hist)\n\n        self.disp = QLabel("0")\n        self.disp.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)\n        self.disp.setFont(QFont("Sans", 30, QFont.Weight.Bold))\n        self.disp.setFixedHeight(86)\n        self.disp.setStyleSheet("background:rgba(255,255,255,0.08);border-radius:18px;padding:0 16px;")\n        lay.addWidget(self.disp)\n\n        grid = QGridLayout()\n        grid.setSpacing(8)\n        rows = [\n            ["C", "(", ")", "/"],\n            ["7", "8", "9", "*"],\n            ["4", "5", "6", "-"],\n            ["1", "2", "3", "+"],\n            ["0", ".", "DEL", "="],\n        ]\n        for r, row in enumerate(rows):\n            for c, ch in enumerate(row):\n                btn = QPushButton(ch)\n                btn.setFixedHeight(60)\n                btn.setFont(QFont("Sans", 16, QFont.Weight.Bold))\n                if ch in ("/", "*", "-", "+"):\n                    btn.setStyleSheet("background:#4c66f5;color:#fff;border-radius:16px;")\n                elif ch == "=":\n                    btn.setStyleSheet("background:#18bfa5;color:#071514;border-radius:16px;")\n                elif ch in ("C", "DEL"):\n                    btn.setStyleSheet("background:#e0315a;color:#fff;border-radius:16px;")\n                else:\n                    btn.setStyleSheet("background:rgba(255,255,255,0.14);border-radius:16px;")\n                btn.clicked.connect(lambda _, key=ch: self.press(key))\n                grid.addWidget(btn, r, c)\n        lay.addLayout(grid, 1)\n\n    def press(self, key):\n        if key == "C":\n            self.expr = ""\n            self.hist.setText("")\n            self.disp.setText("0")\n        elif key == "DEL":\n            self.expr = self.expr[:-1]\n            self.disp.setText(self.expr or "0")\n        elif key == "=":\n            try:\n                allowed = set("0123456789+-*/.() ")\n                if not self.expr or not set(self.expr) <= allowed:\n                    raise ValueError("bad")\n                res = str(round(eval(self.expr, {"__builtins__": None}, {}), 8)).rstrip("0").rstrip(".")\n                self.hist.setText(self.expr + " =")\n                self.expr = res\n                self.disp.setText(res)\n            except Exception:\n                self.disp.setText(self.t["err"])\n                self.expr = ""\n        else:\n            self.expr += key\n            self.disp.setText(self.expr)\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <line x1="34" y1="44" x2="56" y2="44" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="45" y1="33" x2="45" y2="55" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="72" y1="44" x2="94" y2="44" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="36" y1="76" x2="92" y2="76" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="36" y1="94" x2="92" y2="94" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n</svg>'}, {'key': 'browser', 'name': 'Браузер', 'titles': {'ru': 'Браузер', 'uk': 'Браузер', 'en': 'Browser'}, 'code': 'from PyQt6.QtCore import QUrl\nfrom PyQt6.QtWebEngineWidgets import QWebEngineView\nfrom PyQt6.QtWidgets import QHBoxLayout, QLineEdit, QPushButton, QVBoxLayout, QWidget\n\nT_BR = {\n    "ru": {"go": "Перейти", "ph": "Введите адрес или запрос..."},\n    "uk": {"go": "Перейти", "ph": "Введіть адресу або запит..."},\n    "en": {"go": "Go", "ph": "Enter URL or search..."},\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        t = T_BR.get(lang, T_BR["ru"])\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(6, 6, 6, 6)\n        lay.setSpacing(6)\n\n        bar = QHBoxLayout()\n        b_back = QPushButton("<")\n        b_fwd = QPushButton(">")\n        b_rel = QPushButton("R")\n        self.url_in = QLineEdit("https://www.google.com")\n        self.url_in.setPlaceholderText(t["ph"])\n        b_go = QPushButton(t["go"])\n        for b in (b_back, b_fwd, b_rel):\n            b.setFixedSize(36, 36)\n            b.setStyleSheet("background:rgba(255,255,255,0.18);border-radius:10px;font-weight:bold;")\n        b_go.setFixedHeight(36)\n        b_go.setStyleSheet("background:#4c66f5;color:#fff;border-radius:10px;padding:0 10px;font-weight:bold;")\n        self.url_in.setFixedHeight(36)\n        self.url_in.setStyleSheet("background:rgba(255,255,255,0.12);border-radius:10px;padding:0 10px;")\n\n        bar.addWidget(b_back)\n        bar.addWidget(b_fwd)\n        bar.addWidget(b_rel)\n        bar.addWidget(self.url_in, 1)\n        bar.addWidget(b_go)\n        lay.addLayout(bar)\n\n        self.web = QWebEngineView()\n        self.web.urlChanged.connect(lambda u: self.url_in.setText(u.toString()))\n        b_back.clicked.connect(self.web.back)\n        b_fwd.clicked.connect(self.web.forward)\n        b_rel.clicked.connect(self.web.reload)\n        b_go.clicked.connect(self.navigate)\n        self.url_in.returnPressed.connect(self.navigate)\n\n        lay.addWidget(self.web, 1)\n        self.web.setUrl(QUrl("https://www.google.com"))\n\n    def navigate(self):\n        raw = self.url_in.text().strip()\n        if not raw:\n            return\n        if "://" not in raw:\n            if "." in raw and " " not in raw:\n                raw = "https://" + raw\n            else:\n                raw = "https://www.google.com/search?q=" + raw.replace(" ", "+")\n        self.web.setUrl(QUrl(raw))\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <circle cx="64" cy="64" r="34" stroke="#cccccc" stroke-width="10"/>\n  <ellipse cx="64" cy="64" rx="16" ry="34" stroke="#cccccc" stroke-width="8"/>\n  <line x1="30" y1="64" x2="98" y2="64" stroke="#cccccc" stroke-width="8"/>\n</svg>'}, {'key': 'clock', 'name': 'Часы', 'titles': {'ru': 'Часы', 'uk': 'Годинник', 'en': 'Clock'}, 'code': 'import time\nfrom PyQt6.QtCore import Qt, QTimer\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import (\n    QHBoxLayout, QLabel, QListWidget, QPushButton, QTabWidget, QVBoxLayout, QWidget,\n)\n\nT_CLOCK = {\n    "ru": {\n        "tab_clock": "Час", "tab_sw": "Секундомер", "tab_tmr": "Таймер",\n        "start": "Старт", "pause": "Пауза", "reset": "Сброс", "lap": "Круг",\n        "done": "Таймер: Время вышло!",\n        "days": ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],\n        "months": ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"],\n    },\n    "uk": {\n        "tab_clock": "Час", "tab_sw": "Секундомір", "tab_tmr": "Таймер",\n        "start": "Старт", "pause": "Пауза", "reset": "Скинути", "lap": "Коло",\n        "done": "Таймер: Час вийшов!",\n        "days": ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"],\n        "months": ["січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру"],\n    },\n    "en": {\n        "tab_clock": "Time", "tab_sw": "Stopwatch", "tab_tmr": "Timer",\n        "start": "Start", "pause": "Pause", "reset": "Reset", "lap": "Lap",\n        "done": "Timer: Time is up!",\n        "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],\n        "months": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],\n    },\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        self.api = yuri_api\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_CLOCK.get(lang, T_CLOCK["ru"])\n\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(14, 14, 14, 14)\n\n        tabs = QTabWidget()\n        tabs.setStyleSheet(\n            "QTabBar::tab { padding: 8px 14px; border-radius: 12px; font-weight: bold; margin-right: 6px; background: rgba(255,255,255,0.12); }"\n            "QTabBar::tab:selected { background: #4c66f5; color: #fff; }"\n            "QTabWidget::pane { border: none; }"\n        )\n\n        # --- Tab 1: Clock ---\n        w_clk = QWidget()\n        c_lay = QVBoxLayout(w_clk)\n        c_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        c_lay.setSpacing(10)\n        self.clk_lbl = QLabel("00:00:00")\n        self.clk_lbl.setFont(QFont("Monospace", 38, QFont.Weight.Bold))\n        self.clk_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        self.date_lbl = QLabel("")\n        self.date_lbl.setFont(QFont("Sans", 15))\n        self.date_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        self.date_lbl.setStyleSheet("opacity: 0.78;")\n        c_lay.addWidget(self.clk_lbl)\n        c_lay.addWidget(self.date_lbl)\n\n        # --- Tab 2: Stopwatch ---\n        w_sw = QWidget()\n        s_lay = QVBoxLayout(w_sw)\n        s_lay.setSpacing(12)\n        self.sw_ms = 0\n        self.sw_run = False\n        self.sw_lbl = QLabel("00:00.0")\n        self.sw_lbl.setFont(QFont("Monospace", 34, QFont.Weight.Bold))\n        self.sw_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n\n        sw_row = QHBoxLayout()\n        self.sw_btn = QPushButton(self.t["start"])\n        self.sw_lap = QPushButton(self.t["lap"])\n        self.sw_rst = QPushButton(self.t["reset"])\n        for b, bg in ((self.sw_btn, "#4c66f5"), (self.sw_lap, "#18bfa5"), (self.sw_rst, "rgba(255,255,255,0.18)")):\n            b.setFixedHeight(44)\n            fg = "#071514" if bg == "#18bfa5" else "#fff"\n            b.setStyleSheet(f"background:{bg};color:{fg};border-radius:14px;font-weight:bold;padding:0 12px;")\n        self.sw_btn.clicked.connect(self.toggle_sw)\n        self.sw_lap.clicked.connect(self.add_lap)\n        self.sw_rst.clicked.connect(self.reset_sw)\n        sw_row.addWidget(self.sw_btn)\n        sw_row.addWidget(self.sw_lap)\n        sw_row.addWidget(self.sw_rst)\n\n        self.laps_list = QListWidget()\n        s_lay.addSpacing(12)\n        s_lay.addWidget(self.sw_lbl)\n        s_lay.addLayout(sw_row)\n        s_lay.addWidget(self.laps_list, 1)\n\n        # --- Tab 3: Timer ---\n        w_tmr = QWidget()\n        t_lay = QVBoxLayout(w_tmr)\n        t_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        t_lay.setSpacing(14)\n        self.tmr_sec = 60\n        self.tmr_run = False\n        self.tmr_lbl = QLabel("01:00")\n        self.tmr_lbl.setFont(QFont("Monospace", 38, QFont.Weight.Bold))\n        self.tmr_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n\n        adj_row = QHBoxLayout()\n        for label, delta in (("-1m", -60), ("-10s", -10), ("+10s", 10), ("+1m", 60), ("+5m", 300)):\n            b = QPushButton(label)\n            b.setFixedHeight(36)\n            b.setStyleSheet("background:rgba(255,255,255,0.16);border-radius:10px;font-weight:bold;")\n            b.clicked.connect(lambda _, d=delta: self.adj_timer(d))\n            adj_row.addWidget(b)\n\n        tmr_row = QHBoxLayout()\n        self.tmr_btn = QPushButton(self.t["start"])\n        self.tmr_rst = QPushButton(self.t["reset"])\n        self.tmr_btn.setFixedHeight(46)\n        self.tmr_rst.setFixedHeight(46)\n        self.tmr_btn.setStyleSheet("background:#18bfa5;color:#071514;border-radius:14px;font-weight:bold;padding:0 18px;")\n        self.tmr_rst.setStyleSheet("background:rgba(255,255,255,0.18);border-radius:14px;font-weight:bold;padding:0 18px;")\n        self.tmr_btn.clicked.connect(self.toggle_timer)\n        self.tmr_rst.clicked.connect(self.reset_timer)\n        tmr_row.addWidget(self.tmr_btn)\n        tmr_row.addWidget(self.tmr_rst)\n\n        t_lay.addWidget(self.tmr_lbl)\n        t_lay.addLayout(adj_row)\n        t_lay.addLayout(tmr_row)\n\n        tabs.addTab(w_clk, self.t["tab_clock"])\n        tabs.addTab(w_sw, self.t["tab_sw"])\n        tabs.addTab(w_tmr, self.t["tab_tmr"])\n        lay.addWidget(tabs, 1)\n\n        self._tick_counter = 0\n        self.timer = QTimer(self)\n        self.timer.timeout.connect(self.on_tick)\n        self.timer.start(100)\n        self._refresh_clock()\n\n    def _refresh_clock(self):\n        lt = time.localtime()\n        self.clk_lbl.setText(time.strftime("%H:%M:%S", lt))\n        d_name = self.t["days"][lt.tm_wday]\n        m_name = self.t["months"][lt.tm_mon - 1]\n        self.date_lbl.setText(f"{d_name}, {lt.tm_mday} {m_name} {lt.tm_year}")\n\n    def toggle_sw(self):\n        self.sw_run = not self.sw_run\n        self.sw_btn.setText(self.t["pause"] if self.sw_run else self.t["start"])\n\n    def add_lap(self):\n        if self.sw_ms > 0:\n            self.laps_list.insertItem(0, f"#{self.laps_list.count() + 1}  {self.sw_lbl.text()}")\n\n    def reset_sw(self):\n        self.sw_run = False\n        self.sw_ms = 0\n        self.sw_btn.setText(self.t["start"])\n        self.sw_lbl.setText("00:00.0")\n        self.laps_list.clear()\n\n    def adj_timer(self, delta):\n        self.tmr_sec = max(0, self.tmr_sec + delta)\n        m, s = divmod(self.tmr_sec, 60)\n        self.tmr_lbl.setText(f"{m:02d}:{s:02d}")\n\n    def toggle_timer(self):\n        if self.tmr_sec <= 0:\n            self.tmr_sec = 60\n        self.tmr_run = not self.tmr_run\n        self.tmr_btn.setText(self.t["pause"] if self.tmr_run else self.t["start"])\n\n    def reset_timer(self):\n        self.tmr_run = False\n        self.tmr_sec = 60\n        self.tmr_btn.setText(self.t["start"])\n        self.tmr_lbl.setText("01:00")\n\n    def on_tick(self):\n        self._tick_counter += 1\n        if self.sw_run:\n            self.sw_ms += 100\n            sec = self.sw_ms // 1000\n            m, s = divmod(sec, 60)\n            d = (self.sw_ms % 1000) // 100\n            self.sw_lbl.setText(f"{m:02d}:{s:02d}.{d}")\n        if self._tick_counter % 10 == 0:\n            self._refresh_clock()\n            if self.tmr_run:\n                if self.tmr_sec > 0:\n                    self.tmr_sec -= 1\n                m, s = divmod(self.tmr_sec, 60)\n                self.tmr_lbl.setText(f"{m:02d}:{s:02d}")\n                if self.tmr_sec == 0:\n                    self.tmr_run = False\n                    self.tmr_btn.setText(self.t["start"])\n                    if hasattr(self.api, "toast"):\n                        self.api.toast("Clock", self.t["done"])\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <circle cx="64" cy="64" r="34" stroke="#cccccc" stroke-width="10"/>\n  <line x1="64" y1="64" x2="64" y2="42" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="64" y1="64" x2="82" y2="72" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n</svg>'}, {'key': 'files', 'name': 'Файлы', 'titles': {'ru': 'Файлы', 'uk': 'Файли', 'en': 'Files'}, 'code': 'from pathlib import Path\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QPushButton, QVBoxLayout, QWidget\n\nT_FILES = {\n    "ru": {"up": "Наверх", "err": "Ошибка: "},\n    "uk": {"up": "Вгору", "err": "Помилка: "},\n    "en": {"up": "Up", "err": "Error: "},\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_FILES.get(lang, T_FILES["ru"])\n        self.cur_dir = Path.home()\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(14, 14, 14, 14)\n        lay.setSpacing(8)\n\n        top = QHBoxLayout()\n        btn_up = QPushButton(self.t["up"])\n        btn_up.setFixedHeight(36)\n        btn_up.setStyleSheet("background:#4c66f5;color:#fff;border-radius:10px;padding:0 12px;font-weight:bold;")\n        btn_up.clicked.connect(self.go_up)\n        self.path_lbl = QLabel(str(self.cur_dir))\n        self.path_lbl.setFont(QFont("Sans", 10, QFont.Weight.Bold))\n        top.addWidget(btn_up)\n        top.addWidget(self.path_lbl, 1)\n        lay.addLayout(top)\n\n        self.list_w = QListWidget()\n        self.list_w.itemDoubleClicked.connect(self.open_item)\n        lay.addWidget(self.list_w, 1)\n        self.refresh()\n\n    def refresh(self):\n        self.path_lbl.setText(str(self.cur_dir))\n        self.list_w.clear()\n        try:\n            entries = sorted(self.cur_dir.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))\n            for p in entries[:150]:\n                prefix = "[DIR] " if p.is_dir() else "      "\n                self.list_w.addItem(prefix + p.name)\n        except Exception as exc:\n            self.list_w.addItem(self.t["err"] + str(exc))\n\n    def go_up(self):\n        if self.cur_dir.parent != self.cur_dir:\n            self.cur_dir = self.cur_dir.parent\n            self.refresh()\n\n    def open_item(self, item):\n        name = item.text()[6:]\n        target = self.cur_dir / name\n        if target.is_dir():\n            self.cur_dir = target\n            self.refresh()\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <path d="M26 42 H54 L64 52 H102 V96 H26 Z" stroke="#cccccc" stroke-width="10" stroke-linejoin="round" fill="none"/>\n</svg>'}]
+BASE_SYSTEM_APPS = [{'key': 'notes', 'name': 'Заметки', 'titles': {'ru': 'Заметки', 'uk': 'Нотатки', 'en': 'Notes'}, 'code': 'import json\nfrom pathlib import Path\nfrom PyQt6.QtCore import Qt\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import (\n    QHBoxLayout, QLabel, QLineEdit, QListWidget, QPlainTextEdit,\n    QPushButton, QVBoxLayout, QWidget,\n)\n\nT_NOTES = {\n    "ru": {\n        "title": "Заметки", "new": "+ Новая", "del": "Удалить",\n        "search": "Поиск заметок...", "hdr": "Заголовок", "body": "Текст заметки...",\n        "untitled": "Без названия", "first_t": "Первая заметка", "first_b": "Привет из YuriUI Notes!",\n        "new_t": "Новая заметка",\n    },\n    "uk": {\n        "title": "Нотатки", "new": "+ Нова", "del": "Видалити",\n        "search": "Пошук нотаток...", "hdr": "Заголовок", "body": "Текст нотатки...",\n        "untitled": "Без назви", "first_t": "Перша нотатка", "first_b": "Привіт з YuriUI Notes!",\n        "new_t": "Нова нотатка",\n    },\n    "en": {\n        "title": "Notes", "new": "+ New", "del": "Delete",\n        "search": "Search notes...", "hdr": "Title", "body": "Note text...",\n        "untitled": "Untitled", "first_t": "First Note", "first_b": "Hello from YuriUI Notes!",\n        "new_t": "New Note",\n    },\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        self.api = yuri_api\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_NOTES.get(lang, T_NOTES["ru"])\n        data_dir = yuri_api.get_data_dir() if hasattr(yuri_api, "get_data_dir") else (Path.cwd() / "yuriui_data")\n        self.notes_file = Path(data_dir) / "notes_app.json"\n        self.notes = self._load()\n        self.cur_idx = -1\n\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(16, 16, 16, 16)\n        lay.setSpacing(10)\n\n        top = QHBoxLayout()\n        hdr = QLabel(self.t["title"])\n        hdr.setFont(QFont("Sans", 16, QFont.Weight.Bold))\n        btn_new = QPushButton(self.t["new"])\n        btn_del = QPushButton(self.t["del"])\n        btn_new.setStyleSheet("background:#18bfa5;color:#071514;border-radius:12px;padding:8px 14px;font-weight:bold;")\n        btn_del.setStyleSheet("background:#e0315a;color:#fff;border-radius:12px;padding:8px 14px;font-weight:bold;")\n        btn_new.clicked.connect(self.new_note)\n        btn_del.clicked.connect(self.del_note)\n        top.addWidget(hdr)\n        top.addStretch()\n        top.addWidget(btn_new)\n        top.addWidget(btn_del)\n        lay.addLayout(top)\n\n        self.search_in = QLineEdit()\n        self.search_in.setPlaceholderText(self.t["search"])\n        self.search_in.textChanged.connect(self.refresh_list)\n        lay.addWidget(self.search_in)\n\n        self.list_w = QListWidget()\n        self.list_w.setFixedHeight(140)\n        self.list_w.currentRowChanged.connect(self.select_note)\n        lay.addWidget(self.list_w)\n\n        self.title_in = QLineEdit()\n        self.title_in.setPlaceholderText(self.t["hdr"])\n        self.title_in.textChanged.connect(self.save_current)\n        lay.addWidget(self.title_in)\n\n        self.body_in = QPlainTextEdit()\n        self.body_in.setPlaceholderText(self.t["body"])\n        self.body_in.textChanged.connect(self.save_current)\n        lay.addWidget(self.body_in, 1)\n\n        self.refresh_list()\n        if self.notes:\n            self.list_w.setCurrentRow(0)\n\n    def _load(self):\n        if self.notes_file.exists():\n            try:\n                return json.loads(self.notes_file.read_text(encoding="utf-8"))\n            except Exception:\n                pass\n        return [{"title": self.t["first_t"], "body": self.t["first_b"]}]\n\n    def _persist(self):\n        self.notes_file.parent.mkdir(parents=True, exist_ok=True)\n        self.notes_file.write_text(json.dumps(self.notes, ensure_ascii=False, indent=2), encoding="utf-8")\n\n    def refresh_list(self):\n        q = self.search_in.text().strip().lower()\n        self.list_w.blockSignals(True)\n        self.list_w.clear()\n        self._filtered_indices = []\n        for i, n in enumerate(self.notes):\n            if not q or q in n["title"].lower() or q in n["body"].lower():\n                self._filtered_indices.append(i)\n                self.list_w.addItem(n["title"] or self.t["untitled"])\n        self.list_w.blockSignals(False)\n\n    def select_note(self, row):\n        if 0 <= row < len(self._filtered_indices):\n            self.cur_idx = self._filtered_indices[row]\n            n = self.notes[self.cur_idx]\n            self.title_in.blockSignals(True)\n            self.body_in.blockSignals(True)\n            self.title_in.setText(n["title"])\n            self.body_in.setPlainText(n["body"])\n            self.title_in.blockSignals(False)\n            self.body_in.blockSignals(False)\n\n    def save_current(self):\n        if 0 <= self.cur_idx < len(self.notes):\n            self.notes[self.cur_idx] = {"title": self.title_in.text(), "body": self.body_in.toPlainText()}\n            self._persist()\n            cur_row = self.list_w.currentRow()\n            if cur_row >= 0:\n                self.list_w.item(cur_row).setText(self.title_in.text() or self.t["untitled"])\n\n    def new_note(self):\n        self.notes.insert(0, {"title": self.t["new_t"], "body": ""})\n        self._persist()\n        self.refresh_list()\n        self.list_w.setCurrentRow(0)\n\n    def del_note(self):\n        if 0 <= self.cur_idx < len(self.notes):\n            self.notes.pop(self.cur_idx)\n            self.cur_idx = -1\n            self._persist()\n            self.refresh_list()\n            if self.notes:\n                self.list_w.setCurrentRow(0)\n            else:\n                self.title_in.clear()\n                self.body_in.clear()\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <rect x="30" y="26" width="68" height="76" rx="10" stroke="#cccccc" stroke-width="10"/>\n  <line x1="44" y1="48" x2="84" y2="48" stroke="#cccccc" stroke-width="8" stroke-linecap="round"/>\n  <line x1="44" y1="68" x2="84" y2="68" stroke="#cccccc" stroke-width="8" stroke-linecap="round"/>\n  <line x1="44" y1="88" x2="68" y2="88" stroke="#cccccc" stroke-width="8" stroke-linecap="round"/>\n</svg>'}, {'key': 'calc', 'name': 'Калькулятор', 'titles': {'ru': 'Калькулятор', 'uk': 'Калькулятор', 'en': 'Calculator'}, 'code': 'from PyQt6.QtCore import Qt\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import QGridLayout, QLabel, QPushButton, QVBoxLayout, QWidget\n\nT_CALC = {\n    "ru": {"err": "Ошибка"},\n    "uk": {"err": "Помилка"},\n    "en": {"err": "Error"},\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_CALC.get(lang, T_CALC["ru"])\n        self.expr = ""\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(16, 16, 16, 16)\n        lay.setSpacing(10)\n\n        self.hist = QLabel("")\n        self.hist.setAlignment(Qt.AlignmentFlag.AlignRight)\n        self.hist.setStyleSheet("font-size:13px;opacity:0.7;")\n        lay.addWidget(self.hist)\n\n        self.disp = QLabel("0")\n        self.disp.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)\n        self.disp.setFont(QFont("Sans", 30, QFont.Weight.Bold))\n        self.disp.setFixedHeight(86)\n        self.disp.setStyleSheet("background:rgba(255,255,255,0.08);border-radius:18px;padding:0 16px;")\n        lay.addWidget(self.disp)\n\n        grid = QGridLayout()\n        grid.setSpacing(8)\n        rows = [\n            ["C", "(", ")", "/"],\n            ["7", "8", "9", "*"],\n            ["4", "5", "6", "-"],\n            ["1", "2", "3", "+"],\n            ["0", ".", "DEL", "="],\n        ]\n        for r, row in enumerate(rows):\n            for c, ch in enumerate(row):\n                btn = QPushButton(ch)\n                btn.setFixedHeight(60)\n                btn.setFont(QFont("Sans", 16, QFont.Weight.Bold))\n                if ch in ("/", "*", "-", "+"):\n                    btn.setStyleSheet("background:#4c66f5;color:#fff;border-radius:16px;")\n                elif ch == "=":\n                    btn.setStyleSheet("background:#18bfa5;color:#071514;border-radius:16px;")\n                elif ch in ("C", "DEL"):\n                    btn.setStyleSheet("background:#e0315a;color:#fff;border-radius:16px;")\n                else:\n                    btn.setStyleSheet("background:rgba(255,255,255,0.14);border-radius:16px;")\n                btn.clicked.connect(lambda _, key=ch: self.press(key))\n                grid.addWidget(btn, r, c)\n        lay.addLayout(grid, 1)\n\n    def press(self, key):\n        if key == "C":\n            self.expr = ""\n            self.hist.setText("")\n            self.disp.setText("0")\n        elif key == "DEL":\n            self.expr = self.expr[:-1]\n            self.disp.setText(self.expr or "0")\n        elif key == "=":\n            try:\n                allowed = set("0123456789+-*/.() ")\n                if not self.expr or not set(self.expr) <= allowed:\n                    raise ValueError("bad")\n                res = str(round(eval(self.expr, {"__builtins__": None}, {}), 8)).rstrip("0").rstrip(".")\n                self.hist.setText(self.expr + " =")\n                self.expr = res\n                self.disp.setText(res)\n            except Exception:\n                self.disp.setText(self.t["err"])\n                self.expr = ""\n        else:\n            self.expr += key\n            self.disp.setText(self.expr)\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <line x1="34" y1="44" x2="56" y2="44" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="45" y1="33" x2="45" y2="55" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="72" y1="44" x2="94" y2="44" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="36" y1="76" x2="92" y2="76" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="36" y1="94" x2="92" y2="94" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n</svg>'}, {'key': 'browser', 'name': 'Браузер', 'titles': {'ru': 'Браузер', 'uk': 'Браузер', 'en': 'Browser'}, 'code': 'from PyQt6.QtCore import QUrl\nfrom PyQt6.QtWebEngineWidgets import QWebEngineView\nfrom PyQt6.QtWidgets import QHBoxLayout, QLineEdit, QPushButton, QVBoxLayout, QWidget\n\nT_BR = {\n    "ru": {"go": "Перейти", "ph": "Введите адрес или запрос..."},\n    "uk": {"go": "Перейти", "ph": "Введіть адресу або запит..."},\n    "en": {"go": "Go", "ph": "Enter URL or search..."},\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        t = T_BR.get(lang, T_BR["ru"])\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(6, 6, 6, 6)\n        lay.setSpacing(6)\n\n        bar = QHBoxLayout()\n        b_back = QPushButton("<")\n        b_fwd = QPushButton(">")\n        b_rel = QPushButton("R")\n        self.url_in = QLineEdit("https://www.google.com")\n        self.url_in.setPlaceholderText(t["ph"])\n        b_go = QPushButton(t["go"])\n        for b in (b_back, b_fwd, b_rel):\n            b.setFixedSize(36, 36)\n            b.setStyleSheet("background:rgba(255,255,255,0.18);border-radius:10px;font-weight:bold;")\n        b_go.setFixedHeight(36)\n        b_go.setStyleSheet("background:#4c66f5;color:#fff;border-radius:10px;padding:0 10px;font-weight:bold;")\n        self.url_in.setFixedHeight(36)\n        self.url_in.setStyleSheet("background:rgba(255,255,255,0.12);border-radius:10px;padding:0 10px;")\n\n        bar.addWidget(b_back)\n        bar.addWidget(b_fwd)\n        bar.addWidget(b_rel)\n        bar.addWidget(self.url_in, 1)\n        bar.addWidget(b_go)\n        lay.addLayout(bar)\n\n        self.web = QWebEngineView()\n        self.web.urlChanged.connect(lambda u: self.url_in.setText(u.toString()))\n        b_back.clicked.connect(self.web.back)\n        b_fwd.clicked.connect(self.web.forward)\n        b_rel.clicked.connect(self.web.reload)\n        b_go.clicked.connect(self.navigate)\n        self.url_in.returnPressed.connect(self.navigate)\n\n        lay.addWidget(self.web, 1)\n        self.web.setUrl(QUrl("https://www.google.com"))\n\n    def navigate(self):\n        raw = self.url_in.text().strip()\n        if not raw:\n            return\n        if "://" not in raw:\n            if "." in raw and " " not in raw:\n                raw = "https://" + raw\n            else:\n                raw = "https://www.google.com/search?q=" + raw.replace(" ", "+")\n        self.web.setUrl(QUrl(raw))\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <circle cx="64" cy="64" r="34" stroke="#cccccc" stroke-width="10"/>\n  <ellipse cx="64" cy="64" rx="16" ry="34" stroke="#cccccc" stroke-width="8"/>\n  <line x1="30" y1="64" x2="98" y2="64" stroke="#cccccc" stroke-width="8"/>\n</svg>'}, {'key': 'clock', 'name': 'Часы', 'titles': {'ru': 'Часы', 'uk': 'Годинник', 'en': 'Clock'}, 'code': 'import time\nfrom PyQt6.QtCore import Qt, QTimer\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import (\n    QHBoxLayout, QLabel, QListWidget, QPushButton, QTabWidget, QVBoxLayout, QWidget,\n)\n\nT_CLOCK = {\n    "ru": {\n        "tab_clock": "Час", "tab_sw": "Секундомер", "tab_tmr": "Таймер",\n        "start": "Старт", "pause": "Пауза", "reset": "Сброс", "lap": "Круг",\n        "done": "Таймер: Время вышло!",\n        "days": ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],\n        "months": ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"],\n    },\n    "uk": {\n        "tab_clock": "Час", "tab_sw": "Секундомір", "tab_tmr": "Таймер",\n        "start": "Старт", "pause": "Пауза", "reset": "Скинути", "lap": "Коло",\n        "done": "Таймер: Час вийшов!",\n        "days": ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"],\n        "months": ["січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру"],\n    },\n    "en": {\n        "tab_clock": "Time", "tab_sw": "Stopwatch", "tab_tmr": "Timer",\n        "start": "Start", "pause": "Pause", "reset": "Reset", "lap": "Lap",\n        "done": "Timer: Time is up!",\n        "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],\n        "months": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],\n    },\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        self.api = yuri_api\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_CLOCK.get(lang, T_CLOCK["ru"])\n\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(14, 14, 14, 14)\n\n        tabs = QTabWidget()\n        tabs.setStyleSheet(\n            "QTabBar::tab { padding: 8px 14px; border-radius: 12px; font-weight: bold; margin-right: 6px; background: rgba(255,255,255,0.12); }"\n            "QTabBar::tab:selected { background: #4c66f5; color: #fff; }"\n            "QTabWidget::pane { border: none; }"\n        )\n\n        # --- Tab 1: Clock ---\n        w_clk = QWidget()\n        c_lay = QVBoxLayout(w_clk)\n        c_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        c_lay.setSpacing(10)\n        self.clk_lbl = QLabel("00:00:00")\n        self.clk_lbl.setFont(QFont("Monospace", 38, QFont.Weight.Bold))\n        self.clk_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        self.date_lbl = QLabel("")\n        self.date_lbl.setFont(QFont("Sans", 15))\n        self.date_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        self.date_lbl.setStyleSheet("opacity: 0.78;")\n        c_lay.addWidget(self.clk_lbl)\n        c_lay.addWidget(self.date_lbl)\n\n        # --- Tab 2: Stopwatch ---\n        w_sw = QWidget()\n        s_lay = QVBoxLayout(w_sw)\n        s_lay.setSpacing(12)\n        self.sw_ms = 0\n        self.sw_run = False\n        self.sw_lbl = QLabel("00:00.0")\n        self.sw_lbl.setFont(QFont("Monospace", 34, QFont.Weight.Bold))\n        self.sw_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n\n        sw_row = QHBoxLayout()\n        self.sw_btn = QPushButton(self.t["start"])\n        self.sw_lap = QPushButton(self.t["lap"])\n        self.sw_rst = QPushButton(self.t["reset"])\n        for b, bg in ((self.sw_btn, "#4c66f5"), (self.sw_lap, "#18bfa5"), (self.sw_rst, "rgba(255,255,255,0.18)")):\n            b.setFixedHeight(44)\n            fg = "#071514" if bg == "#18bfa5" else "#fff"\n            b.setStyleSheet(f"background:{bg};color:{fg};border-radius:14px;font-weight:bold;padding:0 12px;")\n        self.sw_btn.clicked.connect(self.toggle_sw)\n        self.sw_lap.clicked.connect(self.add_lap)\n        self.sw_rst.clicked.connect(self.reset_sw)\n        sw_row.addWidget(self.sw_btn)\n        sw_row.addWidget(self.sw_lap)\n        sw_row.addWidget(self.sw_rst)\n\n        self.laps_list = QListWidget()\n        s_lay.addSpacing(12)\n        s_lay.addWidget(self.sw_lbl)\n        s_lay.addLayout(sw_row)\n        s_lay.addWidget(self.laps_list, 1)\n\n        # --- Tab 3: Timer ---\n        w_tmr = QWidget()\n        t_lay = QVBoxLayout(w_tmr)\n        t_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        t_lay.setSpacing(14)\n        self.tmr_sec = 60\n        self.tmr_run = False\n        self.tmr_lbl = QLabel("01:00")\n        self.tmr_lbl.setFont(QFont("Monospace", 38, QFont.Weight.Bold))\n        self.tmr_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n\n        adj_row = QHBoxLayout()\n        for label, delta in (("-1m", -60), ("-10s", -10), ("+10s", 10), ("+1m", 60), ("+5m", 300)):\n            b = QPushButton(label)\n            b.setFixedHeight(36)\n            b.setStyleSheet("background:rgba(255,255,255,0.16);border-radius:10px;font-weight:bold;")\n            b.clicked.connect(lambda _, d=delta: self.adj_timer(d))\n            adj_row.addWidget(b)\n\n        tmr_row = QHBoxLayout()\n        self.tmr_btn = QPushButton(self.t["start"])\n        self.tmr_rst = QPushButton(self.t["reset"])\n        self.tmr_btn.setFixedHeight(46)\n        self.tmr_rst.setFixedHeight(46)\n        self.tmr_btn.setStyleSheet("background:#18bfa5;color:#071514;border-radius:14px;font-weight:bold;padding:0 18px;")\n        self.tmr_rst.setStyleSheet("background:rgba(255,255,255,0.18);border-radius:14px;font-weight:bold;padding:0 18px;")\n        self.tmr_btn.clicked.connect(self.toggle_timer)\n        self.tmr_rst.clicked.connect(self.reset_timer)\n        tmr_row.addWidget(self.tmr_btn)\n        tmr_row.addWidget(self.tmr_rst)\n\n        t_lay.addWidget(self.tmr_lbl)\n        t_lay.addLayout(adj_row)\n        t_lay.addLayout(tmr_row)\n\n        tabs.addTab(w_clk, self.t["tab_clock"])\n        tabs.addTab(w_sw, self.t["tab_sw"])\n        tabs.addTab(w_tmr, self.t["tab_tmr"])\n        lay.addWidget(tabs, 1)\n\n        self._tick_counter = 0\n        self.timer = QTimer(self)\n        self.timer.timeout.connect(self.on_tick)\n        self.timer.start(100)\n        self._refresh_clock()\n\n    def _refresh_clock(self):\n        lt = time.localtime()\n        self.clk_lbl.setText(time.strftime("%H:%M:%S", lt))\n        d_name = self.t["days"][lt.tm_wday]\n        m_name = self.t["months"][lt.tm_mon - 1]\n        self.date_lbl.setText(f"{d_name}, {lt.tm_mday} {m_name} {lt.tm_year}")\n\n    def toggle_sw(self):\n        self.sw_run = not self.sw_run\n        self.sw_btn.setText(self.t["pause"] if self.sw_run else self.t["start"])\n\n    def add_lap(self):\n        if self.sw_ms > 0:\n            self.laps_list.insertItem(0, f"#{self.laps_list.count() + 1}  {self.sw_lbl.text()}")\n\n    def reset_sw(self):\n        self.sw_run = False\n        self.sw_ms = 0\n        self.sw_btn.setText(self.t["start"])\n        self.sw_lbl.setText("00:00.0")\n        self.laps_list.clear()\n\n    def adj_timer(self, delta):\n        self.tmr_sec = max(0, self.tmr_sec + delta)\n        m, s = divmod(self.tmr_sec, 60)\n        self.tmr_lbl.setText(f"{m:02d}:{s:02d}")\n\n    def toggle_timer(self):\n        if self.tmr_sec <= 0:\n            self.tmr_sec = 60\n        self.tmr_run = not self.tmr_run\n        self.tmr_btn.setText(self.t["pause"] if self.tmr_run else self.t["start"])\n\n    def reset_timer(self):\n        self.tmr_run = False\n        self.tmr_sec = 60\n        self.tmr_btn.setText(self.t["start"])\n        self.tmr_lbl.setText("01:00")\n\n    def is_background_active(self) -> bool:\n        return bool(self.sw_run or self.tmr_run)\n\n    def on_tick(self):\n        self._tick_counter += 1\n        if self.sw_run:\n            self.sw_ms += 100\n            sec = self.sw_ms // 1000\n            m, s = divmod(sec, 60)\n            d = (self.sw_ms % 1000) // 100\n            self.sw_lbl.setText(f"{m:02d}:{s:02d}.{d}")\n        if self._tick_counter % 10 == 0:\n            self._refresh_clock()\n            if self.tmr_run:\n                if self.tmr_sec > 0:\n                    self.tmr_sec -= 1\n                m, s = divmod(self.tmr_sec, 60)\n                self.tmr_lbl.setText(f"{m:02d}:{s:02d}")\n                if self.tmr_sec == 0:\n                    self.tmr_run = False\n                    self.tmr_btn.setText(self.t["start"])\n                    if hasattr(self.api, "toast"):\n                        self.api.toast("Clock", self.t["done"])\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <circle cx="64" cy="64" r="34" stroke="#cccccc" stroke-width="10"/>\n  <line x1="64" y1="64" x2="64" y2="42" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="64" y1="64" x2="82" y2="72" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n</svg>'}, {'key': 'files', 'name': 'Файлы', 'titles': {'ru': 'Файлы', 'uk': 'Файли', 'en': 'Files'}, 'code': 'from pathlib import Path\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QPushButton, QVBoxLayout, QWidget\n\nT_FILES = {\n    "ru": {"up": "Наверх", "err": "Ошибка: "},\n    "uk": {"up": "Вгору", "err": "Помилка: "},\n    "en": {"up": "Up", "err": "Error: "},\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_FILES.get(lang, T_FILES["ru"])\n        self.cur_dir = Path.home()\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(14, 14, 14, 14)\n        lay.setSpacing(8)\n\n        top = QHBoxLayout()\n        btn_up = QPushButton(self.t["up"])\n        btn_up.setFixedHeight(36)\n        btn_up.setStyleSheet("background:#4c66f5;color:#fff;border-radius:10px;padding:0 12px;font-weight:bold;")\n        btn_up.clicked.connect(self.go_up)\n        self.path_lbl = QLabel(str(self.cur_dir))\n        self.path_lbl.setFont(QFont("Sans", 10, QFont.Weight.Bold))\n        top.addWidget(btn_up)\n        top.addWidget(self.path_lbl, 1)\n        lay.addLayout(top)\n\n        self.list_w = QListWidget()\n        self.list_w.itemDoubleClicked.connect(self.open_item)\n        lay.addWidget(self.list_w, 1)\n        self.refresh()\n\n    def refresh(self):\n        self.path_lbl.setText(str(self.cur_dir))\n        self.list_w.clear()\n        try:\n            entries = sorted(self.cur_dir.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))\n            for p in entries[:150]:\n                prefix = "[DIR] " if p.is_dir() else "      "\n                self.list_w.addItem(prefix + p.name)\n        except Exception as exc:\n            self.list_w.addItem(self.t["err"] + str(exc))\n\n    def go_up(self):\n        if self.cur_dir.parent != self.cur_dir:\n            self.cur_dir = self.cur_dir.parent\n            self.refresh()\n\n    def open_item(self, item):\n        name = item.text()[6:]\n        target = self.cur_dir / name\n        if target.is_dir():\n            self.cur_dir = target\n            self.refresh()\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <path d="M26 42 H54 L64 52 H102 V96 H26 Z" stroke="#cccccc" stroke-width="10" stroke-linejoin="round" fill="none"/>\n</svg>'}]
 BASE_APP_BY_KEY = {a['key']: a for a in BASE_SYSTEM_APPS}
 BASE_APP_NAMES = {a['name'] for a in BASE_SYSTEM_APPS} | {'Секундомер'}
 
@@ -1034,6 +1049,7 @@ class GesturePill(QFrame):
         self.on_drag_end = on_drag_end
         self.start_pos = None
         self.last_y = 0.0
+        self.start_t = 0.0
         self.last_t = 0.0
         self.vel_y = 0.0
         self.setFixedHeight(38)
@@ -1050,7 +1066,8 @@ class GesturePill(QFrame):
     def mousePressEvent(self, event):
         self.start_pos = event.globalPosition()
         self.last_y = self.start_pos.y()
-        self.last_t = time.monotonic()
+        self.start_t = time.monotonic()
+        self.last_t = self.start_t
         self.vel_y = 0.0
         self.on_drag_start()
 
@@ -1072,8 +1089,9 @@ class GesturePill(QFrame):
             dx = event.globalPosition().x() - self.start_pos.x()
             dy = self.start_pos.y() - event.globalPosition().y()
             v = max(0.0, self.vel_y)
+            hold_ms = (time.monotonic() - self.start_t) * 1000.0
             self.start_pos = None
-            self.on_drag_end(dx, dy, v)
+            self.on_drag_end(dx, dy, v, hold_ms)
 
 
 
@@ -1601,6 +1619,15 @@ class YuriUIWindow(QMainWindow):
         self.cc_overlay.mousePressEvent = lambda e: self.close_cc()
         self.build_control_center()
 
+        # Blurred Recents Overlay (swipe up from Home or swipe & hold from App)
+        self.recents_overlay = BlurredControlCenter(self.canvas)
+        self.recents_overlay.setGeometry(0, 0, self.W, self.H)
+        self.recents_overlay.hide()
+        self.recents_opacity = QGraphicsOpacityEffect(self.recents_overlay)
+        self.recents_overlay.setGraphicsEffect(self.recents_opacity)
+        self.recents_overlay.mousePressEvent = lambda e: self.close_recents()
+        self.build_recents_view()
+
         # Blurred Notification Center Overlay (pulls down from Clock)
         self.nc_overlay = BlurredControlCenter(self.canvas)
         self.nc_overlay.setGeometry(0, 0, self.W, self.H)
@@ -1643,6 +1670,8 @@ class YuriUIWindow(QMainWindow):
         self.view_icons = {}
         self.icon_overlays = {}
         self.app_views = {}
+        self.app_meta = {}
+        self.recents_open = False
         self.gesture_pill = GesturePill(self.on_pill_start, self.on_pill_move, self.on_pill_end, self.canvas)
         self.gesture_pill.setGeometry(0, self.H - 38, self.W, 38)
 
@@ -1824,6 +1853,8 @@ class YuriUIWindow(QMainWindow):
         self.cc_btn_settings.setText(self.tr("cc_settings"))
         self.nc_title_lbl.setText(self.tr("nc_title"))
         self.nc_clear_btn.setText(self.tr("nc_clear"))
+        self.rec_title_lbl.setText(self.tr("rec_title"))
+        self.rec_clear_btn.setText(self.tr("rec_clear"))
         if self.nc_open:
             self.refresh_notification_center()
 
@@ -2528,6 +2559,205 @@ class YuriUIWindow(QMainWindow):
         self.native_widget = None
         self.app_layout.addWidget(self.webview)
 
+    def build_recents_view(self):
+        self.rec_panel = QFrame(self.recents_overlay)
+        self.rec_panel.setGeometry(16, 48, self.W - 32, self.H - 96)
+        self.rec_panel.setStyleSheet("background: rgba(255,255,255,0.14); border-radius: 26px;")
+        lay = QVBoxLayout(self.rec_panel)
+        lay.setContentsMargins(16, 16, 16, 16)
+        lay.setSpacing(10)
+
+        top = QHBoxLayout()
+        self.rec_title_lbl = QLabel("Недавние")
+        self.rec_title_lbl.setFont(QFont("Sans", 18, QFont.Weight.Bold))
+        self.rec_title_lbl.setStyleSheet("color: #fff; background: transparent;")
+        self.rec_clear_btn = QPushButton("Закрыть все")
+        self.rec_clear_btn.setFixedHeight(32)
+        self.rec_clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.rec_clear_btn.setStyleSheet("background: rgba(224,49,90,0.85); color: #fff; border-radius: 12px; padding: 0 12px; font-weight: bold;")
+        self.rec_clear_btn.clicked.connect(self.clear_all_recents)
+        top.addWidget(self.rec_title_lbl)
+        top.addStretch()
+        top.addWidget(self.rec_clear_btn)
+        lay.addLayout(top)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setStyleSheet("background: transparent;")
+        host = QWidget()
+        host.setStyleSheet("background: transparent;")
+        self.rec_list_lay = QVBoxLayout(host)
+        self.rec_list_lay.setSpacing(10)
+        self.rec_list_lay.setAlignment(Qt.AlignmentFlag.AlignTop)
+        scroll.setWidget(host)
+        lay.addWidget(scroll, 1)
+
+    def _is_app_bg_active(self, container) -> bool:
+        nw = getattr(container, "_yuri_native_widget", None)
+        if nw is not None:
+            fn = getattr(nw, "is_background_active", None)
+            if callable(fn):
+                try:
+                    return bool(fn())
+                except Exception:
+                    pass
+            # Generic fallback check for audio/recording/timer attributes
+            if getattr(nw, "sw_run", False) or getattr(nw, "tmr_run", False) or getattr(nw, "recording", False):
+                return True
+            pl = getattr(nw, "player", None)
+            if pl is not None:
+                try:
+                    return int(pl.playbackState().value) == 1
+                except Exception:
+                    pass
+        return False
+
+    def refresh_recents(self):
+        while self.rec_list_lay.count():
+            it = self.rec_list_lay.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+
+        keys = list(self.app_views.keys())
+        if not keys:
+            empty = QLabel(self.tr("rec_empty"))
+            empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            empty.setStyleSheet("color: rgba(255,255,255,0.72); font-size: 13px; padding: 36px 0; background: transparent;")
+            self.rec_list_lay.addWidget(empty)
+            return
+
+        for vkey in reversed(keys):
+            container = self.app_views.get(vkey)
+            meta = self.app_meta.get(vkey, {})
+            if container is None:
+                continue
+            app_info = meta.get("info", {"name": vkey})
+            title = self.display_app_name(app_info)
+            is_bg = self._is_app_bg_active(container)
+
+            card = QFrame()
+            card.setStyleSheet("background: rgba(20,24,36,0.78); border-radius: 18px; border: 1px solid rgba(255,255,255,0.12);")
+            c_lay = QHBoxLayout(card)
+            c_lay.setContentsMargins(12, 10, 12, 10)
+            c_lay.setSpacing(10)
+
+            ic_lbl = QLabel()
+            ic_lbl.setFixedSize(42, 42)
+            ic_path = app_info.get("icon", "")
+            if ic_path and os.path.exists(ic_path):
+                ic_lbl.setPixmap(QIcon(ic_path).pixmap(40, 40))
+            ic_lbl.setStyleSheet("background: rgba(255,255,255,0.10); border-radius: 12px; border: none;")
+
+            info_col = QVBoxLayout()
+            info_col.setSpacing(2)
+            t_lbl = QLabel(title)
+            t_lbl.setStyleSheet("color: #f3f6ff; font-size: 14px; font-weight: bold; background: transparent; border: none;")
+            info_col.addWidget(t_lbl)
+            if is_bg:
+                bg_lbl = QLabel(self.tr("rec_bg"))
+                bg_lbl.setStyleSheet("color: #38e2c7; font-size: 11px; font-weight: bold; background: transparent; border: none;")
+                info_col.addWidget(bg_lbl)
+
+            b_open = QPushButton(self.tr("rec_open"))
+            b_open.setFixedHeight(34)
+            b_open.setCursor(Qt.CursorShape.PointingHandCursor)
+            b_open.setStyleSheet("background: #4c66f5; color: #fff; border-radius: 10px; padding: 0 12px; font-weight: bold; border: none;")
+            b_open.clicked.connect(lambda _, vk=vkey, ai=app_info, sw=meta.get("btn"): self._open_from_recents(vk, ai, sw))
+
+            b_kill = QPushButton("X")
+            b_kill.setFixedSize(34, 34)
+            b_kill.setCursor(Qt.CursorShape.PointingHandCursor)
+            b_kill.setStyleSheet("background: rgba(224,49,90,0.85); color: #fff; border-radius: 10px; font-weight: bold; border: none;")
+            b_kill.clicked.connect(lambda _, vk=vkey: self.kill_app_instance(vk))
+
+            c_lay.addWidget(ic_lbl)
+            c_lay.addLayout(info_col, 1)
+            c_lay.addWidget(b_open)
+            c_lay.addWidget(b_kill)
+            self.rec_list_lay.addWidget(card)
+
+    def _open_from_recents(self, vkey: str, app_info: dict, source_widget):
+        self.close_recents()
+        self.animate_to_view(vkey, source_widget, app_id=str(app_info.get("id", "")))
+
+    def kill_app_instance(self, vkey: str):
+        self._stop_view_anim(vkey)
+        self._hide_icon_overlay(vkey)
+        container = self.app_views.pop(vkey, None)
+        self.app_meta.pop(vkey, None)
+        if container is not None:
+            wv = getattr(container, "_yuri_webview", None)
+            if wv is not None:
+                wv.setHtml("")
+            nw = getattr(container, "_yuri_native_widget", None)
+            if nw is not None:
+                for attr in ("player", "recorder", "timer"):
+                    obj = getattr(nw, attr, None)
+                    if obj is not None:
+                        try:
+                            obj.stop()
+                        except Exception:
+                            pass
+            container.hide()
+            container.deleteLater()
+        if self.current_view == vkey:
+            self.current_view = "home"
+        if self.recents_open:
+            self.refresh_recents()
+
+    def clear_all_recents(self):
+        for vk in list(self.app_views.keys()):
+            self.kill_app_instance(vk)
+        self.close_recents()
+
+    def open_recents(self):
+        if self.recents_open:
+            return
+        if self.cc_open:
+            self.close_cc()
+        if self.nc_open:
+            self.close_nc()
+        self.recents_open = True
+        self.refresh_recents()
+        self.recents_overlay.hide()
+        snap = self.canvas.grab()
+        self.recents_overlay.set_blur_snapshot(snap)
+
+        self.recents_opacity.setOpacity(0.0)
+        self.recents_overlay.show()
+        self.recents_overlay.raise_()
+        self.status_bar.raise_()
+        self.gesture_pill.raise_()
+
+        anim = QPropertyAnimation(self.recents_opacity, b"opacity", self)
+        anim.setDuration(260)
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+        anim.setEasingCurve(QEasingCurve.Type.OutExpo)
+        self.active_anims.append(anim)
+        anim.finished.connect(lambda: self.active_anims.remove(anim) if anim in self.active_anims else None)
+        anim.start()
+
+    def close_recents(self):
+        if not self.recents_open:
+            return
+        self.recents_open = False
+        anim = QPropertyAnimation(self.recents_opacity, b"opacity", self)
+        anim.setDuration(220)
+        anim.setStartValue(1.0)
+        anim.setEndValue(0.0)
+        anim.setEasingCurve(QEasingCurve.Type.OutQuad)
+        def done():
+            if not self.recents_open:
+                self.recents_overlay.hide()
+            if anim in self.active_anims:
+                self.active_anims.remove(anim)
+        self.active_anims.append(anim)
+        anim.finished.connect(done)
+        anim.start()
+
     def build_notification_center(self):
         self.nc_panel = QFrame(self.nc_overlay)
         self.nc_panel.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 26px;")
@@ -3097,16 +3327,25 @@ class YuriUIWindow(QMainWindow):
         cur.setGeometry(nx, ny, nw, nh)
         self._sync_icon_overlay(self.current_view, cur.geometry())
 
-    def on_pill_end(self, dx: float, dy: float, vel_y: float = 0.0):
+    def on_pill_end(self, dx: float, dy: float, vel_y: float = 0.0, hold_ms: float = 0.0):
         self.drag_base_geo = None
+        if self.recents_open:
+            self.close_recents()
+            return
         if self.cc_open:
             self.close_cc()
+            return
         if self.nc_open:
             self.close_nc()
             return
         if self.current_view == "home":
+            if dy > 40:
+                self.open_recents()
             return
-        if dy > 75 or vel_y > 420 or (abs(dx) < 8 and abs(dy) <= 8):
+        if dy > 55 and hold_ms >= 320 and vel_y < 180:
+            self.gesture_go_home(overshoot=0.14)
+            self.open_recents()
+        elif dy > 75 or vel_y > 420 or (abs(dx) < 8 and abs(dy) <= 8):
             force = max(0.0, dy) + vel_y * 0.25
             bounce = min(0.45, 0.12 + (force / 10.0) * 0.004)
             self.gesture_go_home(overshoot=bounce)
@@ -3182,12 +3421,7 @@ class YuriUIWindow(QMainWindow):
             self._hide_icon_overlay(vn)
             cur.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
             cur.hide()
-            if vn.startswith("app:"):
-                wv = getattr(cur, "_yuri_webview", None)
-                if wv is not None:
-                    wv.setHtml("")
-                self.app_views.pop(vn, None)
-                cur.deleteLater()
+            # Keep all apps alive in background! (Destroyed only when closed in Recents)
             if self.closing_view == vn:
                 self.closing_view = ""
                 self.closing_app_id = ""
@@ -3580,6 +3814,7 @@ class YuriUIWindow(QMainWindow):
             self.settings_apps_box.addWidget(row)
 
     def delete_app(self, app_id: str):
+        self.kill_app_instance(f"app:{app_id}")
         self.state["apps"] = [a for a in self.state.get("apps", []) if a["id"] != app_id]
         save_state(self.state)
         self.refresh_apps_grid()
@@ -3597,9 +3832,10 @@ class YuriUIWindow(QMainWindow):
         aid = str(app_info.get("id", app_info.get("name", "0")))
         vkey = f"app:{aid}"
 
-        # If this exact app is currently mid-close in parallel, catch & reverse it!
+        # If this exact app is already running in background (or mid-close), resume it with state preserved!
         existing = self.app_views.get(vkey)
-        if existing is not None and existing.isVisible():
+        if existing is not None:
+            self.app_meta[vkey] = {"info": app_info, "btn": source_widget}
             self.animate_to_view(vkey, source_widget, app_id=aid)
             return
 
@@ -3623,8 +3859,10 @@ class YuriUIWindow(QMainWindow):
                 cls = ns.get("YuriApp")
                 if cls:
                     nw = cls(YuriNativeAPI(self), container)
+                    container._yuri_native_widget = nw
                     c_lay.addWidget(nw)
                     self.app_views[vkey] = container
+                    self.app_meta[vkey] = {"info": app_info, "btn": source_widget}
                     self.animate_to_view(vkey, source_widget, app_id=aid)
                     return
             except Exception as exc:
@@ -3645,6 +3883,7 @@ class YuriUIWindow(QMainWindow):
         html = code_txt.replace("<head>", "<head>" + inject, 1) if "<head>" in code_txt else (inject + code_txt)
         wv.setHtml(html)
         self.app_views[vkey] = container
+        self.app_meta[vkey] = {"info": app_info, "btn": source_widget}
         self.animate_to_view(vkey, source_widget, app_id=aid)
 
 if __name__ == "__main__":
