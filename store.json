@@ -53,5 +53,30 @@
     "name": "Диктофон",
     "desc": "Запись голоса с микрофона и прослушивание записей",
     "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/recorder.ypkg"
+  },
+  {
+    "name": "Календарь",
+    "desc": "Календарь с событиями и напоминаниями",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/calendar.ypkg"
+  },
+  {
+    "name": "Конвертер",
+    "desc": "Конвертер длины, веса, температуры, данных и скорости",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/converter.ypkg"
+  },
+  {
+    "name": "Задачи",
+    "desc": "Список дел с прогрессом и бонусом +2 YP за задачу",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/tasks.ypkg"
+  },
+  {
+    "name": "Змейка YP",
+    "desc": "Классическая змейка с рекордами и бонусом +5 YP",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/snake.ypkg"
+  },
+  {
+    "name": "Пароли",
+    "desc": "Генератор надежных паролей с настройкой длины",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/passgen.ypkg"
   }
 ]
