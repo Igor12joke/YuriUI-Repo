@@ -55,7 +55,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.43"
+YURIUI_VERSION = "3.2.44"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -3933,10 +3933,12 @@ class YuriUIWindow(QMainWindow):
             page_w = QWidget()
             page_w.setStyleSheet("background: transparent;")
             grid = QGridLayout(page_w)
-            grid.setContentsMargins(2, 4, 2, 4)
+            grid.setContentsMargins(8, 4, 8, 4)
             grid.setHorizontalSpacing(6)
             grid.setVerticalSpacing(4 if compact else 6)
-            grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
+            grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+            for col in range(4):
+                grid.setColumnStretch(col, 1)
 
             chunk = apps[p_idx * per_page : (p_idx + 1) * per_page]
             for local_idx, app_info in enumerate(chunk):
@@ -3969,7 +3971,7 @@ class YuriUIWindow(QMainWindow):
                 lbl.setStyleSheet("color: #fff; font-size: 11px; font-weight: bold; background: transparent;")
                 lay.addWidget(btn, 0, Qt.AlignmentFlag.AlignHCenter)
                 lay.addWidget(lbl, 0, Qt.AlignmentFlag.AlignHCenter)
-                grid.addWidget(box, local_idx // 4, local_idx % 4)
+                grid.addWidget(box, local_idx // 4, local_idx % 4, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
             pages.append(page_w)
 
         self.apps_pager.set_pages(pages)

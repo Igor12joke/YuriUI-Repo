@@ -1,5 +1,5 @@
 {
-  "version": "3.2.43",
-  "changelog": "Возвращена сетка 4x5 (20 приложений на страницу) с крупными иконками и отступом текста",
+  "version": "3.2.44",
+  "changelog": "Фикс выравнивания иконок слева на неполных страницах лаунчера",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
