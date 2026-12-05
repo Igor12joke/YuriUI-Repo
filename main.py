@@ -55,7 +55,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.32"
+YURIUI_VERSION = "3.2.33"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1600,6 +1600,8 @@ class YuriUIWindow(QMainWindow):
         b_set = QPushButton("Set")
         b_wal = QPushButton("Pay")
         b_store = QPushButton("App")
+        self.dock_set_btn = b_set
+        self.dock_wal_btn = b_wal
         self.dock_store_btn = b_store
         for b in (b_set, b_wal, b_store):
             b.setFixedSize(58, 58)
@@ -2346,10 +2348,11 @@ class YuriUIWindow(QMainWindow):
     def open_nc(self):
         if self.nc_open:
             return
-        if self.cc_open:
-            self.close_cc()
-        if self.nc_open:
-            self.close_nc()
+        if not from_cc:
+            if self.cc_open:
+                self.close_cc()
+            if self.nc_open:
+                self.close_nc()
         self.nc_open = True
         self.refresh_notification_center()
         self.nc_overlay.hide()
@@ -2474,7 +2477,7 @@ class YuriUIWindow(QMainWindow):
         self.cc_btn_lock = QPushButton("Lock", self.cc_overlay)
         self.cc_btn_theme.clicked.connect(self.toggle_theme)
         self.cc_btn_dnd.clicked.connect(self.toggle_dnd)
-        self.cc_btn_store.clicked.connect(lambda: self.animate_to_view("store", self.dock_store_btn))
+        self.cc_btn_store.clicked.connect(lambda: self.animate_to_view("store", self.cc_btn_store, from_cc=True, close_widget=self.dock_store_btn))
         self.cc_btn_lock.clicked.connect(self.lock_screen)
         for idx, b in enumerate((self.cc_btn_theme, self.cc_btn_dnd, self.cc_btn_store, self.cc_btn_lock)):
             b.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -2483,8 +2486,8 @@ class YuriUIWindow(QMainWindow):
         # Row 5: Wallet & Settings shortcuts
         self.cc_btn_wallet = QPushButton("Wallet", self.cc_overlay)
         self.cc_btn_settings = QPushButton("Settings", self.cc_overlay)
-        self.cc_btn_wallet.clicked.connect(lambda: self.animate_to_view("wallet", self.cc_btn_wallet))
-        self.cc_btn_settings.clicked.connect(lambda: self.animate_to_view("settings", self.cc_btn_settings))
+        self.cc_btn_wallet.clicked.connect(lambda: self.animate_to_view("wallet", self.cc_btn_wallet, from_cc=True, close_widget=self.dock_wal_btn))
+        self.cc_btn_settings.clicked.connect(lambda: self.animate_to_view("settings", self.cc_btn_settings, from_cc=True, close_widget=self.dock_set_btn))
         for b in (self.cc_btn_wallet, self.cc_btn_settings):
             b.setCursor(Qt.CursorShape.PointingHandCursor)
         self.cc_tiles.append((self.cc_btn_wallet, QRect(pad, 394, half_w, 64)))
@@ -2699,7 +2702,7 @@ class YuriUIWindow(QMainWindow):
                 except Exception:
                     pass
 
-    def animate_to_view(self, view_name: str, source_widget: QWidget | None = None, app_id: str = ""):
+    def animate_to_view(self, view_name: str, source_widget: QWidget | None = None, app_id: str = "", from_cc: bool = False, close_widget: QWidget | None = None):
         if self.cc_open:
             self.close_cc()
         if self.nc_open:
@@ -2746,9 +2749,10 @@ class YuriUIWindow(QMainWindow):
             start_geo = target.geometry()
         else:
             start_geo = self._source_rect_for_widget(source_widget)
-            self.last_origin_rect = start_geo
-            self.view_origins[view_name] = start_geo
-            self._set_icon_from_widget(view_name, source_widget)
+            close_rect = self._source_rect_for_widget(close_widget) if close_widget is not None else start_geo
+            self.last_origin_rect = close_rect
+            self.view_origins[view_name] = close_rect
+            self._set_icon_from_widget(view_name, close_widget if close_widget is not None else source_widget)
 
         if self.closing_view == view_name:
             self.closing_view = ""
@@ -2778,6 +2782,9 @@ class YuriUIWindow(QMainWindow):
         def on_open_done():
             if self.view_tokens.get(view_name, 0) != token:
                 return
+            if from_cc and self.cc_open:
+                self.cc_open = False
+                self.cc_overlay.hide()
             self._hide_icon_overlay(view_name)
             target.setGeometry(end_geo)
             target.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)

@@ -1,5 +1,5 @@
 {
-  "version": "3.2.32",
-  "changelog": "Полный Центр управления: Wi-Fi, Bluetooth, ползунки Яркости и Звука, Тема, Тишина (DND), Store, Lock, Кошелёк и Настройки",
+  "version": "3.2.33",
+  "changelog": "Плавное открытие программ прямо поверх шторки (шторка скрывается после полного открытия, а закрытие летит к иконке в доке)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
