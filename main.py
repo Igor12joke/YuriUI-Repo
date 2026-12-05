@@ -13,6 +13,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import (
     QEasingCurve,
+    QEvent,
     QObject,
     QParallelAnimationGroup,
     QPoint,
@@ -37,18 +38,21 @@ from PyQt6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMainWindow,
+    QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QStackedLayout,
     QStackedWidget,
     QTabWidget,
+    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.27"
+YURIUI_VERSION = "3.2.28"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -126,6 +130,9 @@ I18N = {
         "nc_title": "Уведомления",
         "nc_clear": "Очистить",
         "nc_empty": "Нет новых уведомлений",
+        "lock_hint": "Нажми или свайпни вверх для разблокировки",
+        "lock_notifs": "Уведомлений: {n}",
+        "vol_label": "Громкость",
     },
     "uk": {
         "tab_general": "Загальні",
@@ -198,6 +205,9 @@ I18N = {
         "nc_title": "Сповіщення",
         "nc_clear": "Очистити",
         "nc_empty": "Немає нових сповіщень",
+        "lock_hint": "Натисни або свайпни вгору для розблокування",
+        "lock_notifs": "Сповіщень: {n}",
+        "vol_label": "Гучність",
     },
     "en": {
         "tab_general": "General",
@@ -270,6 +280,9 @@ I18N = {
         "nc_title": "Notifications",
         "nc_clear": "Clear",
         "nc_empty": "No notifications",
+        "lock_hint": "Tap or swipe up to unlock",
+        "lock_notifs": "Notifications: {n}",
+        "vol_label": "Volume",
     },
 }
 
@@ -444,6 +457,7 @@ def load_state() -> dict:
         "clock_24h": True,
         "setup_done": False,
         "lang": "ru",
+        "volume": 70,
         "apps": [],
     }
     save_state(st)
@@ -932,6 +946,107 @@ class GesturePill(QFrame):
             self.on_drag_end(dx, dy, v)
 
 
+
+
+class VolumeHUD(QFrame):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.vol = 70
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setStyleSheet("background: rgba(20, 24, 36, 0.90); border-radius: 18px; border: 1px solid rgba(255,255,255,0.22);")
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(6, 10, 6, 10)
+        lay.setSpacing(6)
+
+        self.pct_lbl = QLabel("70")
+        self.pct_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.pct_lbl.setStyleSheet("color: #fff; font-size: 11px; font-weight: bold; background: transparent; border: none;")
+
+        self.track = QFrame()
+        self.track.setFixedWidth(12)
+        self.track.setStyleSheet("background: rgba(255,255,255,0.18); border-radius: 6px; border: none;")
+        self.fill = QFrame(self.track)
+        self.fill.setStyleSheet("background: #38e2c7; border-radius: 6px; border: none;")
+
+        lay.addWidget(self.pct_lbl)
+        lay.addWidget(self.track, 1, Qt.AlignmentFlag.AlignHCenter)
+
+    def set_volume(self, vol: int):
+        self.vol = max(0, min(100, int(vol)))
+        self.pct_lbl.setText(str(self.vol))
+        th = max(1, self.track.height() or 110)
+        fh = int(th * self.vol / 100.0)
+        self.fill.setGeometry(0, th - fh, self.track.width() or 12, fh)
+
+
+class LockScreenOverlay(QWidget):
+    def __init__(self, on_unlock, parent=None):
+        super().__init__(parent)
+        self.on_unlock = on_unlock
+        self.bg_pixmap = None
+        self.start_y = None
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 68, 24, 48)
+        lay.setSpacing(8)
+
+        self.top_spacer = QWidget()
+        self.top_spacer.setStyleSheet("background: transparent;")
+        self.clk_lbl = QLabel("21:45")
+        self.clk_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.clk_lbl.setFont(QFont("Sans", 54, QFont.Weight.Bold))
+        self.clk_lbl.setStyleSheet("color: #ffffff; background: transparent;")
+
+        self.date_lbl = QLabel("")
+        self.date_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.date_lbl.setStyleSheet("color: rgba(255,255,255,0.85); font-size: 15px; background: transparent;")
+
+        self.notif_lbl = QLabel("")
+        self.notif_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.notif_lbl.setStyleSheet("color: #38e2c7; font-size: 13px; font-weight: bold; background: rgba(255,255,255,0.14); border-radius: 14px; padding: 6px 14px;")
+
+        self.hint_lbl = QLabel("")
+        self.hint_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.hint_lbl.setWordWrap(True)
+        self.hint_lbl.setStyleSheet("color: rgba(255,255,255,0.75); font-size: 12px; background: transparent;")
+
+        lay.addWidget(self.top_spacer, 1)
+        lay.addWidget(self.clk_lbl)
+        lay.addWidget(self.date_lbl)
+        lay.addSpacing(12)
+        lay.addWidget(self.notif_lbl, 0, Qt.AlignmentFlag.AlignHCenter)
+        lay.addStretch(2)
+        lay.addWidget(self.hint_lbl)
+
+    def set_blur_snapshot(self, pixmap: QPixmap):
+        w, h = pixmap.width(), pixmap.height()
+        small = pixmap.scaled(max(1, w // 18), max(1, h // 18), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        self.bg_pixmap = small.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        self.update()
+
+    def set_clock_style(self, center: bool):
+        self.top_spacer.setVisible(center)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if self.bg_pixmap:
+            p.drawPixmap(0, 0, self.bg_pixmap)
+        p.fillRect(self.rect(), QColor(12, 16, 28, 175))
+
+    def mousePressEvent(self, event):
+        self.start_y = event.globalPosition().y()
+
+    def mouseReleaseEvent(self, event):
+        if self.start_y is None:
+            return
+        dy = self.start_y - event.globalPosition().y()
+        self.start_y = None
+        if dy > 24 or abs(dy) <= 8:
+            self.on_unlock()
+
+
 class YuriUIWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -1064,6 +1179,22 @@ class YuriUIWindow(QMainWindow):
             self.setup_view.raise_()
             self.status_bar.raise_()
             self.gesture_pill.raise_()
+
+        self.lock_open = False
+        self.lock_overlay = LockScreenOverlay(self.unlock_screen, self.canvas)
+        self.lock_overlay.setGeometry(0, 0, self.W, self.H)
+        self.lock_overlay.hide()
+        self.lock_opacity = QGraphicsOpacityEffect(self.lock_overlay)
+        self.lock_overlay.setGraphicsEffect(self.lock_opacity)
+
+        self.vol_hud = VolumeHUD(self.canvas)
+        self.vol_hud.setGeometry(self.W - 52, (self.H - 160) // 2, 40, 160)
+        self.vol_hud.hide()
+        self.vol_hide_timer = QTimer(self)
+        self.vol_hide_timer.setSingleShot(True)
+        self.vol_hide_timer.timeout.connect(self.vol_hud.hide)
+
+        QApplication.instance().installEventFilter(self)
 
         self._migrate_base_apps()
         self.apply_theme()
@@ -2419,9 +2550,86 @@ class YuriUIWindow(QMainWindow):
 
         QTimer.singleShot(3000, hide_toast)
 
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.KeyPress:
+            k = event.key()
+            if k == Qt.Key.Key_Escape:
+                if not self.lock_open and self.state.get("lock_screen_enabled", True):
+                    self.lock_screen()
+                return True
+            fw = QApplication.focusWidget()
+            in_text = isinstance(fw, (QLineEdit, QPlainTextEdit, QTextEdit))
+            if not in_text:
+                if k in (Qt.Key.Key_Plus, Qt.Key.Key_Equal):
+                    self.adjust_volume(10)
+                    return True
+                if k in (Qt.Key.Key_Minus, Qt.Key.Key_Underscore):
+                    self.adjust_volume(-10)
+                    return True
+        return super().eventFilter(obj, event)
+
+    def adjust_volume(self, delta: int):
+        vol = max(0, min(100, int(self.state.get("volume", 70)) + delta))
+        self.state["volume"] = vol
+        save_state(self.state)
+        self.vol_hud.show()
+        self.vol_hud.raise_()
+        self.vol_hud.set_volume(vol)
+        self.vol_hide_timer.start(1600)
+
+    def lock_screen(self):
+        if self.lock_open:
+            return
+        self.lock_open = True
+        self.lock_overlay.hide()
+        snap = self.canvas.grab()
+        self.lock_overlay.set_blur_snapshot(snap)
+        self.lock_overlay.set_clock_style(self.state.get("lock_clock_style", "center") == "center")
+        self.lock_overlay.hint_lbl.setText(self.tr("lock_hint"))
+        self.lock_overlay.notif_lbl.setText(self.tr("lock_notifs", n=len(self.notifications)))
+        self.update_clock()
+
+        self.lock_opacity.setOpacity(0.0)
+        self.lock_overlay.show()
+        self.lock_overlay.raise_()
+        self.vol_hud.raise_()
+
+        anim = QPropertyAnimation(self.lock_opacity, b"opacity", self)
+        anim.setDuration(240)
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.active_anims.append(anim)
+        anim.finished.connect(lambda: self.active_anims.remove(anim) if anim in self.active_anims else None)
+        anim.start()
+
+    def unlock_screen(self):
+        if not self.lock_open:
+            return
+        self.lock_open = False
+        anim = QPropertyAnimation(self.lock_opacity, b"opacity", self)
+        anim.setDuration(240)
+        anim.setStartValue(1.0)
+        anim.setEndValue(0.0)
+        anim.setEasingCurve(QEasingCurve.Type.OutExpo)
+
+        def done():
+            if not self.lock_open:
+                self.lock_overlay.hide()
+            if anim in self.active_anims:
+                self.active_anims.remove(anim)
+
+        self.active_anims.append(anim)
+        anim.finished.connect(done)
+        anim.start()
+
     def update_clock(self):
         fmt = "%H:%M" if self.state.get("clock_24h", True) else "%I:%M %p"
-        self.clock_lbl.setText(time.strftime(fmt))
+        t_str = time.strftime(fmt)
+        self.clock_lbl.setText(t_str)
+        if hasattr(self, "lock_overlay"):
+            self.lock_overlay.clk_lbl.setText(t_str)
+            self.lock_overlay.date_lbl.setText(time.strftime("%d.%m.%Y"))
 
     def check_ota_update(self):
         if getattr(self, "_ota_checking", False):
