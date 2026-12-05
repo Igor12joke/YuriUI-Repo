@@ -1,5 +1,5 @@
 {
-  "version": "3.2.10",
-  "changelog": "Мгновенная проверка и скачивание OTA через GitHub API (без 5-минутного кэша CDN)",
+  "version": "3.2.11",
+  "changelog": "Смягчена жёсткость свайпа жеста в 1.5 раза для более плавного отклика",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }

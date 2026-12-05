@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.10"
+YURIUI_VERSION = "3.2.11"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1628,12 +1628,12 @@ class YuriUIWindow(QMainWindow):
         cur.setMinimumSize(0, 0)
         if cur.layout():
             cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetNoConstraint)
-        progress = max(0.0, min(1.0, dy / 320.0))
-        scale = 1.0 - progress * 0.55
+        progress = max(0.0, min(1.0, dy / 480.0))
+        scale = 1.0 - progress * 0.48
         nw = max(90, int(base.width() * scale))
         nh = max(140, int(base.height() * scale))
-        cx = int(base.center().x() + dx * 0.85)
-        cy = int(base.center().y() - dy * 0.72)
+        cx = int(base.center().x() + dx * 0.56)
+        cy = int(base.center().y() - dy * 0.48)
         nx = max(-40, min(self.W - nw + 40, cx - nw // 2))
         ny = max(42, min(self.H - 90, cy - nh // 2))
         cur.setGeometry(nx, ny, nw, nh)
@@ -1645,7 +1645,7 @@ class YuriUIWindow(QMainWindow):
             return
         if self.current_view == "home":
             return
-        if dy > 55 or (abs(dx) < 8 and abs(dy) <= 8):
+        if dy > 75 or (abs(dx) < 8 and abs(dy) <= 8):
             self.gesture_go_home()
         else:
             cur = self._active_target_widget()
