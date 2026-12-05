@@ -1,5 +1,5 @@
 {
-  "version": "3.2.25",
-  "changelog": "Безопасные отступы интерфейса под статус-баром и жест-полосой + Notification Center (шторка уведомлений от часов)",
+  "version": "3.2.26",
+  "changelog": "Исправлен слайд-переход с плавным fade in/out между экранами Настроек (StackAll)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }

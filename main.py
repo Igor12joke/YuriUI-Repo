@@ -40,6 +40,7 @@ from PyQt6.QtWidgets import (
     QMainWindow,
     QPushButton,
     QScrollArea,
+    QStackedLayout,
     QStackedWidget,
     QTabWidget,
     QVBoxLayout,
@@ -47,7 +48,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.25"
+YURIUI_VERSION = "3.2.26"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1408,6 +1409,9 @@ class YuriUIWindow(QMainWindow):
         lay.setSpacing(10)
 
         self.settings_stack = QStackedWidget()
+        self.settings_stack.layout().setStackingMode(QStackedLayout.StackingMode.StackAll)
+        self._set_slide_grp = None
+        self._set_slide_token = 0
         self.set_back_btns = []
         self.set_sub_hdrs = []
 
@@ -1579,40 +1583,85 @@ class YuriUIWindow(QMainWindow):
         cur_idx = self.settings_stack.currentIndex()
         if cur_idx == target_idx:
             return
+        self._set_slide_token += 1
+        token = self._set_slide_token
+        if self._set_slide_grp is not None:
+            try:
+                self._set_slide_grp.stop()
+            except Exception:
+                pass
+            self._set_slide_grp = None
+
         cur_w = self.settings_stack.widget(cur_idx)
         nxt_w = self.settings_stack.widget(target_idx)
         w = self.settings_stack.width() or (self.W - 36)
-        h = self.settings_stack.height() or (self.H - 82)
+        h = self.settings_stack.height() or (self.H - 90)
         direction = 1 if target_idx > cur_idx else -1
 
+        for i in range(self.settings_stack.count()):
+            wi = self.settings_stack.widget(i)
+            wi.setGraphicsEffect(None)
+            wi.move(0, 0)
+            if wi not in (cur_w, nxt_w):
+                wi.hide()
+
+        cur_op = QGraphicsOpacityEffect(cur_w)
+        cur_op.setOpacity(1.0)
+        cur_w.setGraphicsEffect(cur_op)
+        cur_w.setGeometry(0, 0, w, h)
+        cur_w.show()
+
+        nxt_op = QGraphicsOpacityEffect(nxt_w)
+        nxt_op.setOpacity(0.0)
+        nxt_w.setGraphicsEffect(nxt_op)
         nxt_w.setGeometry(direction * w, 0, w, h)
         nxt_w.show()
         nxt_w.raise_()
 
         grp = QParallelAnimationGroup(self)
-        a_out = QPropertyAnimation(cur_w, b"pos", grp)
-        a_out.setDuration(260)
-        a_out.setStartValue(QPoint(0, 0))
-        a_out.setEndValue(QPoint(-direction * w // 3, 0))
-        a_out.setEasingCurve(QEasingCurve.Type.OutExpo)
 
-        a_in = QPropertyAnimation(nxt_w, b"pos", grp)
-        a_in.setDuration(260)
-        a_in.setStartValue(QPoint(direction * w, 0))
-        a_in.setEndValue(QPoint(0, 0))
-        a_in.setEasingCurve(QEasingCurve.Type.OutExpo)
+        a_out_pos = QPropertyAnimation(cur_w, b"pos", grp)
+        a_out_pos.setDuration(280)
+        a_out_pos.setStartValue(QPoint(0, 0))
+        a_out_pos.setEndValue(QPoint(-direction * int(w * 0.45), 0))
+        a_out_pos.setEasingCurve(QEasingCurve.Type.OutExpo)
 
-        grp.addAnimation(a_out)
-        grp.addAnimation(a_in)
+        a_out_op = QPropertyAnimation(cur_op, b"opacity", grp)
+        a_out_op.setDuration(220)
+        a_out_op.setStartValue(1.0)
+        a_out_op.setEndValue(0.0)
+        a_out_op.setEasingCurve(QEasingCurve.Type.OutQuad)
+
+        a_in_pos = QPropertyAnimation(nxt_w, b"pos", grp)
+        a_in_pos.setDuration(280)
+        a_in_pos.setStartValue(QPoint(direction * w, 0))
+        a_in_pos.setEndValue(QPoint(0, 0))
+        a_in_pos.setEasingCurve(QEasingCurve.Type.OutExpo)
+
+        a_in_op = QPropertyAnimation(nxt_op, b"opacity", grp)
+        a_in_op.setDuration(260)
+        a_in_op.setStartValue(0.0)
+        a_in_op.setEndValue(1.0)
+        a_in_op.setEasingCurve(QEasingCurve.Type.OutQuad)
+
+        grp.addAnimation(a_out_pos)
+        grp.addAnimation(a_out_op)
+        grp.addAnimation(a_in_pos)
+        grp.addAnimation(a_in_op)
 
         def done():
-            self.settings_stack.setCurrentIndex(target_idx)
+            if self._set_slide_token != token:
+                return
+            self._set_slide_grp = None
+            cur_w.setGraphicsEffect(None)
+            nxt_w.setGraphicsEffect(None)
+            cur_w.hide()
             cur_w.move(0, 0)
             nxt_w.move(0, 0)
-            if grp in self.active_anims:
-                self.active_anims.remove(grp)
+            self.settings_stack.setCurrentIndex(target_idx)
+            nxt_w.show()
 
-        self.active_anims.append(grp)
+        self._set_slide_grp = grp
         grp.finished.connect(done)
         grp.start()
 
@@ -2095,6 +2144,11 @@ class YuriUIWindow(QMainWindow):
         catching = bool((self.current_view == view_name or view_name in self.view_anims) and target.isVisible())
 
         if view_name == "settings" and not catching:
+            for i in range(self.settings_stack.count()):
+                wi = self.settings_stack.widget(i)
+                wi.setGraphicsEffect(None)
+                wi.move(0, 0)
+                wi.setVisible(i == 0)
             self.settings_stack.setCurrentIndex(0)
             self.refresh_settings_apps()
         if not catching:
