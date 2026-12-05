@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.13"
+YURIUI_VERSION = "3.2.14"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1629,9 +1629,12 @@ class YuriUIWindow(QMainWindow):
         if cur.layout():
             cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetNoConstraint)
         progress = max(0.0, min(1.0, dy / 480.0))
-        scale = 1.0 - progress * 0.48
-        nw = max(90, int(base.width() * scale))
-        nh = max(140, int(base.height() * scale))
+        full_w, full_h = self.W, self.H - 68
+        min_w, min_h = int(full_w * 0.52), int(full_h * 0.52)
+        end_w = min(base.width(), min_w)
+        end_h = min(base.height(), min_h)
+        nw = max(70, int(base.width() + (end_w - base.width()) * progress))
+        nh = max(100, int(base.height() + (end_h - base.height()) * progress))
         cx = int(base.center().x() + dx * 0.56)
         cy = int(base.center().y() - dy * 0.48)
         nx = max(-40, min(self.W - nw + 40, cx - nw // 2))

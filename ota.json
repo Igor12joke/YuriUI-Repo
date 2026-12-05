@@ -1,5 +1,5 @@
 {
-  "version": "3.2.13",
-  "changelog": "Открытие плавнее (630ms OutQuint), закрытие быстрее (200ms InQuad)",
+  "version": "3.2.14",
+  "changelog": "Исправлен масштаб окна при прерывании анимации свайпом (окно больше не сжимается в 5 раз)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
