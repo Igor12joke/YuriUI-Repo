@@ -1,5 +1,5 @@
 {
-  "version": "3.2.31",
-  "changelog": "Добавлен реальный блюр фона (матовое стекло) на док рабочего стола",
+  "version": "3.2.32",
+  "changelog": "Полный Центр управления: Wi-Fi, Bluetooth, ползунки Яркости и Звука, Тема, Тишина (DND), Store, Lock, Кошелёк и Настройки",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }

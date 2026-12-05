@@ -45,6 +45,7 @@ from PyQt6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QSlider,
     QStackedLayout,
     QStackedWidget,
     QTabWidget,
@@ -54,7 +55,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.31"
+YURIUI_VERSION = "3.2.32"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -145,6 +146,13 @@ I18N = {
         "pin_enter": "Введите PIN-код",
         "pin_wrong": "Неверный PIN",
         "pin_cancel": "Назад",
+        "cc_bt": "Bluetooth",
+        "cc_bright": "Яркость",
+        "cc_vol": "Звук",
+        "cc_dnd": "Тишина",
+        "cc_lock": "Блок",
+        "cc_wallet": "Кошелёк",
+        "cc_settings": "Настройки",
     },
     "uk": {
         "tab_general": "Загальні",
@@ -230,6 +238,13 @@ I18N = {
         "pin_enter": "Введіть PIN-код",
         "pin_wrong": "Невірний PIN",
         "pin_cancel": "Назад",
+        "cc_bt": "Bluetooth",
+        "cc_bright": "Яскравість",
+        "cc_vol": "Звук",
+        "cc_dnd": "Тиша",
+        "cc_lock": "Блок",
+        "cc_wallet": "Гаманець",
+        "cc_settings": "Налаштування",
     },
     "en": {
         "tab_general": "General",
@@ -315,6 +330,13 @@ I18N = {
         "pin_enter": "Enter PIN",
         "pin_wrong": "Wrong PIN",
         "pin_cancel": "Back",
+        "cc_bt": "Bluetooth",
+        "cc_bright": "Brightness",
+        "cc_vol": "Volume",
+        "cc_dnd": "DND",
+        "cc_lock": "Lock",
+        "cc_wallet": "Wallet",
+        "cc_settings": "Settings",
     },
 }
 
@@ -491,6 +513,10 @@ def load_state() -> dict:
         "lang": "ru",
         "volume": 70,
         "lock_pin": "",
+        "brightness": 100,
+        "wifi_on": True,
+        "bt_on": False,
+        "dnd_on": False,
         "apps": [],
     }
     save_state(st)
@@ -1406,10 +1432,18 @@ class YuriUIWindow(QMainWindow):
         self.vol_hide_timer.setSingleShot(True)
         self.vol_hide_timer.timeout.connect(self.vol_hud.hide)
 
+        self.dim_overlay = QFrame(self.canvas)
+        self.dim_overlay.setGeometry(0, 0, self.W, self.H)
+        self.dim_overlay.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.dim_overlay.hide()
+        self.apply_brightness()
+
         QApplication.instance().installEventFilter(self)
 
         self._migrate_base_apps()
         self.apply_theme()
+        if hasattr(self, '_refresh_cc_styles'):
+            self._refresh_cc_styles()
         self.apply_language()
         self.refresh_apps_grid()
         self.refresh_wallet()
@@ -1524,9 +1558,16 @@ class YuriUIWindow(QMainWindow):
         self.refresh_wallet()
         self.refresh_apps_grid()
         self.refresh_settings_apps()
-        cc_keys = ["cc_wifi", "cc_store", "cc_theme"]
-        for (btn, _), k in zip(self.cc_tiles, cc_keys):
-            btn.setText(self.tr(k))
+        self.cc_btn_wifi.setText(self.tr("cc_wifi"))
+        self.cc_btn_bt.setText(self.tr("cc_bt"))
+        self.cc_bright_lbl.setText(self.tr("cc_bright"))
+        self.cc_vol_lbl.setText(self.tr("cc_vol"))
+        self.cc_btn_theme.setText(self.tr("cc_theme"))
+        self.cc_btn_dnd.setText(self.tr("cc_dnd"))
+        self.cc_btn_store.setText(self.tr("cc_store"))
+        self.cc_btn_lock.setText(self.tr("cc_lock"))
+        self.cc_btn_wallet.setText(f"{self.tr('cc_wallet')} ({self.state.get('balance', 0)} YP)")
+        self.cc_btn_settings.setText(self.tr("cc_settings"))
         self.nc_title_lbl.setText(self.tr("nc_title"))
         self.nc_clear_btn.setText(self.tr("nc_clear"))
         if self.nc_open:
@@ -2373,23 +2414,129 @@ class YuriUIWindow(QMainWindow):
         grp.finished.connect(done)
         grp.start()
 
+    def _make_cc_slider_card(self, label_text: str, init_val: int, min_v: int, max_v: int, on_change):
+        card = QFrame(self.cc_overlay)
+        card.setStyleSheet("background: rgba(255,255,255,0.22); border-radius: 24px; border: 1px solid rgba(255,255,255,0.22);")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(14, 12, 14, 12)
+        lay.setSpacing(8)
+        top = QHBoxLayout()
+        lbl = QLabel(label_text)
+        lbl.setStyleSheet("color: #fff; font-size: 13px; font-weight: bold; background: transparent; border: none;")
+        val_lbl = QLabel(f"{init_val}%")
+        val_lbl.setStyleSheet("color: #38e2c7; font-size: 13px; font-weight: bold; background: transparent; border: none;")
+        top.addWidget(lbl)
+        top.addStretch()
+        top.addWidget(val_lbl)
+        sld = QSlider(Qt.Orientation.Horizontal)
+        sld.setRange(min_v, max_v)
+        sld.setValue(init_val)
+        sld.setStyleSheet(
+            "QSlider::groove:horizontal { height: 14px; background: rgba(255,255,255,0.18); border-radius: 7px; }"
+            "QSlider::sub-page:horizontal { background: #38e2c7; border-radius: 7px; }"
+            "QSlider::handle:horizontal { width: 18px; height: 18px; margin: -2px 0; background: #ffffff; border-radius: 9px; }"
+        )
+        sld.valueChanged.connect(lambda v: (val_lbl.setText(f"{v}%"), on_change(v)))
+        lay.addLayout(top)
+        lay.addWidget(sld)
+        return card, lbl, sld
+
     def build_control_center(self):
-        # Плитки позиционируются абсолютно, чтобы красиво лететь из батарейки (Circ Out)
         self.cc_tiles = []
-        uw = self.W - 72
-        w1 = int(uw * 0.48)
-        w2 = int(uw * 0.26)
-        specs = [
-            ("Wi-Fi", QRect(24, 92, w1, 68), lambda: self.show_toast("Control Center", self.tr("cc_wifi_ok"))),
-            ("Store", QRect(24 + w1 + 12, 92, w2, 68), lambda: self.animate_to_view("store", self.dock_store_btn)),
-            ("Theme", QRect(24 + w1 + 12 + w2 + 12, 92, w2, 68), self.toggle_theme),
-        ]
-        for text, target_rect, cb in specs:
-            btn = QPushButton(text, self.cc_overlay)
-            btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.setStyleSheet("background: rgba(255,255,255,0.34); color: #fff; border-radius: 26px; font-weight: bold; font-size: 14px; border: 1px solid rgba(255,255,255,0.22);")
-            btn.clicked.connect(cb)
-            self.cc_tiles.append((btn, target_rect))
+        pad = 22
+        gap = 12
+        full_w = self.W - 2 * pad
+        half_w = (full_w - gap) // 2
+        q_w = (full_w - 3 * gap) // 4
+
+        # Row 1: Wi-Fi & Bluetooth
+        self.cc_btn_wifi = QPushButton("Wi-Fi", self.cc_overlay)
+        self.cc_btn_bt = QPushButton("Bluetooth", self.cc_overlay)
+        self.cc_btn_wifi.clicked.connect(self.toggle_wifi)
+        self.cc_btn_bt.clicked.connect(self.toggle_bt)
+        for b in (self.cc_btn_wifi, self.cc_btn_bt):
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.cc_tiles.append((self.cc_btn_wifi, QRect(pad, 72, half_w, 64)))
+        self.cc_tiles.append((self.cc_btn_bt, QRect(pad + half_w + gap, 72, half_w, 64)))
+
+        # Row 2 & 3: Brightness & Volume Sliders
+        b_val = int(self.state.get("brightness", 100))
+        v_val = int(self.state.get("volume", 70))
+        b_card, self.cc_bright_lbl, self.cc_bright_sld = self._make_cc_slider_card("Brightness", b_val, 25, 100, self.set_brightness_val)
+        v_card, self.cc_vol_lbl, self.cc_vol_sld = self._make_cc_slider_card("Volume", v_val, 0, 100, self.set_volume_val)
+        self.cc_tiles.append((b_card, QRect(pad, 148, full_w, 72)))
+        self.cc_tiles.append((v_card, QRect(pad, 230, full_w, 72)))
+
+        # Row 4: 4 Quick Actions (Theme, DND, Store, Lock)
+        self.cc_btn_theme = QPushButton("Theme", self.cc_overlay)
+        self.cc_btn_dnd = QPushButton("DND", self.cc_overlay)
+        self.cc_btn_store = QPushButton("Store", self.cc_overlay)
+        self.cc_btn_lock = QPushButton("Lock", self.cc_overlay)
+        self.cc_btn_theme.clicked.connect(self.toggle_theme)
+        self.cc_btn_dnd.clicked.connect(self.toggle_dnd)
+        self.cc_btn_store.clicked.connect(lambda: self.animate_to_view("store", self.dock_store_btn))
+        self.cc_btn_lock.clicked.connect(self.lock_screen)
+        for idx, b in enumerate((self.cc_btn_theme, self.cc_btn_dnd, self.cc_btn_store, self.cc_btn_lock)):
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.cc_tiles.append((b, QRect(pad + idx * (q_w + gap), 314, q_w, 68)))
+
+        # Row 5: Wallet & Settings shortcuts
+        self.cc_btn_wallet = QPushButton("Wallet", self.cc_overlay)
+        self.cc_btn_settings = QPushButton("Settings", self.cc_overlay)
+        self.cc_btn_wallet.clicked.connect(lambda: self.animate_to_view("wallet", self.cc_btn_wallet))
+        self.cc_btn_settings.clicked.connect(lambda: self.animate_to_view("settings", self.cc_btn_settings))
+        for b in (self.cc_btn_wallet, self.cc_btn_settings):
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.cc_tiles.append((self.cc_btn_wallet, QRect(pad, 394, half_w, 64)))
+        self.cc_tiles.append((self.cc_btn_settings, QRect(pad + half_w + gap, 394, half_w, 64)))
+
+        self._refresh_cc_styles()
+
+    def _refresh_cc_styles(self):
+        on_css = "background: #4c66f5; color: #fff; border-radius: 22px; font-weight: bold; font-size: 13px; border: 1px solid rgba(255,255,255,0.28);"
+        teal_css = "background: #18bfa5; color: #071514; border-radius: 22px; font-weight: bold; font-size: 13px; border: 1px solid rgba(255,255,255,0.28);"
+        off_css = "background: rgba(255,255,255,0.22); color: #fff; border-radius: 22px; font-weight: bold; font-size: 13px; border: 1px solid rgba(255,255,255,0.20);"
+
+        self.cc_btn_wifi.setStyleSheet(on_css if self.state.get("wifi_on", True) else off_css)
+        self.cc_btn_bt.setStyleSheet(on_css if self.state.get("bt_on", False) else off_css)
+        self.cc_btn_theme.setStyleSheet(on_css if self.state.get("dark_theme", False) else off_css)
+        self.cc_btn_dnd.setStyleSheet(teal_css if self.state.get("dnd_on", False) else off_css)
+        for b in (self.cc_btn_store, self.cc_btn_lock, self.cc_btn_wallet, self.cc_btn_settings):
+            b.setStyleSheet(off_css)
+
+    def toggle_wifi(self):
+        self.state["wifi_on"] = not self.state.get("wifi_on", True)
+        save_state(self.state)
+        self._refresh_cc_styles()
+
+    def toggle_bt(self):
+        self.state["bt_on"] = not self.state.get("bt_on", False)
+        save_state(self.state)
+        self._refresh_cc_styles()
+
+    def toggle_dnd(self):
+        self.state["dnd_on"] = not self.state.get("dnd_on", False)
+        save_state(self.state)
+        self._refresh_cc_styles()
+
+    def set_brightness_val(self, val: int):
+        self.state["brightness"] = int(val)
+        save_state(self.state)
+        self.apply_brightness()
+
+    def apply_brightness(self):
+        b = max(25, min(100, int(self.state.get("brightness", 100))))
+        if b >= 98:
+            self.dim_overlay.hide()
+        else:
+            alpha = int((100 - b) * 2.1)
+            self.dim_overlay.setStyleSheet(f"background: rgba(0, 0, 0, {alpha});")
+            self.dim_overlay.show()
+            self.dim_overlay.raise_()
+
+    def set_volume_val(self, val: int):
+        self.state["volume"] = max(0, min(100, int(val)))
+        save_state(self.state)
 
     def _battery_origin_rect(self) -> QRect:
         pos = self.bat_lbl.mapTo(self.canvas, QPoint(0, 0))
@@ -2789,6 +2936,8 @@ class YuriUIWindow(QMainWindow):
         self.notifications = self.notifications[:25]
         if self.nc_open:
             self.refresh_notification_center()
+        if self.state.get("dnd_on", False):
+            return
         self.toast_banner.setText(f"{sender}: {text}")
         self.toast_banner.raise_()
         a1 = QPropertyAnimation(self.toast_banner, b"pos", self)
@@ -2837,6 +2986,10 @@ class YuriUIWindow(QMainWindow):
         self.vol_hud.show()
         self.vol_hud.raise_()
         self.vol_hud.set_volume(vol)
+        if hasattr(self, 'cc_vol_sld'):
+            self.cc_vol_sld.blockSignals(True)
+            self.cc_vol_sld.setValue(vol)
+            self.cc_vol_sld.blockSignals(False)
         self.vol_hide_timer.start(1600)
 
     def lock_screen(self):
