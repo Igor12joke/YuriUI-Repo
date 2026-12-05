@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.14"
+YURIUI_VERSION = "3.2.15"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1635,8 +1635,11 @@ class YuriUIWindow(QMainWindow):
         end_h = min(base.height(), min_h)
         nw = max(70, int(base.width() + (end_w - base.width()) * progress))
         nh = max(100, int(base.height() + (end_h - base.height()) * progress))
-        cx = int(base.center().x() + dx * 0.56)
-        cy = int(base.center().y() - dy * 0.48)
+        is_interrupt = base.width() < (self.W - 8)
+        fx = 0.18 if is_interrupt else 0.56
+        fy = 0.16 if is_interrupt else 0.48
+        cx = int(base.center().x() + dx * fx)
+        cy = int(base.center().y() - dy * fy)
         nx = max(-40, min(self.W - nw + 40, cx - nw // 2))
         ny = max(42, min(self.H - 90, cy - nh // 2))
         cur.setGeometry(nx, ny, nw, nh)

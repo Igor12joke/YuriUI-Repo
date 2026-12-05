@@ -1,5 +1,5 @@
 {
-  "version": "3.2.14",
-  "changelog": "Исправлен масштаб окна при прерывании анимации свайпом (окно больше не сжимается в 5 раз)",
+  "version": "3.2.15",
+  "changelog": "Смещение окна за пальцем при прерывании анимации уменьшено в 3 раза",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
