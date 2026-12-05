@@ -33,5 +33,25 @@
     "name": "Рисовалка",
     "desc": "Скетч-холст с кистями, палитрой и сохранением в PNG",
     "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/paint.ypkg"
+  },
+  {
+    "name": "Монитор",
+    "desc": "Живые графики CPU, RAM, диска, температуры и аптайма",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/sysmon.ypkg"
+  },
+  {
+    "name": "2048 YP",
+    "desc": "Аркада 2048 со свайпами и наградами YP в кошелёк",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/game2048.ypkg"
+  },
+  {
+    "name": "Камера",
+    "desc": "Съёмка фото и встроенная галерея снимков и рисунков",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/camera.ypkg"
+  },
+  {
+    "name": "Диктофон",
+    "desc": "Запись голоса с микрофона и прослушивание записей",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/recorder.ypkg"
   }
 ]
