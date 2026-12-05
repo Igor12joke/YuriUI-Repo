@@ -1,5 +1,5 @@
 {
-  "version": "3.2.38",
-  "changelog": "Страницы лаунчера 4x5 со свайпом влево/вправо и индикатором точек (неограниченное число страниц)",
+  "version": "3.2.39",
+  "changelog": "Сетка лаунчера 4x6 (24 приложения на страницу) со свайпом страниц",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }

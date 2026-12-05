@@ -55,7 +55,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.38"
+YURIUI_VERSION = "3.2.39"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -2003,8 +2003,8 @@ class YuriUIWindow(QMainWindow):
 
     def build_home_view(self):
         lay = QVBoxLayout(self.home_view)
-        lay.setContentsMargins(10, 12, 10, 10)
-        lay.setSpacing(6)
+        lay.setContentsMargins(10, 8, 10, 8)
+        lay.setSpacing(4)
 
         self.apps_pager = LauncherPager(on_page_changed=self._update_page_dots)
         lay.addWidget(self.apps_pager, 1)
@@ -3921,21 +3921,21 @@ class YuriUIWindow(QMainWindow):
 
     def refresh_apps_grid(self):
         apps = self.state.get("apps", [])
-        per_page = 20  # 4 columns x 5 rows
+        per_page = 24  # 4 columns x 6 rows
         total_pages = max(1, (len(apps) + per_page - 1) // per_page)
         compact = self.H < 680
-        bsz = 48 if compact else 58
+        bsz = 42 if compact else 52
         box_w = 84 if self.W <= 430 else 94
-        box_h = 74 if compact else 92
+        box_h = 64 if compact else 80
         pages = []
 
         for p_idx in range(total_pages):
             page_w = QWidget()
             page_w.setStyleSheet("background: transparent;")
             grid = QGridLayout(page_w)
-            grid.setContentsMargins(2, 4, 2, 4)
+            grid.setContentsMargins(2, 2, 2, 2)
             grid.setHorizontalSpacing(6)
-            grid.setVerticalSpacing(4 if compact else 8)
+            grid.setVerticalSpacing(2 if compact else 4)
             grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
 
             chunk = apps[p_idx * per_page : (p_idx + 1) * per_page]
@@ -3944,18 +3944,18 @@ class YuriUIWindow(QMainWindow):
                 box.setFixedSize(box_w, box_h)
                 box.setStyleSheet("background: transparent;")
                 lay = QVBoxLayout(box)
-                lay.setContentsMargins(2, 2, 2, 2)
+                lay.setContentsMargins(2, 1, 2, 1)
                 lay.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
-                lay.setSpacing(3 if compact else 5)
+                lay.setSpacing(2 if compact else 3)
 
                 btn = QPushButton()
                 btn.setFixedSize(bsz, bsz)
                 btn.setCursor(Qt.CursorShape.PointingHandCursor)
-                btn.setStyleSheet("background: rgba(24,24,28,0.88); border-radius: 18px; border: 2px solid rgba(255,255,255,0.22); color: #fff; font-weight: bold;")
+                btn.setStyleSheet("background: rgba(24,24,28,0.88); border-radius: 16px; border: 2px solid rgba(255,255,255,0.22); color: #fff; font-weight: bold;")
                 ic = app_info.get("icon", "")
                 if ic and os.path.exists(ic):
                     btn.setIcon(QIcon(ic))
-                    isz = bsz - 10
+                    isz = bsz - 8
                     btn.setIconSize(QSize(isz, isz))
                 else:
                     btn.setText(app_info["name"][:2].upper())
@@ -3964,9 +3964,9 @@ class YuriUIWindow(QMainWindow):
                 lbl = QLabel(self.display_app_name(app_info))
                 lbl.setWordWrap(True)
                 lbl.setFixedWidth(box_w - 6)
-                lbl.setFixedHeight(20 if compact else 26)
+                lbl.setFixedHeight(18 if compact else 22)
                 lbl.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
-                lbl.setStyleSheet("color: #fff; font-size: 11px; font-weight: bold; background: transparent;")
+                lbl.setStyleSheet("color: #fff; font-size: 10px; font-weight: bold; background: transparent;")
                 lay.addWidget(btn, 0, Qt.AlignmentFlag.AlignHCenter)
                 lay.addWidget(lbl, 0, Qt.AlignmentFlag.AlignHCenter)
                 grid.addWidget(box, local_idx // 4, local_idx % 4)
