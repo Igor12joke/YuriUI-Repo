@@ -55,7 +55,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.34"
+YURIUI_VERSION = "3.2.35"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1111,34 +1111,34 @@ class VolumeHUD(QFrame):
 
 
 
-class PinSetupDialog(QDialog):
-    def __init__(self, tr_fn, parent=None):
+class PinSetupOverlay(QFrame):
+    def __init__(self, tr_fn, on_save, parent=None):
         super().__init__(parent)
         self.tr_fn = tr_fn
+        self.on_save = on_save
         self.pin_val = ""
-        self.setWindowTitle(tr_fn("pin_dlg_title"))
-        self.setFixedWidth(300)
-        self.setStyleSheet("QDialog { background: #181d2c; color: #f3f6ff; } QLabel { color: #f3f6ff; background: transparent; }")
+        self.setStyleSheet("QFrame { background: rgba(16, 20, 32, 0.94); } QLabel { color: #f3f6ff; background: transparent; }")
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(18, 18, 18, 18)
-        lay.setSpacing(10)
+        lay.setContentsMargins(28, 68, 28, 46)
+        lay.setSpacing(12)
 
-        hdr = QLabel(tr_fn("pin_dlg_title"))
-        hdr.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        hdr.setFont(QFont("Sans", 14, QFont.Weight.Bold))
+        self.hdr_lbl = QLabel("")
+        self.hdr_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.hdr_lbl.setFont(QFont("Sans", 17, QFont.Weight.Bold))
 
         self.dots_lbl = QLabel("- - - -")
         self.dots_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.dots_lbl.setFont(QFont("Sans", 22, QFont.Weight.Bold))
+        self.dots_lbl.setFont(QFont("Sans", 24, QFont.Weight.Bold))
+        self.dots_lbl.setFixedHeight(44)
         self.dots_lbl.setStyleSheet("color: #38e2c7; letter-spacing: 6px;")
 
         self.err_lbl = QLabel("")
         self.err_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.err_lbl.setStyleSheet("color: #f87171; font-size: 12px;")
+        self.err_lbl.setStyleSheet("color: #f87171; font-size: 12px; font-weight: bold;")
 
         grid = QGridLayout()
-        grid.setSpacing(8)
+        grid.setSpacing(10)
         keys = [
             ("1", 0, 0), ("2", 0, 1), ("3", 0, 2),
             ("4", 1, 0), ("5", 1, 1), ("6", 1, 2),
@@ -1147,22 +1147,41 @@ class PinSetupDialog(QDialog):
         ]
         for label, r, c in keys:
             b = QPushButton(label)
-            b.setFixedSize(76, 50)
+            b.setFixedSize(78, 54)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setFont(QFont("Sans", 14, QFont.Weight.Bold))
+            b.setFont(QFont("Sans", 15, QFont.Weight.Bold))
             if label == "OK":
-                b.setStyleSheet("background: #18bfa5; color: #071514; border-radius: 14px;")
+                b.setStyleSheet("background: #18bfa5; color: #071514; border-radius: 18px;")
             elif label == "DEL":
-                b.setStyleSheet("background: #e0315a; color: #fff; border-radius: 14px;")
+                b.setStyleSheet("background: #e0315a; color: #fff; border-radius: 18px;")
             else:
-                b.setStyleSheet("background: rgba(255,255,255,0.16); color: #fff; border-radius: 14px;")
+                b.setStyleSheet("background: rgba(255,255,255,0.16); color: #fff; border-radius: 18px;")
             b.clicked.connect(lambda _, k=label: self._press(k))
-            grid.addWidget(b, r, c)
+            grid.addWidget(b, r, c, Qt.AlignmentFlag.AlignCenter)
 
-        lay.addWidget(hdr)
+        self.btn_cancel = QPushButton("")
+        self.btn_cancel.setFixedHeight(44)
+        self.btn_cancel.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_cancel.setStyleSheet("background: rgba(255,255,255,0.14); color: #fff; border-radius: 14px; font-weight: bold;")
+        self.btn_cancel.clicked.connect(self.hide)
+
+        lay.addStretch()
+        lay.addWidget(self.hdr_lbl)
         lay.addWidget(self.dots_lbl)
         lay.addWidget(self.err_lbl)
         lay.addLayout(grid)
+        lay.addSpacing(8)
+        lay.addWidget(self.btn_cancel)
+        lay.addStretch()
+
+    def open_sheet(self):
+        self.pin_val = ""
+        self.hdr_lbl.setText(self.tr_fn("pin_dlg_title"))
+        self.btn_cancel.setText(self.tr_fn("pin_cancel"))
+        self.dots_lbl.setText("- - - -")
+        self.err_lbl.setText("")
+        self.show()
+        self.raise_()
 
     def _press(self, k: str):
         if k == "DEL":
@@ -1170,7 +1189,8 @@ class PinSetupDialog(QDialog):
             self.err_lbl.setText("")
         elif k == "OK":
             if 4 <= len(self.pin_val) <= 6:
-                self.accept()
+                self.hide()
+                self.on_save(self.pin_val)
             else:
                 self.err_lbl.setText(self.tr_fn("pin_invalid"))
             return
@@ -1178,7 +1198,6 @@ class PinSetupDialog(QDialog):
             self.pin_val += k
             self.err_lbl.setText("")
         self.dots_lbl.setText("* " * len(self.pin_val) if self.pin_val else "- - - -")
-
 
 class OnScreenKeyboard(QFrame):
     def __init__(self, parent=None):
@@ -1650,6 +1669,10 @@ class YuriUIWindow(QMainWindow):
         self.lock_overlay.hide()
         self.lock_opacity = QGraphicsOpacityEffect(self.lock_overlay)
         self.lock_overlay.setGraphicsEffect(self.lock_opacity)
+
+        self.pin_setup_overlay = PinSetupOverlay(self.tr, self._on_pin_saved, self.canvas)
+        self.pin_setup_overlay.setGeometry(0, 0, self.W, self.H)
+        self.pin_setup_overlay.hide()
 
         self.osk = OnScreenKeyboard(self.canvas)
         self.osk.setGeometry(6, self.H - 234, self.W - 12, 194)
@@ -2380,11 +2403,14 @@ class YuriUIWindow(QMainWindow):
             self.check_ota_update()
 
     def open_pin_setup_dialog(self):
-        dlg = PinSetupDialog(self.tr, self)
-        if dlg.exec() == QDialog.DialogCode.Accepted:
-            self.state["lock_pin"] = dlg.pin_val
-            save_state(self.state)
-            self.show_toast("Lock Screen", self.tr("pin_saved"))
+        self.pin_setup_overlay.open_sheet()
+        self.status_bar.raise_()
+        self.gesture_pill.raise_()
+
+    def _on_pin_saved(self, val: str):
+        self.state["lock_pin"] = val
+        save_state(self.state)
+        self.show_toast("Lock Screen", self.tr("pin_saved"))
 
     def clear_lock_pin(self):
         self.state["lock_pin"] = ""
