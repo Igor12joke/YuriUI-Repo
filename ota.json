@@ -1,5 +1,5 @@
 {
-  "version": "3.2.11",
-  "changelog": "Смягчена жёсткость свайпа жеста в 1.5 раза для более плавного отклика",
+  "version": "3.2.12",
+  "changelog": "Плавные кривые: OutQuint (420ms) на открытие с мягким торможением и InQuad (320ms) на закрытие с ускорением",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }

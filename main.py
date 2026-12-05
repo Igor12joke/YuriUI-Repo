@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.11"
+YURIUI_VERSION = "3.2.12"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1585,10 +1585,10 @@ class YuriUIWindow(QMainWindow):
         self.toast_banner.raise_()
 
         anim = QPropertyAnimation(target, b"geometry", self)
-        anim.setDuration(340)
+        anim.setDuration(420)
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
-        anim.setEasingCurve(QEasingCurve.Type.OutCirc)
+        anim.setEasingCurve(QEasingCurve.Type.OutQuint)
 
         def on_open_done():
             if self.anim_token != token:
@@ -1655,10 +1655,10 @@ class YuriUIWindow(QMainWindow):
             token = self.anim_token
             end_geo = QRect(0, 40, self.W, self.H - 68)
             anim = QPropertyAnimation(cur, b"geometry", self)
-            anim.setDuration(280)
+            anim.setDuration(340)
             anim.setStartValue(cur.geometry())
             anim.setEndValue(end_geo)
-            anim.setEasingCurve(QEasingCurve.Type.OutCirc)
+            anim.setEasingCurve(QEasingCurve.Type.OutQuint)
 
             def on_spring_done():
                 if self.anim_token != token:
@@ -1698,10 +1698,10 @@ class YuriUIWindow(QMainWindow):
             cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetNoConstraint)
 
         anim = QPropertyAnimation(cur, b"geometry", self)
-        anim.setDuration(280)
+        anim.setDuration(320)
         anim.setStartValue(cur.geometry())
         anim.setEndValue(self.last_origin_rect)
-        anim.setEasingCurve(QEasingCurve.Type.OutCirc)
+        anim.setEasingCurve(QEasingCurve.Type.InQuad)
 
         def finish_close():
             if self.anim_token != token:
