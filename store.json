@@ -8,5 +8,10 @@
     "name": "BytesFree",
     "desc": "Облачный гейминг клиент с покупкой тарифов",
     "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/bytesfree.ypkg"
+  },
+  {
+    "name": "Telegram",
+    "desc": "Мобильный веб-клиент Telegram с сохранением входа",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/telegram.ypkg"
   }
 ]
