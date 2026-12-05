@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.17"
+YURIUI_VERSION = "3.2.18"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1585,8 +1585,9 @@ class YuriUIWindow(QMainWindow):
         self.gesture_pill.raise_()
         self.toast_banner.raise_()
 
+        dist_ratio = min(1.0, max(0.35, (end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
         anim = QPropertyAnimation(target, b"geometry", self)
-        anim.setDuration(520)
+        anim.setDuration(int(440 * dist_ratio))
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
         anim.setEasingCurve(QEasingCurve.Type.OutExpo)
@@ -1629,18 +1630,15 @@ class YuriUIWindow(QMainWindow):
         cur.setMinimumSize(0, 0)
         if cur.layout():
             cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetNoConstraint)
-        progress = max(0.0, min(1.0, dy / 480.0))
+        progress = max(0.0, min(1.0, dy / 420.0))
         full_w, full_h = self.W, self.H
-        min_w, min_h = int(full_w * 0.52), int(full_h * 0.52)
+        min_w, min_h = int(full_w * 0.54), int(full_h * 0.54)
         end_w = min(base.width(), min_w)
         end_h = min(base.height(), min_h)
-        nw = max(70, int(base.width() + (end_w - base.width()) * progress))
-        nh = max(100, int(base.height() + (end_h - base.height()) * progress))
-        is_interrupt = base.width() < (self.W - 8)
-        fx = 0.18 if is_interrupt else 0.56
-        fy = 0.16 if is_interrupt else 0.48
-        cx = int(base.center().x() + dx * fx)
-        cy = int(base.center().y() - dy * fy)
+        nw = max(64, int(base.width() + (end_w - base.width()) * progress))
+        nh = max(84, int(base.height() + (end_h - base.height()) * progress))
+        cx = int(base.center().x() + dx * 0.42)
+        cy = int(base.center().y() - dy * 0.38)
         nx = max(-40, min(self.W - nw + 40, cx - nw // 2))
         ny = max(42, min(self.H - 90, cy - nh // 2))
         cur.setGeometry(nx, ny, nw, nh)
@@ -1704,11 +1702,13 @@ class YuriUIWindow(QMainWindow):
         if cur.layout():
             cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetNoConstraint)
 
+        close_curve = QEasingCurve(QEasingCurve.Type.OutBack)
+        close_curve.setOvershoot(0.55)
         anim = QPropertyAnimation(cur, b"geometry", self)
-        anim.setDuration(200)
+        anim.setDuration(310)
         anim.setStartValue(cur.geometry())
         anim.setEndValue(self.last_origin_rect)
-        anim.setEasingCurve(QEasingCurve.Type.InQuad)
+        anim.setEasingCurve(close_curve)
 
         def finish_close():
             if self.anim_token != token:

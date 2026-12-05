@@ -1,5 +1,5 @@
 {
-  "version": "3.2.17",
-  "changelog": "Увеличена зона захвата полоски жестов на +10px вверх (высота 38px) для удобного свайпа пальцем",
+  "version": "3.2.18",
+  "changelog": "Плавный перехват с пропорциональной длительностью и мини-баунс при закрытии (OutBack)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
