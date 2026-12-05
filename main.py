@@ -55,7 +55,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.40"
+YURIUI_VERSION = "3.2.41"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1244,7 +1244,7 @@ class VolumeHUD(QFrame):
         super().__init__(parent)
         self.vol = 70
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        self.setStyleSheet("background: rgba(20, 24, 36, 0.90); border-radius: 18px; border: 1px solid rgba(255,255,255,0.22);")
+        self.setStyleSheet("background: rgba(20, 24, 36, 0.90); border-radius: 20px; border: 1px solid rgba(255,255,255,0.22);")
         lay = QVBoxLayout(self)
         lay.setContentsMargins(6, 10, 6, 10)
         lay.setSpacing(6)
@@ -2003,7 +2003,7 @@ class YuriUIWindow(QMainWindow):
 
     def build_home_view(self):
         lay = QVBoxLayout(self.home_view)
-        lay.setContentsMargins(10, 12, 10, 10)
+        lay.setContentsMargins(10, 6, 10, 6)
         lay.setSpacing(6)
 
         self.apps_pager = LauncherPager(on_page_changed=self._update_page_dots)
@@ -3924,9 +3924,9 @@ class YuriUIWindow(QMainWindow):
         per_page = 24  # 4 columns x 6 rows
         total_pages = max(1, (len(apps) + per_page - 1) // per_page)
         compact = self.H < 680
-        bsz = 48 if compact else 58
+        bsz = 53 if compact else 64
         box_w = 84 if self.W <= 430 else 94
-        box_h = 68 if compact else 86
+        box_h = 72 if compact else 90
         pages = []
 
         for p_idx in range(total_pages):

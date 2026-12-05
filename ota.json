@@ -1,5 +1,5 @@
 {
-  "version": "3.2.40",
-  "changelog": "Сетка 4x6 с оригинальным размером иконок (как в 4x5)",
+  "version": "3.2.41",
+  "changelog": "Иконки на рабочем столе 4x6 увеличены на 10% (64x64)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
