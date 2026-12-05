@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.2"
+YURIUI_VERSION = "3.2.3"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -713,12 +713,14 @@ class YuriUIWindow(QMainWindow):
         super().__init__()
         self.state = load_state()
         self.setWindowTitle(f"YuriUI V{YURIUI_VERSION}")
-        self.setFixedSize(460, 880)
+        scr = QApplication.primaryScreen()
+        avail = scr.availableGeometry() if scr else QRect(0, 0, 1280, 800)
+        self.H = min(740, max(560, avail.height() - 60))
+        self.W = 420 if self.H <= 740 else 460
+        self.setFixedSize(self.W, self.H)
 
         self.canvas = WallpaperCanvas(self)
         self.setCentralWidget(self.canvas)
-
-        self.W, self.H = 460, 880
         self.active_anims = []
         self.cc_open = False
         self.current_view = "home"
@@ -1086,7 +1088,8 @@ class YuriUIWindow(QMainWindow):
         lay.setSpacing(14)
 
         self.wallet_card_lbl = QLabel()
-        self.wallet_card_lbl.setFixedSize(400, 210)
+        cw = self.W - 60
+        self.wallet_card_lbl.setFixedSize(cw, int(cw * 210 / 400))
         self.wallet_card_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(self.wallet_card_lbl, 0, Qt.AlignmentFlag.AlignCenter)
 
@@ -1320,10 +1323,13 @@ class YuriUIWindow(QMainWindow):
     def build_control_center(self):
         # Плитки позиционируются абсолютно, чтобы красиво лететь из батарейки (Circ Out)
         self.cc_tiles = []
+        uw = self.W - 72
+        w1 = int(uw * 0.48)
+        w2 = int(uw * 0.26)
         specs = [
-            ("Wi-Fi", QRect(32, 92, 180, 68), lambda: self.show_toast("Control Center", self.tr("cc_wifi_ok"))),
-            ("Store", QRect(226, 92, 96, 68), lambda: self.animate_to_view("store", self.dock_store_btn)),
-            ("Theme", QRect(334, 92, 96, 68), self.toggle_theme),
+            ("Wi-Fi", QRect(24, 92, w1, 68), lambda: self.show_toast("Control Center", self.tr("cc_wifi_ok"))),
+            ("Store", QRect(24 + w1 + 12, 92, w2, 68), lambda: self.animate_to_view("store", self.dock_store_btn)),
+            ("Theme", QRect(24 + w1 + 12 + w2 + 12, 92, w2, 68), self.toggle_theme),
         ]
         for text, target_rect, cb in specs:
             btn = QPushButton(text, self.cc_overlay)
@@ -1690,7 +1696,8 @@ class YuriUIWindow(QMainWindow):
         SKINS_DIR.mkdir(parents=True, exist_ok=True)
         svg_path = SKINS_DIR / f"skin_{idx}.svg"
         svg_path.write_text(svg_code, encoding="utf-8")
-        pm = QIcon(str(svg_path)).pixmap(400, 210)
+        cw = self.W - 60
+        pm = QIcon(str(svg_path)).pixmap(cw, int(cw * 210 / 400))
         self.wallet_card_lbl.setPixmap(pm)
         self.skin_name_lbl.setText(f"{name} ({idx + 1}/{len(WALLET_SKINS)})")
 
@@ -1741,20 +1748,22 @@ class YuriUIWindow(QMainWindow):
             lay.setSpacing(6)
 
             btn = QPushButton()
-            btn.setFixedSize(74, 74)
+            bsz = 66 if self.W <= 430 else 74
+            btn.setFixedSize(bsz, bsz)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.setStyleSheet("background: rgba(24,24,28,0.88); border-radius: 22px; border: 2px solid rgba(255,255,255,0.22); color: #fff; font-weight: bold;")
             ic = app_info.get("icon", "")
             if ic and os.path.exists(ic):
                 btn.setIcon(QIcon(ic))
-                btn.setIconSize(QSize(64, 64))
+                isz = bsz - 10
+                btn.setIconSize(QSize(isz, isz))
             else:
                 btn.setText(app_info["name"][:2].upper())
             btn.clicked.connect(lambda _, a=app_info, b=btn: self.launch_app(a, b))
 
             lbl = QLabel(app_info["name"])
             lbl.setWordWrap(True)
-            lbl.setFixedWidth(84)
+            lbl.setFixedWidth(76 if self.W <= 430 else 84)
             lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
             lbl.setStyleSheet("color: #fff; font-size: 12px; font-weight: bold; background: transparent;")
             lay.addWidget(btn)
