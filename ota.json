@@ -1,5 +1,5 @@
 {
-  "version": "3.2.41",
-  "changelog": "Иконки на рабочем столе 4x6 увеличены на 10% (64x64)",
+  "version": "3.2.42",
+  "changelog": "Подписи под иконками опущены на 5px ниже",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }

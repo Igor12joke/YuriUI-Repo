@@ -55,7 +55,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.41"
+YURIUI_VERSION = "3.2.42"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -3926,7 +3926,7 @@ class YuriUIWindow(QMainWindow):
         compact = self.H < 680
         bsz = 53 if compact else 64
         box_w = 84 if self.W <= 430 else 94
-        box_h = 72 if compact else 90
+        box_h = 77 if compact else 95
         pages = []
 
         for p_idx in range(total_pages):
@@ -3935,7 +3935,7 @@ class YuriUIWindow(QMainWindow):
             grid = QGridLayout(page_w)
             grid.setContentsMargins(2, 4, 2, 4)
             grid.setHorizontalSpacing(6)
-            grid.setVerticalSpacing(1 if compact else 2)
+            grid.setVerticalSpacing(0 if compact else 1)
             grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
 
             chunk = apps[p_idx * per_page : (p_idx + 1) * per_page]
@@ -3946,7 +3946,7 @@ class YuriUIWindow(QMainWindow):
                 lay = QVBoxLayout(box)
                 lay.setContentsMargins(2, 2, 2, 2)
                 lay.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
-                lay.setSpacing(3 if compact else 5)
+                lay.setSpacing(8 if compact else 10)
 
                 btn = QPushButton()
                 btn.setFixedSize(bsz, bsz)
