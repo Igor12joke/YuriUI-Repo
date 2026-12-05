@@ -12,6 +12,7 @@ import zipfile
 from pathlib import Path
 
 from PyQt6.QtCore import (
+    QRectF,
     QEasingCurve,
     QEvent,
     QObject,
@@ -53,7 +54,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.30"
+YURIUI_VERSION = "3.2.31"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -842,18 +843,35 @@ class WallpaperCanvas(QWidget):
 
     def set_star_angle(self, val: float):
         self._star_angle = float(val)
+        self._blur_cache = None
         self.update()
 
     starAngle = pyqtProperty(float, get_star_angle, set_star_angle)
 
     def set_dark(self, dark: bool):
         self.dark = dark
+        self._blur_cache = None
         self.update()
+
+    def get_blurred_wallpaper(self) -> QPixmap:
+        w, h = max(1, self.width()), max(1, self.height())
+        if getattr(self, "_blur_cache", None) is not None and self._blur_cache.size() == QSize(w, h):
+            return self._blur_cache
+        pm = QPixmap(w, h)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        self._paint_bg(p, w, h)
+        p.end()
+        small = pm.scaled(max(1, w // 14), max(1, h // 14), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        self._blur_cache = small.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        return self._blur_cache
 
     def paintEvent(self, event):
         p = QPainter(self)
+        self._paint_bg(p, self.width(), self.height())
+
+    def _paint_bg(self, p: QPainter, w: int, h: int):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w, h = self.width(), self.height()
 
         if self.dark:
             p.fillRect(0, 0, w, h, QColor("#1c1d22"))
@@ -887,6 +905,35 @@ class WallpaperCanvas(QWidget):
         p.setPen(QPen(QColor(255, 255, 255, 50), 1.5))
         p.drawPath(path)
         p.restore()
+
+
+
+
+class BlurredDock(QFrame):
+    def __init__(self, canvas: WallpaperCanvas, parent=None):
+        super().__init__(parent)
+        self.canvas = canvas
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(self.rect()), 28.0, 28.0)
+        p.setClipPath(path)
+
+        blur_pm = self.canvas.get_blurred_wallpaper()
+        origin = self.mapTo(self.canvas, QPoint(0, 0))
+        p.drawPixmap(0, 0, blur_pm, origin.x(), origin.y(), self.width(), self.height())
+
+        if self.canvas.dark:
+            p.fillRect(self.rect(), QColor(28, 32, 46, 130))
+        else:
+            p.fillRect(self.rect(), QColor(255, 255, 255, 72))
+
+        p.setClipping(False)
+        p.setPen(QPen(QColor(255, 255, 255, 85), 1.2))
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.6, 0.6, -0.6, -0.6), 28.0, 28.0)
 
 
 class BlurredControlCenter(QWidget):
@@ -1502,9 +1549,9 @@ class YuriUIWindow(QMainWindow):
         scroll.setWidget(self.apps_container)
         lay.addWidget(scroll, 1)
 
-        dock = QFrame()
+        dock = BlurredDock(self.canvas)
         dock.setFixedHeight(84)
-        dock.setStyleSheet("background: rgba(255,255,255,0.22); border-radius: 28px;")
+        dock.setStyleSheet("background: transparent;")
         d_lay = QHBoxLayout(dock)
         d_lay.setContentsMargins(24, 10, 24, 10)
         d_lay.setSpacing(18)
@@ -2993,6 +3040,8 @@ class YuriUIWindow(QMainWindow):
     def apply_theme(self):
         dark = self.state.get("dark_theme", False)
         self.canvas.set_dark(dark)
+        if hasattr(self, 'home_view'):
+            self.home_view.update()
         fg = "#f3f6ff" if dark else "#1b1c20"
         panel_bg = "#141824" if dark else "#dfe4ef"
         for panel in (self.wallet_view, self.store_view, self.settings_view):
