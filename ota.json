@@ -1,5 +1,5 @@
 {
-  "version": "3.2.4",
-  "changelog": "Исправлен __file__ в Заметках, локализация базовых программ под язык системы, Секундомер перенесён в Часы (Час, Секундомер, Таймер)",
+  "version": "3.2.5",
+  "changelog": "Выровнены подписи иконок строго по центру по оси X",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }

@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.4"
+YURIUI_VERSION = "3.2.5"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1787,9 +1787,11 @@ class YuriUIWindow(QMainWindow):
 
         for idx, app_info in enumerate(self.state.get("apps", [])):
             box = QWidget()
+            box.setFixedWidth(86 if self.W <= 430 else 96)
             box.setStyleSheet("background: transparent;")
             lay = QVBoxLayout(box)
-            lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            lay.setContentsMargins(2, 4, 2, 4)
+            lay.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
             lay.setSpacing(6)
 
             btn = QPushButton()
@@ -1811,8 +1813,8 @@ class YuriUIWindow(QMainWindow):
             lbl.setFixedWidth(76 if self.W <= 430 else 84)
             lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
             lbl.setStyleSheet("color: #fff; font-size: 12px; font-weight: bold; background: transparent;")
-            lay.addWidget(btn)
-            lay.addWidget(lbl)
+            lay.addWidget(btn, 0, Qt.AlignmentFlag.AlignHCenter)
+            lay.addWidget(lbl, 0, Qt.AlignmentFlag.AlignHCenter)
             self.apps_grid.addWidget(box, idx // 4, idx % 4)
 
     def refresh_settings_apps(self):
