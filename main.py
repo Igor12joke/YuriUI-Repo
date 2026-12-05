@@ -24,6 +24,7 @@ from PyQt6.QtCore import (
     Qt,
     QThread,
     QTimer,
+    pyqtProperty,
     pyqtSignal,
     pyqtSlot,
 )
@@ -52,7 +53,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.29"
+YURIUI_VERSION = "3.2.30"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -834,6 +835,16 @@ class WallpaperCanvas(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.dark = False
+        self._star_angle = 0.0
+
+    def get_star_angle(self) -> float:
+        return self._star_angle
+
+    def set_star_angle(self, val: float):
+        self._star_angle = float(val)
+        self.update()
+
+    starAngle = pyqtProperty(float, get_star_angle, set_star_angle)
 
     def set_dark(self, dark: bool):
         self.dark = dark
@@ -868,9 +879,14 @@ class WallpaperCanvas(QWidget):
         path.moveTo(pts[0])
         for i in range(0, 8, 2):
             path.quadTo(pts[(i + 1) % 8], pts[(i + 2) % 8])
+        p.save()
+        p.translate(cx, cy)
+        p.rotate(self._star_angle)
+        p.translate(-cx, -cy)
         p.setBrush(star_color)
         p.setPen(QPen(QColor(255, 255, 255, 50), 1.5))
         p.drawPath(path)
+        p.restore()
 
 
 class BlurredControlCenter(QWidget):
@@ -1137,21 +1153,12 @@ class LockScreenOverlay(QWidget):
             self.entered_pin = ""
             QTimer.singleShot(250, lambda: self.pin_dots_lbl.setText(""))
 
-    def set_blur_snapshot(self, pixmap: QPixmap):
-        w, h = pixmap.width(), pixmap.height()
-        small = pixmap.scaled(max(1, w // 18), max(1, h // 18), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-        self.bg_pixmap = small.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-        self.update()
-
     def set_clock_style(self, center: bool):
         self.top_spacer.setVisible(center)
 
     def paintEvent(self, event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        if self.bg_pixmap:
-            p.drawPixmap(0, 0, self.bg_pixmap)
-        p.fillRect(self.rect(), QColor(12, 16, 28, 175))
+        # No blur: keep clean WallpaperCanvas + rotating star visible behind Lock Screen
+        pass
 
     def mousePressEvent(self, event):
         if self.stack.currentIndex() != 0:
@@ -2789,9 +2796,18 @@ class YuriUIWindow(QMainWindow):
         if self.lock_open:
             return
         self.lock_open = True
-        self.lock_overlay.hide()
-        snap = self.canvas.grab()
-        self.lock_overlay.set_blur_snapshot(snap)
+        if self.cc_open:
+            self.close_cc()
+        if self.nc_open:
+            self.close_nc()
+
+        # Hide everything except the wallpaper + star
+        self._hidden_for_lock = []
+        for w in [self.home_view, self.status_bar, self.gesture_pill, self.wallet_view, self.store_view, self.settings_view] + list(self.app_views.values()):
+            if w.isVisible():
+                self._hidden_for_lock.append(w)
+                w.hide()
+
         self.lock_overlay.set_clock_style(self.state.get("lock_clock_style", "center") == "center")
         self.lock_overlay.hint_lbl.setText(self.tr("lock_hint"))
         self.lock_overlay.notif_lbl.setText(self.tr("lock_notifs", n=len(self.notifications)))
@@ -2803,40 +2819,95 @@ class YuriUIWindow(QMainWindow):
         self.lock_overlay.raise_()
         self.vol_hud.raise_()
 
-        anim = QPropertyAnimation(self.lock_opacity, b"opacity", self)
-        anim.setDuration(240)
-        anim.setStartValue(0.0)
-        anim.setEndValue(1.0)
-        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self.active_anims.append(anim)
-        anim.finished.connect(lambda: self.active_anims.remove(anim) if anim in self.active_anims else None)
-        anim.start()
+        grp = QParallelAnimationGroup(self)
+        a_op = QPropertyAnimation(self.lock_opacity, b"opacity", grp)
+        a_op.setDuration(260)
+        a_op.setStartValue(0.0)
+        a_op.setEndValue(1.0)
+        a_op.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+        a_star = QPropertyAnimation(self.canvas, b"starAngle", grp)
+        a_star.setDuration(420)
+        a_star.setStartValue(self.canvas.starAngle)
+        a_star.setEndValue(-90.0)
+        a_star.setEasingCurve(QEasingCurve.Type.OutExpo)
+
+        grp.addAnimation(a_op)
+        grp.addAnimation(a_star)
+        self.active_anims.append(grp)
+        grp.finished.connect(lambda: self.active_anims.remove(grp) if grp in self.active_anims else None)
+        grp.start()
 
     def unlock_screen(self):
         if not self.lock_open:
             return
         self.lock_open = False
+
+        # Restore UI views and run iOS 16-style launcher rise + fade-in
+        to_restore = getattr(self, "_hidden_for_lock", [])
+        if not to_restore:
+            to_restore = [self.home_view, self.status_bar, self.gesture_pill]
+        for w in to_restore:
+            w.show()
+        self.home_view.show()
+        self.status_bar.show()
+        self.gesture_pill.show()
+        self.status_bar.raise_()
+        self.gesture_pill.raise_()
+        self.lock_overlay.raise_()
+
+        home_op = QGraphicsOpacityEffect(self.home_view)
+        home_op.setOpacity(0.0)
+        self.home_view.setGraphicsEffect(home_op)
+        self.home_view.setGeometry(0, 86, self.W, self.H - 68)
+
         grp = QParallelAnimationGroup(self)
 
-        a_pos = QPropertyAnimation(self.lock_overlay, b"pos", grp)
-        a_pos.setDuration(320)
-        a_pos.setStartValue(self.lock_overlay.pos())
-        a_pos.setEndValue(QPoint(0, -int(self.H * 0.45)))
-        a_pos.setEasingCurve(QEasingCurve.Type.OutExpo)
+        # Lock screen finishes swiping all the way to the top, then hides
+        a_lock_pos = QPropertyAnimation(self.lock_overlay, b"pos", grp)
+        a_lock_pos.setDuration(300)
+        a_lock_pos.setStartValue(self.lock_overlay.pos())
+        a_lock_pos.setEndValue(QPoint(0, -self.H))
+        a_lock_pos.setEasingCurve(QEasingCurve.Type.OutExpo)
 
-        a_op = QPropertyAnimation(self.lock_opacity, b"opacity", grp)
-        a_op.setDuration(280)
-        a_op.setStartValue(self.lock_opacity.opacity())
-        a_op.setEndValue(0.0)
-        a_op.setEasingCurve(QEasingCurve.Type.OutQuad)
+        a_lock_op = QPropertyAnimation(self.lock_opacity, b"opacity", grp)
+        a_lock_op.setDuration(260)
+        a_lock_op.setStartValue(self.lock_opacity.opacity())
+        a_lock_op.setEndValue(0.0)
+        a_lock_op.setEasingCurve(QEasingCurve.Type.OutQuad)
 
-        grp.addAnimation(a_pos)
-        grp.addAnimation(a_op)
+        # Star rotates +90 degrees clockwise back to its original position (0.0)
+        a_star = QPropertyAnimation(self.canvas, b"starAngle", grp)
+        a_star.setDuration(520)
+        a_star.setStartValue(self.canvas.starAngle)
+        a_star.setEndValue(0.0)
+        a_star.setEasingCurve(QEasingCurve.Type.OutExpo)
+
+        # iOS 16 launcher unlock rise + fade in
+        a_home_geo = QPropertyAnimation(self.home_view, b"geometry", grp)
+        a_home_geo.setDuration(460)
+        a_home_geo.setStartValue(QRect(0, 86, self.W, self.H - 68))
+        a_home_geo.setEndValue(QRect(0, 40, self.W, self.H - 68))
+        a_home_geo.setEasingCurve(QEasingCurve.Type.OutExpo)
+
+        a_home_op = QPropertyAnimation(home_op, b"opacity", grp)
+        a_home_op.setDuration(380)
+        a_home_op.setStartValue(0.0)
+        a_home_op.setEndValue(1.0)
+        a_home_op.setEasingCurve(QEasingCurve.Type.OutQuad)
+
+        grp.addAnimation(a_lock_pos)
+        grp.addAnimation(a_lock_op)
+        grp.addAnimation(a_star)
+        grp.addAnimation(a_home_geo)
+        grp.addAnimation(a_home_op)
 
         def done():
             if not self.lock_open:
                 self.lock_overlay.hide()
                 self.lock_overlay.move(0, 0)
+            self.home_view.setGraphicsEffect(None)
+            self.home_view.setGeometry(0, 40, self.W, self.H - 68)
             if grp in self.active_anims:
                 self.active_anims.remove(grp)
 
