@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.15"
+YURIUI_VERSION = "3.2.16"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -791,22 +791,22 @@ class YuriUIWindow(QMainWindow):
 
         # App Views with explicit solid/glass backgrounds so apps never lose background!
         self.wallet_view = QFrame(self.canvas)
-        self.wallet_view.setGeometry(0, 40, self.W, self.H - 68)
+        self.wallet_view.setGeometry(0, 0, self.W, self.H)
         self.wallet_view.hide()
         self.build_wallet_view()
 
         self.store_view = QFrame(self.canvas)
-        self.store_view.setGeometry(0, 40, self.W, self.H - 68)
+        self.store_view.setGeometry(0, 0, self.W, self.H)
         self.store_view.hide()
         self.build_store_view()
 
         self.settings_view = QFrame(self.canvas)
-        self.settings_view.setGeometry(0, 40, self.W, self.H - 68)
+        self.settings_view.setGeometry(0, 0, self.W, self.H)
         self.settings_view.hide()
         self.build_settings_view()
 
         self.app_view = QFrame(self.canvas)
-        self.app_view.setGeometry(0, 40, self.W, self.H - 68)
+        self.app_view.setGeometry(0, 0, self.W, self.H)
         self.app_view.hide()
         self.build_app_view()
 
@@ -821,6 +821,7 @@ class YuriUIWindow(QMainWindow):
 
         # Status Bar
         self.status_bar = QFrame(self.canvas)
+        self.status_bar.setStyleSheet("background: transparent;")
         self.status_bar.setGeometry(0, 0, self.W, 40)
         sb_lay = QHBoxLayout(self.status_bar)
         sb_lay.setContentsMargins(18, 8, 18, 4)
@@ -855,7 +856,7 @@ class YuriUIWindow(QMainWindow):
 
         self.btn_theme.setText("")
         self.setup_view = QFrame(self.canvas)
-        self.setup_view.setGeometry(0, 40, self.W, self.H - 68)
+        self.setup_view.setGeometry(0, 0, self.W, self.H)
         self.build_setup_view()
         if self.state.get("setup_done", False):
             self.setup_view.hide()
@@ -1017,7 +1018,7 @@ class YuriUIWindow(QMainWindow):
 
     def build_store_view(self):
         lay = QVBoxLayout(self.store_view)
-        lay.setContentsMargins(18, 22, 18, 18)
+        lay.setContentsMargins(18, 48, 18, 34)
         lay.setSpacing(12)
 
         top = QHBoxLayout()
@@ -1174,7 +1175,7 @@ class YuriUIWindow(QMainWindow):
 
     def build_wallet_view(self):
         lay = QVBoxLayout(self.wallet_view)
-        lay.setContentsMargins(24, 28, 24, 24)
+        lay.setContentsMargins(24, 54, 24, 34)
         lay.setSpacing(14)
 
         self.wallet_card_lbl = QLabel()
@@ -1214,7 +1215,7 @@ class YuriUIWindow(QMainWindow):
 
     def build_settings_view(self):
         lay = QVBoxLayout(self.settings_view)
-        lay.setContentsMargins(16, 20, 16, 16)
+        lay.setContentsMargins(16, 48, 16, 34)
         lay.setSpacing(12)
 
         banner = QLabel(f"YuriUI V{YURIUI_VERSION}")
@@ -1322,7 +1323,7 @@ class YuriUIWindow(QMainWindow):
     def build_setup_view(self):
         self.setup_view.setStyleSheet("QFrame { background: #141824; color: #f3f6ff; } QLabel { background: transparent; color: #f3f6ff; }")
         lay = QVBoxLayout(self.setup_view)
-        lay.setContentsMargins(28, 48, 28, 36)
+        lay.setContentsMargins(28, 64, 28, 42)
         lay.setSpacing(16)
 
         hdr = QLabel("Добро пожаловать в YuriUI")
@@ -1572,7 +1573,7 @@ class YuriUIWindow(QMainWindow):
         self.current_view = view_name
         if view_name == "app":
             self.current_app_id = app_id
-        end_geo = QRect(0, 40, self.W, self.H - 68)
+        end_geo = QRect(0, 0, self.W, self.H)
 
         target.setMinimumSize(0, 0)
         if target.layout():
@@ -1585,10 +1586,10 @@ class YuriUIWindow(QMainWindow):
         self.toast_banner.raise_()
 
         anim = QPropertyAnimation(target, b"geometry", self)
-        anim.setDuration(630)
+        anim.setDuration(520)
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
-        anim.setEasingCurve(QEasingCurve.Type.OutQuint)
+        anim.setEasingCurve(QEasingCurve.Type.OutExpo)
 
         def on_open_done():
             if self.anim_token != token:
@@ -1629,7 +1630,7 @@ class YuriUIWindow(QMainWindow):
         if cur.layout():
             cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetNoConstraint)
         progress = max(0.0, min(1.0, dy / 480.0))
-        full_w, full_h = self.W, self.H - 68
+        full_w, full_h = self.W, self.H
         min_w, min_h = int(full_w * 0.52), int(full_h * 0.52)
         end_w = min(base.width(), min_w)
         end_h = min(base.height(), min_h)
@@ -1659,7 +1660,7 @@ class YuriUIWindow(QMainWindow):
                 return
             self._stop_view_anim()
             token = self.anim_token
-            end_geo = QRect(0, 40, self.W, self.H - 68)
+            end_geo = QRect(0, 0, self.W, self.H)
             anim = QPropertyAnimation(cur, b"geometry", self)
             anim.setDuration(340)
             anim.setStartValue(cur.geometry())

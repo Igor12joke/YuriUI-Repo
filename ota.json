@@ -1,5 +1,5 @@
 {
-  "version": "3.2.15",
-  "changelog": "Смещение окна за пальцем при прерывании анимации уменьшено в 3 раза",
+  "version": "3.2.16",
+  "changelog": "Полноэкранные окна программ под статус-баром и жест-полосой + кривая открытия OutExpo (быстро в середине, плавно в конце)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
