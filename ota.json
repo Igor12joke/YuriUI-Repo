@@ -1,5 +1,5 @@
 {
-  "version": "3.2.28",
-  "changelog": "Экран блокировки по клавише ESC и боковой регулятор громкости по клавишам + / -",
+  "version": "3.2.29",
+  "changelog": "Плавный свайп-разблок экрана блокировки (без клика), выбор и ввод PIN-кода и плавная анимация разблокировки",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }

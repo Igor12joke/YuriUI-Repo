@@ -52,7 +52,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.28"
+YURIUI_VERSION = "3.2.29"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -130,9 +130,19 @@ I18N = {
         "nc_title": "Уведомления",
         "nc_clear": "Очистить",
         "nc_empty": "Нет новых уведомлений",
-        "lock_hint": "Нажми или свайпни вверх для разблокировки",
+        "lock_hint": "Свайп вверх для разблокировки",
         "lock_notifs": "Уведомлений: {n}",
         "vol_label": "Громкость",
+        "pin_title": "PIN-код блокировки",
+        "pin_ph": "Новый PIN (4-6 цифр)",
+        "pin_set": "Установить PIN",
+        "pin_clear": "Убрать PIN",
+        "pin_saved": "PIN-код сохранён!",
+        "pin_removed": "PIN-код убран!",
+        "pin_invalid": "Введите 4-6 цифр",
+        "pin_enter": "Введите PIN-код",
+        "pin_wrong": "Неверный PIN",
+        "pin_cancel": "Назад",
     },
     "uk": {
         "tab_general": "Загальні",
@@ -205,9 +215,19 @@ I18N = {
         "nc_title": "Сповіщення",
         "nc_clear": "Очистити",
         "nc_empty": "Немає нових сповіщень",
-        "lock_hint": "Натисни або свайпни вгору для розблокування",
+        "lock_hint": "Свайп вгору для розблокування",
         "lock_notifs": "Сповіщень: {n}",
         "vol_label": "Гучність",
+        "pin_title": "PIN-код блокування",
+        "pin_ph": "Новий PIN (4-6 цифр)",
+        "pin_set": "Встановити PIN",
+        "pin_clear": "Прибрати PIN",
+        "pin_saved": "PIN-код збережено!",
+        "pin_removed": "PIN-код прибрано!",
+        "pin_invalid": "Введіть 4-6 цифр",
+        "pin_enter": "Введіть PIN-код",
+        "pin_wrong": "Невірний PIN",
+        "pin_cancel": "Назад",
     },
     "en": {
         "tab_general": "General",
@@ -280,9 +300,19 @@ I18N = {
         "nc_title": "Notifications",
         "nc_clear": "Clear",
         "nc_empty": "No notifications",
-        "lock_hint": "Tap or swipe up to unlock",
+        "lock_hint": "Swipe up to unlock",
         "lock_notifs": "Notifications: {n}",
         "vol_label": "Volume",
+        "pin_title": "Lock Screen PIN",
+        "pin_ph": "New PIN (4-6 digits)",
+        "pin_set": "Set PIN",
+        "pin_clear": "Remove PIN",
+        "pin_saved": "PIN saved!",
+        "pin_removed": "PIN removed!",
+        "pin_invalid": "Enter 4-6 digits",
+        "pin_enter": "Enter PIN",
+        "pin_wrong": "Wrong PIN",
+        "pin_cancel": "Back",
     },
 }
 
@@ -458,6 +488,7 @@ def load_state() -> dict:
         "setup_done": False,
         "lang": "ru",
         "volume": 70,
+        "lock_pin": "",
         "apps": [],
     }
     save_state(st)
@@ -980,14 +1011,26 @@ class VolumeHUD(QFrame):
 
 
 class LockScreenOverlay(QWidget):
-    def __init__(self, on_unlock, parent=None):
+    def __init__(self, on_unlock, get_pin_fn, tr_fn, on_drag_opacity, parent=None):
         super().__init__(parent)
         self.on_unlock = on_unlock
+        self.get_pin_fn = get_pin_fn
+        self.tr_fn = tr_fn
+        self.on_drag_opacity = on_drag_opacity
         self.bg_pixmap = None
         self.start_y = None
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.entered_pin = ""
+        self.swipe_anim = None
 
-        lay = QVBoxLayout(self)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        self.stack = QStackedWidget()
+        root.addWidget(self.stack)
+
+        # Page 0: Clock + Swipe Up
+        p_clock = QWidget()
+        p_clock.setStyleSheet("background: transparent;")
+        lay = QVBoxLayout(p_clock)
         lay.setContentsMargins(24, 68, 24, 48)
         lay.setSpacing(8)
 
@@ -1009,7 +1052,7 @@ class LockScreenOverlay(QWidget):
         self.hint_lbl = QLabel("")
         self.hint_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.hint_lbl.setWordWrap(True)
-        self.hint_lbl.setStyleSheet("color: rgba(255,255,255,0.75); font-size: 12px; background: transparent;")
+        self.hint_lbl.setStyleSheet("color: rgba(255,255,255,0.78); font-size: 12px; font-weight: bold; background: transparent;")
 
         lay.addWidget(self.top_spacer, 1)
         lay.addWidget(self.clk_lbl)
@@ -1018,6 +1061,81 @@ class LockScreenOverlay(QWidget):
         lay.addWidget(self.notif_lbl, 0, Qt.AlignmentFlag.AlignHCenter)
         lay.addStretch(2)
         lay.addWidget(self.hint_lbl)
+        self.stack.addWidget(p_clock)
+
+        # Page 1: PIN Keypad
+        p_pin = QWidget()
+        p_pin.setStyleSheet("background: transparent;")
+        pl = QVBoxLayout(p_pin)
+        pl.setContentsMargins(32, 68, 32, 42)
+        pl.setSpacing(14)
+
+        self.pin_prompt_lbl = QLabel("")
+        self.pin_prompt_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.pin_prompt_lbl.setFont(QFont("Sans", 17, QFont.Weight.Bold))
+        self.pin_prompt_lbl.setStyleSheet("color: #ffffff; background: transparent;")
+
+        self.pin_dots_lbl = QLabel("")
+        self.pin_dots_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.pin_dots_lbl.setFont(QFont("Sans", 24, QFont.Weight.Bold))
+        self.pin_dots_lbl.setFixedHeight(44)
+        self.pin_dots_lbl.setStyleSheet("color: #38e2c7; background: transparent; letter-spacing: 6px;")
+
+        self.pin_err_lbl = QLabel("")
+        self.pin_err_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.pin_err_lbl.setStyleSheet("color: #f87171; font-size: 12px; font-weight: bold; background: transparent;")
+
+        grid = QGridLayout()
+        grid.setSpacing(12)
+        keys = [
+            ("1", 0, 0), ("2", 0, 1), ("3", 0, 2),
+            ("4", 1, 0), ("5", 1, 1), ("6", 1, 2),
+            ("7", 2, 0), ("8", 2, 1), ("9", 2, 2),
+            ("C", 3, 0), ("0", 3, 1), ("DEL", 3, 2),
+        ]
+        for label, r, c in keys:
+            b = QPushButton(label)
+            b.setFixedSize(68, 56)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setFont(QFont("Sans", 16, QFont.Weight.Bold))
+            b.setStyleSheet("background: rgba(255,255,255,0.16); color: #fff; border-radius: 20px;")
+            b.clicked.connect(lambda _, k=label: self._on_pin_key(k))
+            grid.addWidget(b, r, c, Qt.AlignmentFlag.AlignCenter)
+
+        pl.addStretch()
+        pl.addWidget(self.pin_prompt_lbl)
+        pl.addWidget(self.pin_dots_lbl)
+        pl.addWidget(self.pin_err_lbl)
+        pl.addLayout(grid)
+        pl.addStretch()
+        self.stack.addWidget(p_pin)
+
+    def reset_view(self):
+        self.entered_pin = ""
+        self.pin_err_lbl.setText("")
+        self.pin_dots_lbl.setText("")
+        self.stack.setCurrentIndex(0)
+        self.move(0, 0)
+
+    def _on_pin_key(self, k: str):
+        if k == "C":
+            self.entered_pin = ""
+            self.pin_err_lbl.setText("")
+            self.stack.setCurrentIndex(0)
+            return
+        if k == "DEL":
+            self.entered_pin = self.entered_pin[:-1]
+        elif len(self.entered_pin) < 6:
+            self.entered_pin += k
+        self.pin_dots_lbl.setText("* " * len(self.entered_pin))
+        target = self.get_pin_fn()
+        if self.entered_pin == target:
+            self.pin_err_lbl.setText("")
+            self.on_unlock()
+        elif len(self.entered_pin) >= len(target):
+            self.pin_err_lbl.setText(self.tr_fn("pin_wrong"))
+            self.entered_pin = ""
+            QTimer.singleShot(250, lambda: self.pin_dots_lbl.setText(""))
 
     def set_blur_snapshot(self, pixmap: QPixmap):
         w, h = pixmap.width(), pixmap.height()
@@ -1036,16 +1154,56 @@ class LockScreenOverlay(QWidget):
         p.fillRect(self.rect(), QColor(12, 16, 28, 175))
 
     def mousePressEvent(self, event):
+        if self.stack.currentIndex() != 0:
+            return
+        if self.swipe_anim is not None:
+            try:
+                self.swipe_anim.stop()
+            except Exception:
+                pass
+            self.swipe_anim = None
         self.start_y = event.globalPosition().y()
 
+    def mouseMoveEvent(self, event):
+        if self.start_y is None or self.stack.currentIndex() != 0:
+            return
+        dy = max(0.0, self.start_y - event.globalPosition().y())
+        self.move(0, int(-dy * 0.85))
+        op = max(0.25, 1.0 - dy / 420.0)
+        self.on_drag_opacity(op)
+
     def mouseReleaseEvent(self, event):
-        if self.start_y is None:
+        if self.start_y is None or self.stack.currentIndex() != 0:
             return
         dy = self.start_y - event.globalPosition().y()
         self.start_y = None
-        if dy > 24 or abs(dy) <= 8:
-            self.on_unlock()
+        if dy > 75:
+            pin = self.get_pin_fn()
+            if pin:
+                # Snap cleanly back and show PIN keypad
+                self._snap_back(show_pin=True)
+            else:
+                self.on_unlock()
+        else:
+            self._snap_back(show_pin=False)
 
+    def _snap_back(self, show_pin: bool):
+        self.on_drag_opacity(1.0)
+        anim = QPropertyAnimation(self, b"pos", self)
+        anim.setDuration(260)
+        anim.setStartValue(self.pos())
+        anim.setEndValue(QPoint(0, 0))
+        anim.setEasingCurve(QEasingCurve.Type.OutExpo)
+        def done():
+            if show_pin:
+                self.entered_pin = ""
+                self.pin_err_lbl.setText("")
+                self.pin_dots_lbl.setText("")
+                self.pin_prompt_lbl.setText(self.tr_fn("pin_enter"))
+                self.stack.setCurrentIndex(1)
+        anim.finished.connect(done)
+        self.swipe_anim = anim
+        anim.start()
 
 class YuriUIWindow(QMainWindow):
     def __init__(self):
@@ -1181,7 +1339,7 @@ class YuriUIWindow(QMainWindow):
             self.gesture_pill.raise_()
 
         self.lock_open = False
-        self.lock_overlay = LockScreenOverlay(self.unlock_screen, self.canvas)
+        self.lock_overlay = LockScreenOverlay(self.unlock_screen, lambda: str(self.state.get("lock_pin", "")), self.tr, lambda op: self.lock_opacity.setOpacity(op), self.canvas)
         self.lock_overlay.setGeometry(0, 0, self.W, self.H)
         self.lock_overlay.hide()
         self.lock_opacity = QGraphicsOpacityEffect(self.lock_overlay)
@@ -1290,6 +1448,10 @@ class YuriUIWindow(QMainWindow):
         self.btn_lock_toggle.setText(self.tr("lock_toggle", val=self.tr("lock_on") if lk_on else self.tr("lock_off")))
         lk_center = self.state.get("lock_clock_style", "center") == "center"
         self.btn_lock_style.setText(self.tr("lock_style", val=self.tr("lock_center") if lk_center else self.tr("lock_top")))
+        self.pin_title_lbl.setText(self.tr("pin_title"))
+        self.pin_input.setPlaceholderText(self.tr("pin_ph"))
+        self.btn_pin_save.setText(self.tr("pin_set"))
+        self.btn_pin_clear.setText(self.tr("pin_clear"))
 
         # Setup Wizard
         self.setup_hdr_lbl.setText(self.tr("setup_welcome"))
@@ -1733,18 +1895,48 @@ class YuriUIWindow(QMainWindow):
         # === Page 5: Lock Screen ===
         p_lock, lk_lay = self._make_settings_subpage("set_lock")
         self.btn_lock_toggle = QPushButton("")
-        self.btn_lock_toggle.setFixedHeight(52)
+        self.btn_lock_toggle.setFixedHeight(50)
         self.btn_lock_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_lock_toggle.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 18px; font-weight: bold;")
         self.btn_lock_toggle.clicked.connect(self.toggle_lock_screen)
         lk_lay.addWidget(self.btn_lock_toggle)
 
         self.btn_lock_style = QPushButton("")
-        self.btn_lock_style.setFixedHeight(52)
+        self.btn_lock_style.setFixedHeight(50)
         self.btn_lock_style.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_lock_style.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 18px; font-weight: bold;")
         self.btn_lock_style.clicked.connect(self.toggle_lock_style)
         lk_lay.addWidget(self.btn_lock_style)
+
+        lk_lay.addSpacing(8)
+        self.pin_title_lbl = QLabel("PIN")
+        self.pin_title_lbl.setStyleSheet("font-size: 13px; font-weight: bold; background: transparent;")
+        lk_lay.addWidget(self.pin_title_lbl)
+
+        self.pin_input = QLineEdit()
+        self.pin_input.setMaxLength(6)
+        self.pin_input.setEchoMode(QLineEdit.EchoMode.Password)
+        self.pin_input.setFixedHeight(44)
+        self.pin_input.setStyleSheet("background: rgba(255,255,255,0.14); border-radius: 14px; padding: 0 14px; font-weight: bold;")
+        lk_lay.addWidget(self.pin_input)
+
+        pin_row = QHBoxLayout()
+        self.btn_pin_save = QPushButton("")
+        self.btn_pin_save.setFixedHeight(44)
+        self.btn_pin_save.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_pin_save.setStyleSheet("background: #18bfa5; color: #071514; border-radius: 14px; font-weight: bold;")
+        self.btn_pin_save.clicked.connect(self.save_lock_pin)
+
+        self.btn_pin_clear = QPushButton("")
+        self.btn_pin_clear.setFixedHeight(44)
+        self.btn_pin_clear.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_pin_clear.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 14px; font-weight: bold;")
+        self.btn_pin_clear.clicked.connect(self.clear_lock_pin)
+
+        pin_row.addWidget(self.btn_pin_save)
+        pin_row.addWidget(self.btn_pin_clear)
+        lk_lay.addLayout(pin_row)
+
         lk_lay.addStretch()
         self.settings_stack.addWidget(p_lock)
 
@@ -1858,6 +2050,22 @@ class YuriUIWindow(QMainWindow):
             self.install_ota_update()
         else:
             self.check_ota_update()
+
+    def save_lock_pin(self):
+        p = self.pin_input.text().strip()
+        if not p.isdigit() or not (4 <= len(p) <= 6):
+            self.show_toast("Lock Screen", self.tr("pin_invalid"))
+            return
+        self.state["lock_pin"] = p
+        save_state(self.state)
+        self.pin_input.clear()
+        self.show_toast("Lock Screen", self.tr("pin_saved"))
+
+    def clear_lock_pin(self):
+        self.state["lock_pin"] = ""
+        save_state(self.state)
+        self.pin_input.clear()
+        self.show_toast("Lock Screen", self.tr("pin_removed"))
 
     def toggle_lock_screen(self):
         self.state["lock_screen_enabled"] = not self.state.get("lock_screen_enabled", True)
@@ -2589,6 +2797,7 @@ class YuriUIWindow(QMainWindow):
         self.lock_overlay.notif_lbl.setText(self.tr("lock_notifs", n=len(self.notifications)))
         self.update_clock()
 
+        self.lock_overlay.reset_view()
         self.lock_opacity.setOpacity(0.0)
         self.lock_overlay.show()
         self.lock_overlay.raise_()
@@ -2607,21 +2816,33 @@ class YuriUIWindow(QMainWindow):
         if not self.lock_open:
             return
         self.lock_open = False
-        anim = QPropertyAnimation(self.lock_opacity, b"opacity", self)
-        anim.setDuration(240)
-        anim.setStartValue(1.0)
-        anim.setEndValue(0.0)
-        anim.setEasingCurve(QEasingCurve.Type.OutExpo)
+        grp = QParallelAnimationGroup(self)
+
+        a_pos = QPropertyAnimation(self.lock_overlay, b"pos", grp)
+        a_pos.setDuration(320)
+        a_pos.setStartValue(self.lock_overlay.pos())
+        a_pos.setEndValue(QPoint(0, -int(self.H * 0.45)))
+        a_pos.setEasingCurve(QEasingCurve.Type.OutExpo)
+
+        a_op = QPropertyAnimation(self.lock_opacity, b"opacity", grp)
+        a_op.setDuration(280)
+        a_op.setStartValue(self.lock_opacity.opacity())
+        a_op.setEndValue(0.0)
+        a_op.setEasingCurve(QEasingCurve.Type.OutQuad)
+
+        grp.addAnimation(a_pos)
+        grp.addAnimation(a_op)
 
         def done():
             if not self.lock_open:
                 self.lock_overlay.hide()
-            if anim in self.active_anims:
-                self.active_anims.remove(anim)
+                self.lock_overlay.move(0, 0)
+            if grp in self.active_anims:
+                self.active_anims.remove(grp)
 
-        self.active_anims.append(anim)
-        anim.finished.connect(done)
-        anim.start()
+        self.active_anims.append(grp)
+        grp.finished.connect(done)
+        grp.start()
 
     def update_clock(self):
         fmt = "%H:%M" if self.state.get("clock_24h", True) else "%I:%M %p"
