@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.12"
+YURIUI_VERSION = "3.2.13"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1585,7 +1585,7 @@ class YuriUIWindow(QMainWindow):
         self.toast_banner.raise_()
 
         anim = QPropertyAnimation(target, b"geometry", self)
-        anim.setDuration(420)
+        anim.setDuration(630)
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
         anim.setEasingCurve(QEasingCurve.Type.OutQuint)
@@ -1698,7 +1698,7 @@ class YuriUIWindow(QMainWindow):
             cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetNoConstraint)
 
         anim = QPropertyAnimation(cur, b"geometry", self)
-        anim.setDuration(320)
+        anim.setDuration(200)
         anim.setStartValue(cur.geometry())
         anim.setEndValue(self.last_origin_rect)
         anim.setEasingCurve(QEasingCurve.Type.InQuad)

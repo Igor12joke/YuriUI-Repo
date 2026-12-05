@@ -1,5 +1,5 @@
 {
-  "version": "3.2.12",
-  "changelog": "Плавные кривые: OutQuint (420ms) на открытие с мягким торможением и InQuad (320ms) на закрытие с ускорением",
+  "version": "3.2.13",
+  "changelog": "Открытие плавнее (630ms OutQuint), закрытие быстрее (200ms InQuad)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
