@@ -1,5 +1,5 @@
 {
-  "version": "3.2.39",
-  "changelog": "Сетка лаунчера 4x6 (24 приложения на страницу) со свайпом страниц",
+  "version": "3.2.40",
+  "changelog": "Сетка 4x6 с оригинальным размером иконок (как в 4x5)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
