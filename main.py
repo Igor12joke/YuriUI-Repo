@@ -55,7 +55,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.37"
+YURIUI_VERSION = "3.2.38"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -960,6 +960,149 @@ class WallpaperCanvas(QWidget):
 
 
 
+class LauncherPager(QWidget):
+    """Горизонтальный лаунчер со страницами 4x5 и плавным свайпом влево/вправо."""
+
+    def __init__(self, on_page_changed=None, parent=None):
+        super().__init__(parent)
+        self.on_page_changed = on_page_changed
+        self.pages = []
+        self.current_page = 0
+        self._pressed = False
+        self._dragging = False
+        self._press_gpos = QPoint(0, 0)
+        self._start_track_x = 0
+        self._wheel_lock_until = 0.0
+        self.track_anim = None
+
+        self.setStyleSheet("background: transparent;")
+        self.pages_track = QWidget(self)
+        self.pages_track.setStyleSheet("background: transparent;")
+        self.track_lay = QHBoxLayout(self.pages_track)
+        self.track_lay.setContentsMargins(0, 0, 0, 0)
+        self.track_lay.setSpacing(0)
+        self.installEventFilter(self)
+
+    def set_pages(self, page_widgets):
+        if self.track_anim is not None:
+            self.track_anim.stop()
+            self.track_anim = None
+        while self.track_lay.count():
+            it = self.track_lay.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        self.pages = list(page_widgets)
+        for pw in self.pages:
+            self.track_lay.addWidget(pw)
+            pw.installEventFilter(self)
+            for ch in pw.findChildren(QWidget):
+                ch.installEventFilter(self)
+        if not self.pages:
+            self.current_page = 0
+        else:
+            self.current_page = max(0, min(self.current_page, len(self.pages) - 1))
+        self._sync_layout()
+        if self.on_page_changed:
+            self.on_page_changed(self.current_page, max(1, len(self.pages)))
+
+    def _sync_layout(self):
+        vw = max(1, self.width())
+        vh = max(1, self.height())
+        cnt = max(1, len(self.pages))
+        for pw in self.pages:
+            pw.setFixedSize(vw, vh)
+        self.pages_track.setFixedSize(cnt * vw, vh)
+        self.pages_track.move(-self.current_page * vw, 0)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._sync_layout()
+
+    def go_to_page(self, idx: int, animate: bool = True):
+        cnt = max(1, len(self.pages))
+        idx = max(0, min(idx, cnt - 1))
+        self.current_page = idx
+        target_x = -idx * max(1, self.width())
+        if self.track_anim is not None:
+            self.track_anim.stop()
+            self.track_anim = None
+        if animate:
+            anim = QPropertyAnimation(self.pages_track, b"pos", self)
+            anim.setDuration(260)
+            anim.setStartValue(self.pages_track.pos())
+            anim.setEndValue(QPoint(target_x, 0))
+            anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self.track_anim = anim
+            anim.start()
+        else:
+            self.pages_track.move(target_x, 0)
+        if self.on_page_changed:
+            self.on_page_changed(self.current_page, cnt)
+
+    def wheelEvent(self, event):
+        now = time.monotonic()
+        if now < self._wheel_lock_until:
+            event.accept()
+            return
+        dx = event.angleDelta().x()
+        dy = event.angleDelta().y()
+        delta = dx if abs(dx) >= abs(dy) else dy
+        if delta < -25 and self.current_page < len(self.pages) - 1:
+            self._wheel_lock_until = now + 0.25
+            self.go_to_page(self.current_page + 1)
+            event.accept()
+        elif delta > 25 and self.current_page > 0:
+            self._wheel_lock_until = now + 0.25
+            self.go_to_page(self.current_page - 1)
+            event.accept()
+
+    def eventFilter(self, obj, event):
+        et = event.type()
+        if et == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+            self._pressed = True
+            self._dragging = False
+            self._press_gpos = event.globalPosition().toPoint()
+            self._start_track_x = self.pages_track.x()
+            if self.track_anim is not None:
+                self.track_anim.stop()
+                self.track_anim = None
+            return False
+        if et == QEvent.Type.MouseMove and self._pressed:
+            cur = event.globalPosition().toPoint()
+            dx = cur.x() - self._press_gpos.x()
+            dy = cur.y() - self._press_gpos.y()
+            if not self._dragging and abs(dx) > 10 and abs(dx) >= abs(dy) * 0.85:
+                self._dragging = True
+                if isinstance(obj, QPushButton):
+                    obj.setDown(False)
+            if self._dragging:
+                vw = max(1, self.width())
+                cnt = max(1, len(self.pages))
+                raw_x = self._start_track_x + dx
+                min_x = -(cnt - 1) * vw
+                if raw_x > 0:
+                    raw_x = int(raw_x * 0.28)
+                elif raw_x < min_x:
+                    raw_x = int(min_x + (raw_x - min_x) * 0.28)
+                self.pages_track.move(raw_x, 0)
+                return True
+        if et == QEvent.Type.MouseButtonRelease and self._pressed:
+            self._pressed = False
+            if self._dragging:
+                self._dragging = False
+                dx = event.globalPosition().toPoint().x() - self._press_gpos.x()
+                if isinstance(obj, QPushButton):
+                    obj.setDown(False)
+                target = self.current_page
+                if dx < -45 and self.current_page < len(self.pages) - 1:
+                    target += 1
+                elif dx > 45 and self.current_page > 0:
+                    target -= 1
+                self.go_to_page(target, animate=True)
+                return True
+        return super().eventFilter(obj, event)
+
+
 class BlurredDock(QFrame):
     def __init__(self, canvas: WallpaperCanvas, parent=None):
         super().__init__(parent)
@@ -1860,20 +2003,20 @@ class YuriUIWindow(QMainWindow):
 
     def build_home_view(self):
         lay = QVBoxLayout(self.home_view)
-        lay.setContentsMargins(12, 18, 12, 14)
+        lay.setContentsMargins(10, 12, 10, 10)
+        lay.setSpacing(6)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setStyleSheet("background: transparent;")
-        self.apps_container = QWidget()
-        self.apps_container.setStyleSheet("background: transparent;")
-        self.apps_grid = QGridLayout(self.apps_container)
-        self.apps_grid.setSpacing(10)
-        self.apps_grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        scroll.setWidget(self.apps_container)
-        lay.addWidget(scroll, 1)
+        self.apps_pager = LauncherPager(on_page_changed=self._update_page_dots)
+        lay.addWidget(self.apps_pager, 1)
+
+        self.page_dots_host = QWidget()
+        self.page_dots_host.setFixedHeight(18)
+        self.page_dots_host.setStyleSheet("background: transparent;")
+        self.page_dots_lay = QHBoxLayout(self.page_dots_host)
+        self.page_dots_lay.setContentsMargins(0, 2, 0, 2)
+        self.page_dots_lay.setSpacing(6)
+        self.page_dots_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lay.addWidget(self.page_dots_host)
 
         dock = BlurredDock(self.canvas)
         dock.setFixedHeight(84)
@@ -3759,43 +3902,77 @@ class YuriUIWindow(QMainWindow):
         except Exception as exc:
             self.show_toast("YuriStore", self.tr("store_err_toast", err=exc))
 
-    def refresh_apps_grid(self):
-        while self.apps_grid.count():
-            it = self.apps_grid.takeAt(0)
+    def _update_page_dots(self, cur_idx: int, total_pages: int):
+        while self.page_dots_lay.count():
+            it = self.page_dots_lay.takeAt(0)
             if it.widget():
                 it.widget().deleteLater()
-
-        for idx, app_info in enumerate(self.state.get("apps", [])):
-            box = QWidget()
-            box.setFixedWidth(86 if self.W <= 430 else 96)
-            box.setStyleSheet("background: transparent;")
-            lay = QVBoxLayout(box)
-            lay.setContentsMargins(2, 4, 2, 4)
-            lay.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
-            lay.setSpacing(6)
-
-            btn = QPushButton()
-            bsz = 66 if self.W <= 430 else 74
-            btn.setFixedSize(bsz, bsz)
-            btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.setStyleSheet("background: rgba(24,24,28,0.88); border-radius: 22px; border: 2px solid rgba(255,255,255,0.22); color: #fff; font-weight: bold;")
-            ic = app_info.get("icon", "")
-            if ic and os.path.exists(ic):
-                btn.setIcon(QIcon(ic))
-                isz = bsz - 10
-                btn.setIconSize(QSize(isz, isz))
+        for i in range(max(1, total_pages)):
+            dot = QPushButton()
+            dot.setCursor(Qt.CursorShape.PointingHandCursor)
+            if i == cur_idx:
+                dot.setFixedSize(20, 6)
+                dot.setStyleSheet("background: rgba(255,255,255,0.95); border-radius: 3px; border: none;")
             else:
-                btn.setText(app_info["name"][:2].upper())
-            btn.clicked.connect(lambda _, a=app_info, b=btn: self.launch_app(a, b))
+                dot.setFixedSize(6, 6)
+                dot.setStyleSheet("background: rgba(255,255,255,0.40); border-radius: 3px; border: none;")
+            dot.clicked.connect(lambda _, pi=i: self.apps_pager.go_to_page(pi, animate=True))
+            self.page_dots_lay.addWidget(dot)
 
-            lbl = QLabel(self.display_app_name(app_info))
-            lbl.setWordWrap(True)
-            lbl.setFixedWidth(76 if self.W <= 430 else 84)
-            lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            lbl.setStyleSheet("color: #fff; font-size: 12px; font-weight: bold; background: transparent;")
-            lay.addWidget(btn, 0, Qt.AlignmentFlag.AlignHCenter)
-            lay.addWidget(lbl, 0, Qt.AlignmentFlag.AlignHCenter)
-            self.apps_grid.addWidget(box, idx // 4, idx % 4)
+    def refresh_apps_grid(self):
+        apps = self.state.get("apps", [])
+        per_page = 20  # 4 columns x 5 rows
+        total_pages = max(1, (len(apps) + per_page - 1) // per_page)
+        compact = self.H < 680
+        bsz = 48 if compact else 58
+        box_w = 84 if self.W <= 430 else 94
+        box_h = 74 if compact else 92
+        pages = []
+
+        for p_idx in range(total_pages):
+            page_w = QWidget()
+            page_w.setStyleSheet("background: transparent;")
+            grid = QGridLayout(page_w)
+            grid.setContentsMargins(2, 4, 2, 4)
+            grid.setHorizontalSpacing(6)
+            grid.setVerticalSpacing(4 if compact else 8)
+            grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
+
+            chunk = apps[p_idx * per_page : (p_idx + 1) * per_page]
+            for local_idx, app_info in enumerate(chunk):
+                box = QWidget()
+                box.setFixedSize(box_w, box_h)
+                box.setStyleSheet("background: transparent;")
+                lay = QVBoxLayout(box)
+                lay.setContentsMargins(2, 2, 2, 2)
+                lay.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
+                lay.setSpacing(3 if compact else 5)
+
+                btn = QPushButton()
+                btn.setFixedSize(bsz, bsz)
+                btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                btn.setStyleSheet("background: rgba(24,24,28,0.88); border-radius: 18px; border: 2px solid rgba(255,255,255,0.22); color: #fff; font-weight: bold;")
+                ic = app_info.get("icon", "")
+                if ic and os.path.exists(ic):
+                    btn.setIcon(QIcon(ic))
+                    isz = bsz - 10
+                    btn.setIconSize(QSize(isz, isz))
+                else:
+                    btn.setText(app_info["name"][:2].upper())
+                btn.clicked.connect(lambda _, a=app_info, b=btn: self.launch_app(a, b))
+
+                lbl = QLabel(self.display_app_name(app_info))
+                lbl.setWordWrap(True)
+                lbl.setFixedWidth(box_w - 6)
+                lbl.setFixedHeight(20 if compact else 26)
+                lbl.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+                lbl.setStyleSheet("color: #fff; font-size: 11px; font-weight: bold; background: transparent;")
+                lay.addWidget(btn, 0, Qt.AlignmentFlag.AlignHCenter)
+                lay.addWidget(lbl, 0, Qt.AlignmentFlag.AlignHCenter)
+                grid.addWidget(box, local_idx // 4, local_idx % 4)
+            pages.append(page_w)
+
+        self.apps_pager.set_pages(pages)
 
     def refresh_settings_apps(self):
         while self.settings_apps_box.count():
