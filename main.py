@@ -38,13 +38,14 @@ from PyQt6.QtWidgets import (
     QMainWindow,
     QPushButton,
     QScrollArea,
+    QStackedWidget,
     QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.20"
+YURIUI_VERSION = "3.2.21"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -102,6 +103,23 @@ I18N = {
         "cc_theme": "Тема",
         "cc_wifi_ok": "Wi-Fi: Подключено",
         "qt6_err": "Ошибка Qt6: {err}",
+        "set_title": "Настройки",
+        "set_back": "< Назад",
+        "set_about": "Про систему",
+        "set_langs": "Языки",
+        "set_apps": "Программы",
+        "set_cc": "Центр управления",
+        "set_lock": "Экран блокировки",
+        "about_ver": "Версия OS: {ver}",
+        "about_res": "Экран: {w} x {h}",
+        "ota_btn_check": "Проверить обновления",
+        "ota_btn_update": "Обновить",
+        "lock_toggle": "Экран блокировки: {val}",
+        "lock_on": "Вкл",
+        "lock_off": "Выкл",
+        "lock_style": "Часы на блокировке: {val}",
+        "lock_center": "По центру",
+        "lock_top": "Сверху",
     },
     "uk": {
         "tab_general": "Загальні",
@@ -154,6 +172,23 @@ I18N = {
         "cc_theme": "Тема",
         "cc_wifi_ok": "Wi-Fi: Підключено",
         "qt6_err": "Помилка Qt6: {err}",
+        "set_title": "Налаштування",
+        "set_back": "< Назад",
+        "set_about": "Про систему",
+        "set_langs": "Мови",
+        "set_apps": "Програми",
+        "set_cc": "Центр керування",
+        "set_lock": "Екран блокування",
+        "about_ver": "Версія OS: {ver}",
+        "about_res": "Екран: {w} x {h}",
+        "ota_btn_check": "Перевірити оновлення",
+        "ota_btn_update": "Оновити",
+        "lock_toggle": "Екран блокування: {val}",
+        "lock_on": "Увімк.",
+        "lock_off": "Вимк.",
+        "lock_style": "Годинник блокування: {val}",
+        "lock_center": "По центру",
+        "lock_top": "Зверху",
     },
     "en": {
         "tab_general": "General",
@@ -206,6 +241,23 @@ I18N = {
         "cc_theme": "Theme",
         "cc_wifi_ok": "Wi-Fi: Connected",
         "qt6_err": "Qt6 error: {err}",
+        "set_title": "Settings",
+        "set_back": "< Back",
+        "set_about": "About",
+        "set_langs": "Languages",
+        "set_apps": "Apps",
+        "set_cc": "Control Center",
+        "set_lock": "Lock Screen",
+        "about_ver": "OS Version: {ver}",
+        "about_res": "Display: {w} x {h}",
+        "ota_btn_check": "Check for Updates",
+        "ota_btn_update": "Update",
+        "lock_toggle": "Lock Screen: {val}",
+        "lock_on": "On",
+        "lock_off": "Off",
+        "lock_style": "Lock Clock: {val}",
+        "lock_center": "Centered",
+        "lock_top": "Top",
     },
 }
 
@@ -958,21 +1010,34 @@ class YuriUIWindow(QMainWindow):
                 "background: rgba(255,255,255,0.14); color: #fff; border-radius: 14px; font-weight: bold;"
             )
 
-        # Settings tabs & controls
-        self.settings_tabs.setTabText(0, self.tr("tab_general"))
-        self.settings_tabs.setTabText(1, self.tr("tab_display"))
-        self.settings_tabs.setTabText(2, self.tr("tab_apps"))
+        # Settings Home & Subpages
+        self.set_home_hdr.setText(self.tr("set_title"))
+        menu_keys = ["set_about", "set_langs", "set_apps", "set_cc", "set_lock"]
+        for btn, k in zip(self.set_menu_btns, menu_keys):
+            btn.setText(f"  {self.tr(k)}")
+        for b_back in self.set_back_btns:
+            b_back.setText(self.tr("set_back"))
+        for lbl, k in zip(self.set_sub_hdrs, menu_keys):
+            lbl.setText(self.tr(k))
+
+        self.about_ver_lbl.setText(self.tr("about_ver", ver=YURIUI_VERSION))
+        self.about_res_lbl.setText(self.tr("about_res", w=self.W, h=self.H))
+        self._refresh_ota_button()
+        if not self.pending_ota_url and not getattr(self, "_ota_checking", False):
+            self.ota_status_lbl.setText(self.tr("ota_current", ver=YURIUI_VERSION))
+
         self.lang_title_lbl.setText(self.tr("lang_label"))
         self.btn_clock.setText(
             f"{self.tr('clock_prefix')}: " + (self.tr("clock_24") if self.state.get("clock_24h", True) else self.tr("clock_12"))
         )
         theme_val = self.tr("theme_dark") if self.state.get("dark_theme", False) else self.tr("theme_light")
         self.btn_theme.setText(f"{self.tr('theme_prefix')}: {theme_val}")
-        self.btn_ota_check.setText(self.tr("ota_check"))
-        self.btn_ota_install.setText(self.tr("ota_install"))
         self.btn_rerun_setup.setText(self.tr("rerun_setup"))
-        if not self.pending_ota_url:
-            self.ota_status_lbl.setText(self.tr("ota_current", ver=YURIUI_VERSION))
+
+        lk_on = self.state.get("lock_screen_enabled", True)
+        self.btn_lock_toggle.setText(self.tr("lock_toggle", val=self.tr("lock_on") if lk_on else self.tr("lock_off")))
+        lk_center = self.state.get("lock_clock_style", "center") == "center"
+        self.btn_lock_style.setText(self.tr("lock_style", val=self.tr("lock_center") if lk_center else self.tr("lock_top")))
 
         # Setup Wizard
         self.setup_hdr_lbl.setText(self.tr("setup_welcome"))
@@ -1235,95 +1300,136 @@ class YuriUIWindow(QMainWindow):
         save_state(self.state)
         self.refresh_wallet()
 
+    def _make_settings_subpage(self, title_key: str):
+        page = QWidget()
+        p_lay = QVBoxLayout(page)
+        p_lay.setContentsMargins(0, 0, 0, 0)
+        p_lay.setSpacing(12)
+
+        top = QHBoxLayout()
+        b_back = QPushButton(self.tr("set_back"))
+        b_back.setFixedHeight(36)
+        b_back.setCursor(Qt.CursorShape.PointingHandCursor)
+        b_back.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 12px; padding: 0 12px; font-weight: bold;")
+        b_back.clicked.connect(lambda: self.settings_stack.setCurrentIndex(0))
+        hdr = QLabel(self.tr(title_key))
+        hdr.setFont(QFont("Sans", 17, QFont.Weight.Bold))
+        top.addWidget(b_back)
+        top.addSpacing(8)
+        top.addWidget(hdr, 1)
+        p_lay.addLayout(top)
+
+        self.set_back_btns.append(b_back)
+        self.set_sub_hdrs.append(hdr)
+        return page, p_lay
+
     def build_settings_view(self):
         lay = QVBoxLayout(self.settings_view)
-        lay.setContentsMargins(16, 48, 16, 34)
-        lay.setSpacing(12)
+        lay.setContentsMargins(18, 48, 18, 34)
+        lay.setSpacing(10)
 
-        banner = QLabel(f"YuriUI V{YURIUI_VERSION}")
-        banner.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        banner.setFixedHeight(64)
-        banner.setStyleSheet("background: rgba(255,255,255,0.16); color: #ff6b57; font-size: 18px; font-weight: bold; border-radius: 22px;")
-        lay.addWidget(banner)
+        self.settings_stack = QStackedWidget()
+        self.set_back_btns = []
+        self.set_sub_hdrs = []
 
-        self.settings_tabs = QTabWidget()
-        self.settings_tabs.setStyleSheet(
-            "QTabBar::tab { padding: 8px 18px; border-radius: 14px; font-weight: bold; margin-right: 6px; background: rgba(255,255,255,0.12); }"
-            "QTabBar::tab:selected { background: #4c66f5; color: #fff; }"
-            "QTabWidget::pane { border: none; }"
-        )
+        # === Screen 1: Settings Home Menu ===
+        home_page = QWidget()
+        h_lay = QVBoxLayout(home_page)
+        h_lay.setContentsMargins(0, 0, 0, 0)
+        h_lay.setSpacing(12)
 
-        # Tab 1: General (Clock, OTA, Re-run Setup)
-        tab_gen = QWidget()
-        g_lay = QVBoxLayout(tab_gen)
-        g_lay.setSpacing(12)
+        self.set_home_hdr = QLabel("Настройки")
+        self.set_home_hdr.setFont(QFont("Sans", 22, QFont.Weight.Bold))
+        h_lay.addWidget(self.set_home_hdr)
+        h_lay.addSpacing(4)
 
-        self.lang_title_lbl = QLabel("Язык системы")
-        self.lang_title_lbl.setStyleSheet("font-size: 12px; font-weight: bold; background: transparent;")
-        g_lay.addWidget(self.lang_title_lbl)
+        self.set_menu_btns = []
+        menu_items = [
+            (1, "set_about"),
+            (2, "set_langs"),
+            (3, "set_apps"),
+            (4, "set_cc"),
+            (5, "set_lock"),
+        ]
+        for idx, key in menu_items:
+            row_btn = QPushButton(f"  {key}")
+            row_btn.setFixedHeight(58)
+            row_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            row_btn.setStyleSheet(
+                "text-align: left; padding: 0 18px; font-size: 15px; font-weight: bold;"
+                "background: rgba(255,255,255,0.16); border-radius: 18px;"
+            )
+            row_btn.clicked.connect(lambda _, i=idx: self._open_settings_page(i))
+            h_lay.addWidget(row_btn)
+            self.set_menu_btns.append(row_btn)
+        h_lay.addStretch()
+        self.settings_stack.addWidget(home_page)
 
-        lang_row = QHBoxLayout()
-        lang_row.setSpacing(8)
-        self.lang_btns_settings = {}
-        for l_code, l_name in SUPPORTED_LANGS:
-            lb = QPushButton(l_name)
-            lb.setFixedHeight(40)
-            lb.setCursor(Qt.CursorShape.PointingHandCursor)
-            lb.clicked.connect(lambda _, lc=l_code: self.set_language(lc))
-            lang_row.addWidget(lb)
-            self.lang_btns_settings[l_code] = lb
-        g_lay.addLayout(lang_row)
+        # === Page 1: About (Big YuriUI Title + 1 bottom button Check/Update) ===
+        p_about, ab_lay = self._make_settings_subpage("set_about")
+        ab_lay.addSpacing(8)
 
-        self.btn_clock = QPushButton("")
-        self.btn_clock.setFixedHeight(48)
-        self.btn_clock.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 18px; font-weight: bold;")
-        self.btn_clock.clicked.connect(self.toggle_clock)
-        g_lay.addWidget(self.btn_clock)
+        hero = QFrame()
+        hero.setStyleSheet("background: rgba(255,255,255,0.14); border-radius: 24px;")
+        hr_lay = QVBoxLayout(hero)
+        hr_lay.setContentsMargins(20, 26, 20, 22)
+        hr_lay.setSpacing(6)
+        big_title = QLabel("YuriUI")
+        big_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        big_title.setStyleSheet("font-size: 40px; font-weight: bold; color: #ff6b57; background: transparent;")
+        self.about_ver_lbl = QLabel(f"OS V{YURIUI_VERSION}")
+        self.about_ver_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.about_ver_lbl.setStyleSheet("font-size: 14px; font-weight: bold; opacity: 0.85; background: transparent;")
+        self.about_res_lbl = QLabel(f"{self.W} x {self.H}")
+        self.about_res_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.about_res_lbl.setStyleSheet("font-size: 12px; opacity: 0.7; background: transparent;")
+        hr_lay.addWidget(big_title)
+        hr_lay.addWidget(self.about_ver_lbl)
+        hr_lay.addWidget(self.about_res_lbl)
+        ab_lay.addWidget(hero)
 
         self.ota_status_lbl = QLabel(f"Текущая версия: {YURIUI_VERSION}")
         self.ota_status_lbl.setWordWrap(True)
-        self.ota_status_lbl.setStyleSheet("font-size: 12px; background: transparent;")
-        g_lay.addWidget(self.ota_status_lbl)
+        self.ota_status_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.ota_status_lbl.setStyleSheet("font-size: 13px; background: transparent; padding: 6px;")
+        ab_lay.addWidget(self.ota_status_lbl)
+        ab_lay.addStretch()
 
-        row_ota = QHBoxLayout()
-        self.btn_ota_check = QPushButton("Проверить OTA")
-        self.btn_ota_check.setFixedHeight(44)
-        self.btn_ota_check.setStyleSheet("background: #4c66f5; color: #fff; border-radius: 16px; font-weight: bold;")
-        self.btn_ota_check.clicked.connect(self.check_ota_update)
+        self.btn_ota_action = QPushButton("Проверить обновления")
+        self.btn_ota_action.setFixedHeight(54)
+        self.btn_ota_action.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_ota_action.clicked.connect(self._on_ota_action_clicked)
+        ab_lay.addWidget(self.btn_ota_action)
+        self.settings_stack.addWidget(p_about)
 
-        self.btn_ota_install = QPushButton("Установить обновление")
-        self.btn_ota_install.setFixedHeight(44)
-        self.btn_ota_install.setStyleSheet("background: #18bfa5; color: #071514; border-radius: 16px; font-weight: bold;")
-        self.btn_ota_install.setVisible(False)
-        self.btn_ota_install.clicked.connect(self.install_ota_update)
+        # === Page 2: Languages ===
+        p_lang, lg_lay = self._make_settings_subpage("set_langs")
+        self.lang_title_lbl = QLabel("Язык системы")
+        self.lang_title_lbl.setStyleSheet("font-size: 13px; font-weight: bold; background: transparent;")
+        lg_lay.addWidget(self.lang_title_lbl)
 
-        row_ota.addWidget(self.btn_ota_check)
-        row_ota.addWidget(self.btn_ota_install)
-        g_lay.addLayout(row_ota)
+        self.lang_btns_settings = {}
+        for l_code, l_name in SUPPORTED_LANGS:
+            lb = QPushButton(l_name)
+            lb.setFixedHeight(50)
+            lb.setCursor(Qt.CursorShape.PointingHandCursor)
+            lb.clicked.connect(lambda _, lc=l_code: self.set_language(lc))
+            lg_lay.addWidget(lb)
+            self.lang_btns_settings[l_code] = lb
 
+        lg_lay.addSpacing(8)
         btn_rerun_setup = QPushButton("Запустить Сетапер (базовый пак)")
         self.btn_rerun_setup = btn_rerun_setup
-        btn_rerun_setup.setFixedHeight(46)
+        btn_rerun_setup.setFixedHeight(48)
+        btn_rerun_setup.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_rerun_setup.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 18px; font-weight: bold;")
         btn_rerun_setup.clicked.connect(self.open_setup_wizard)
-        g_lay.addWidget(btn_rerun_setup)
-        g_lay.addStretch()
+        lg_lay.addWidget(btn_rerun_setup)
+        lg_lay.addStretch()
+        self.settings_stack.addWidget(p_lang)
 
-        # Tab 2: Display (Theme, Wallpaper info)
-        tab_disp = QWidget()
-        d_lay = QVBoxLayout(tab_disp)
-        d_lay.setSpacing(12)
-
-        self.btn_theme = QPushButton("Theme: " + ("Dark" if self.state.get("dark_theme", False) else "Light"))
-        self.btn_theme.setFixedHeight(48)
-        self.btn_theme.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 18px; font-weight: bold;")
-        self.btn_theme.clicked.connect(self.toggle_theme)
-        d_lay.addWidget(self.btn_theme)
-        d_lay.addStretch()
-
-        # Tab 3: Apps (Installed list with ScrollArea)
-        tab_apps = QWidget()
-        a_lay = QVBoxLayout(tab_apps)
+        # === Page 3: Apps ===
+        p_apps, a_lay = self._make_settings_subpage("set_apps")
         scroll_set = QScrollArea()
         scroll_set.setWidgetResizable(True)
         scroll_set.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -1336,11 +1442,79 @@ class YuriUIWindow(QMainWindow):
         self.settings_apps_box.setAlignment(Qt.AlignmentFlag.AlignTop)
         scroll_set.setWidget(set_apps_widget)
         a_lay.addWidget(scroll_set, 1)
+        self.settings_stack.addWidget(p_apps)
 
-        self.settings_tabs.addTab(tab_gen, "General")
-        self.settings_tabs.addTab(tab_disp, "Display")
-        self.settings_tabs.addTab(tab_apps, "Apps")
-        lay.addWidget(self.settings_tabs, 1)
+        # === Page 4: Control Center & Display ===
+        p_cc, cc_lay = self._make_settings_subpage("set_cc")
+        self.btn_theme = QPushButton("")
+        self.btn_theme.setFixedHeight(52)
+        self.btn_theme.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_theme.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 18px; font-weight: bold;")
+        self.btn_theme.clicked.connect(self.toggle_theme)
+        cc_lay.addWidget(self.btn_theme)
+
+        self.btn_clock = QPushButton("")
+        self.btn_clock.setFixedHeight(52)
+        self.btn_clock.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_clock.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 18px; font-weight: bold;")
+        self.btn_clock.clicked.connect(self.toggle_clock)
+        cc_lay.addWidget(self.btn_clock)
+        cc_lay.addStretch()
+        self.settings_stack.addWidget(p_cc)
+
+        # === Page 5: Lock Screen ===
+        p_lock, lk_lay = self._make_settings_subpage("set_lock")
+        self.btn_lock_toggle = QPushButton("")
+        self.btn_lock_toggle.setFixedHeight(52)
+        self.btn_lock_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_lock_toggle.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 18px; font-weight: bold;")
+        self.btn_lock_toggle.clicked.connect(self.toggle_lock_screen)
+        lk_lay.addWidget(self.btn_lock_toggle)
+
+        self.btn_lock_style = QPushButton("")
+        self.btn_lock_style.setFixedHeight(52)
+        self.btn_lock_style.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_lock_style.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 18px; font-weight: bold;")
+        self.btn_lock_style.clicked.connect(self.toggle_lock_style)
+        lk_lay.addWidget(self.btn_lock_style)
+        lk_lay.addStretch()
+        self.settings_stack.addWidget(p_lock)
+
+        lay.addWidget(self.settings_stack, 1)
+
+    def _open_settings_page(self, idx: int):
+        if idx == 3:
+            self.refresh_settings_apps()
+        self.settings_stack.setCurrentIndex(idx)
+
+    def _refresh_ota_button(self):
+        if self.pending_ota_url:
+            self.btn_ota_action.setText(self.tr("ota_btn_update"))
+            self.btn_ota_action.setStyleSheet(
+                "background: #18bfa5; color: #071514; border-radius: 20px; font-weight: bold; font-size: 15px;"
+            )
+        else:
+            self.btn_ota_action.setText(self.tr("ota_btn_check"))
+            self.btn_ota_action.setStyleSheet(
+                "background: #4c66f5; color: #fff; border-radius: 20px; font-weight: bold; font-size: 15px;"
+            )
+
+    def _on_ota_action_clicked(self):
+        if self.pending_ota_url:
+            self.install_ota_update()
+        else:
+            self.check_ota_update()
+
+    def toggle_lock_screen(self):
+        self.state["lock_screen_enabled"] = not self.state.get("lock_screen_enabled", True)
+        save_state(self.state)
+        self.apply_language()
+
+    def toggle_lock_style(self):
+        cur = self.state.get("lock_clock_style", "center")
+        self.state["lock_clock_style"] = "top" if cur == "center" else "center"
+        save_state(self.state)
+        self.apply_language()
 
     def build_setup_view(self):
         self.setup_view.setStyleSheet("QFrame { background: #141824; color: #f3f6ff; } QLabel { background: transparent; color: #f3f6ff; }")
@@ -1610,6 +1784,7 @@ class YuriUIWindow(QMainWindow):
         catching = bool(same_view and same_app and target.isVisible())
 
         if view_name == "settings" and not catching:
+            self.settings_stack.setCurrentIndex(0)
             self.refresh_settings_apps()
         if not catching:
             if self.last_store_items:
@@ -1829,9 +2004,9 @@ class YuriUIWindow(QMainWindow):
             return
         self._ota_checking = True
         self.pending_ota_url = ""
-        self.btn_ota_check.setEnabled(False)
+        self._refresh_ota_button()
+        self.btn_ota_action.setEnabled(False)
         self.ota_status_lbl.setText(self.tr("ota_checking"))
-        self.btn_ota_install.setVisible(False)
         w = OtaCheckWorker(OTA_GITHUB_REPO)
         w.finished_check.connect(self.on_ota_checked)
         self.workers.append(w)
@@ -1840,25 +2015,28 @@ class YuriUIWindow(QMainWindow):
 
     def on_ota_checked(self, data: dict, err: str):
         self._ota_checking = False
-        self.btn_ota_check.setEnabled(True)
+        self.btn_ota_action.setEnabled(True)
         if err:
             self.ota_status_lbl.setText(err)
+            self._refresh_ota_button()
             return
         remote_ver = str(data.get("version", ""))
         changelog = str(data.get("changelog", ""))
         if parse_ver(remote_ver) > parse_ver(YURIUI_VERSION):
             self.pending_ota_url = str(data.get("download_url", ""))
             self.ota_status_lbl.setText(self.tr("ota_avail", ver=remote_ver, log=changelog))
-            self.btn_ota_install.setVisible(True)
+            self._refresh_ota_button()
             self.show_toast("Updates", self.tr("ota_toast_avail", ver=remote_ver))
         else:
+            self.pending_ota_url = ""
             self.ota_status_lbl.setText(self.tr("ota_uptodate", ver=YURIUI_VERSION))
+            self._refresh_ota_button()
 
     def install_ota_update(self):
         if not self.pending_ota_url:
             return
         self.ota_status_lbl.setText(self.tr("ota_downloading"))
-        self.btn_ota_install.setEnabled(False)
+        self.btn_ota_action.setEnabled(False)
         w = OtaInstallWorker(self.pending_ota_url, BASE_DIR)
         w.finished_install.connect(self.on_ota_installed)
         self.workers.append(w)
@@ -1871,7 +2049,7 @@ class YuriUIWindow(QMainWindow):
 
     def on_ota_installed(self, ok: bool, msg: str):
         self.ota_status_lbl.setText(msg)
-        self.btn_ota_install.setEnabled(True)
+        self.btn_ota_action.setEnabled(True)
         if ok:
             self.show_toast("Updates", msg)
             QTimer.singleShot(1000, self._restart_app)
