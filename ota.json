@@ -1,5 +1,5 @@
 {
-  "version": "3.2.44",
-  "changelog": "Фикс выравнивания иконок слева на неполных страницах лаунчера",
+  "version": "3.2.45",
+  "changelog": "Полная локализация названий и описаний всех установленных программ и каталога YuriStore на RU/UK/EN",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
