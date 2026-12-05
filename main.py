@@ -48,7 +48,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.26"
+YURIUI_VERSION = "3.2.27"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -562,8 +562,11 @@ class GitHubCatalogWorker(QThread):
         super().__init__()
         self.repo = repo.strip().strip("/")
 
-    def _fetch_json(self, url: str):
-        req = urllib.request.Request(url, headers={"User-Agent": "YuriUI-Store/3.0"})
+    def _fetch_json(self, url: str, raw_github_api: bool = False):
+        headers = {"User-Agent": "YuriUI-Store/3.2", "Cache-Control": "no-cache"}
+        if raw_github_api:
+            headers["Accept"] = "application/vnd.github.raw+json"
+        req = urllib.request.Request(url, headers=headers)
         with urllib.request.urlopen(req, timeout=10) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
@@ -572,9 +575,30 @@ class GitHubCatalogWorker(QThread):
             self.finished_catalog.emit([], "Репозиторий ещё не привязан (задай STORE_GITHUB_REPO в main.py)")
             return
         items = []
+        # 1. Bypass raw.githubusercontent.com 5-min CDN cache via GitHub Contents API
         for branch in ("master", "main"):
             try:
-                data = self._fetch_json(f"https://raw.githubusercontent.com/{self.repo}/{branch}/store.json")
+                data = self._fetch_json(
+                    f"https://api.github.com/repos/{self.repo}/contents/store.json?ref={branch}",
+                    raw_github_api=True,
+                )
+                if isinstance(data, list):
+                    for entry in data:
+                        if isinstance(entry, dict) and entry.get("ypkg_url"):
+                            items.append({
+                                "name": entry.get("name", "App"),
+                                "desc": entry.get("desc", ""),
+                                "url": entry["ypkg_url"],
+                            })
+                    if items:
+                        self.finished_catalog.emit(items, "")
+                        return
+            except Exception:
+                pass
+        # 2. Fallback to raw.githubusercontent.com
+        for branch in ("master", "main"):
+            try:
+                data = self._fetch_json(f"https://raw.githubusercontent.com/{self.repo}/{branch}/store.json?t={int(time.time())}")
                 if isinstance(data, list):
                     for entry in data:
                         if isinstance(entry, dict) and entry.get("ypkg_url"):
@@ -618,9 +642,30 @@ class GitHubDownloadWorker(QThread):
 
     def run(self):
         try:
-            req = urllib.request.Request(self.url, headers={"User-Agent": "YuriUI-Store/3.0"})
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                data = resp.read()
+            data = None
+            prefix = f"https://raw.githubusercontent.com/{STORE_GITHUB_REPO}/"
+            if self.url.startswith(prefix):
+                rest = self.url[len(prefix):].split("?")[0]
+                if "/" in rest:
+                    branch, rel_path = rest.split("/", 1)
+                    api_url = f"https://api.github.com/repos/{STORE_GITHUB_REPO}/contents/{rel_path}?ref={branch}"
+                    try:
+                        req = urllib.request.Request(
+                            api_url,
+                            headers={
+                                "User-Agent": "YuriUI-Store/3.2",
+                                "Accept": "application/vnd.github.raw+json",
+                                "Cache-Control": "no-cache",
+                            },
+                        )
+                        with urllib.request.urlopen(req, timeout=20) as resp:
+                            data = resp.read()
+                    except Exception:
+                        data = None
+            if not data:
+                req = urllib.request.Request(self.url, headers={"User-Agent": "YuriUI-Store/3.2", "Cache-Control": "no-cache"})
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    data = resp.read()
             fd, tmp_path = tempfile.mkstemp(suffix=".ypkg")
             os.close(fd)
             Path(tmp_path).write_bytes(data)

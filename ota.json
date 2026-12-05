@@ -1,5 +1,5 @@
 {
-  "version": "3.2.26",
-  "changelog": "Исправлен слайд-переход с плавным fade in/out между экранами Настроек (StackAll)",
+  "version": "3.2.27",
+  "changelog": "Мгновенное обновление каталога YuriStore и .ypkg через GitHub API (без 5-минутного кэша CDN)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
