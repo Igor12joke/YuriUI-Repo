@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.9"
+YURIUI_VERSION = "3.2.10"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -535,10 +535,30 @@ class OtaCheckWorker(QThread):
         if not self.repo or self.repo == "OWNER/REPO" or "/" not in self.repo:
             self.finished_check.emit({}, "OTA репо не задан (OTA_GITHUB_REPO в main.py)")
             return
+        # 1. Try GitHub Contents API first (bypasses 5-minute raw.githubusercontent.com CDN cache!)
+        for branch in ("master", "main"):
+            api_url = f"https://api.github.com/repos/{self.repo}/contents/ota.json?ref={branch}"
+            try:
+                req = urllib.request.Request(
+                    api_url,
+                    headers={
+                        "User-Agent": "YuriUI-OTA/3.2",
+                        "Accept": "application/vnd.github.raw+json",
+                        "Cache-Control": "no-cache",
+                    },
+                )
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                if isinstance(data, dict) and data.get("version") and data.get("download_url"):
+                    self.finished_check.emit(data, "")
+                    return
+            except Exception:
+                pass
+        # 2. Fallback to raw.githubusercontent.com
         for branch in ("master", "main"):
             url = f"https://raw.githubusercontent.com/{self.repo}/{branch}/ota.json?t={int(time.time())}"
             try:
-                req = urllib.request.Request(url, headers={"User-Agent": "YuriUI-OTA/3.0", "Cache-Control": "no-cache", "Pragma": "no-cache"})
+                req = urllib.request.Request(url, headers={"User-Agent": "YuriUI-OTA/3.2", "Cache-Control": "no-cache", "Pragma": "no-cache"})
                 with urllib.request.urlopen(req, timeout=10) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                 if isinstance(data, dict) and data.get("version") and data.get("download_url"):
@@ -559,10 +579,31 @@ class OtaInstallWorker(QThread):
 
     def run(self):
         try:
-            dl_u = self.download_url + ("&" if "?" in self.download_url else "?") + f"t={int(time.time())}"
-            req = urllib.request.Request(dl_u, headers={"User-Agent": "YuriUI-OTA/3.0", "Cache-Control": "no-cache"})
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                payload = resp.read()
+            payload = None
+            # Bypass raw CDN cache for main.py via GitHub Contents API when downloading from OTA_GITHUB_REPO
+            if not self.download_url.lower().endswith(".zip") and OTA_GITHUB_REPO in self.download_url:
+                for branch in ("master", "main"):
+                    api_url = f"https://api.github.com/repos/{OTA_GITHUB_REPO}/contents/main.py?ref={branch}"
+                    try:
+                        req = urllib.request.Request(
+                            api_url,
+                            headers={
+                                "User-Agent": "YuriUI-OTA/3.2",
+                                "Accept": "application/vnd.github.raw+json",
+                                "Cache-Control": "no-cache",
+                            },
+                        )
+                        with urllib.request.urlopen(req, timeout=25) as resp:
+                            payload = resp.read()
+                        if payload:
+                            break
+                    except Exception:
+                        payload = None
+            if not payload:
+                dl_u = self.download_url + ("&" if "?" in self.download_url else "?") + f"t={int(time.time())}"
+                req = urllib.request.Request(dl_u, headers={"User-Agent": "YuriUI-OTA/3.2", "Cache-Control": "no-cache"})
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    payload = resp.read()
             main_file = self.target_dir / "main.py"
             if main_file.exists():
                 (self.target_dir / "main.py.bak").write_bytes(main_file.read_bytes())

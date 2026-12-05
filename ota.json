@@ -1,5 +1,5 @@
 {
-  "version": "3.2.9",
-  "changelog": "Анимации открытия и закрытия переведены на OutCirc",
+  "version": "3.2.10",
+  "changelog": "Мгновенная проверка и скачивание OTA через GitHub API (без 5-минутного кэша CDN)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
