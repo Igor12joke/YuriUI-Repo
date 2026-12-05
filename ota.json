@@ -1,5 +1,5 @@
 {
-  "version": "3.2.35",
-  "changelog": "Экран установки PIN-кода перенесён прямо внутрь системного UI без отдельного окна",
+  "version": "3.2.36",
+  "changelog": "Исправлен NameError from_cc в Notification Center (open_nc)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }

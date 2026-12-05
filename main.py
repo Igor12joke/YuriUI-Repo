@@ -55,7 +55,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.35"
+YURIUI_VERSION = "3.2.36"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -2608,11 +2608,8 @@ class YuriUIWindow(QMainWindow):
     def open_nc(self):
         if self.nc_open:
             return
-        if not from_cc:
-            if self.cc_open:
-                self.close_cc()
-            if self.nc_open:
-                self.close_nc()
+        if self.cc_open:
+            self.close_cc()
         self.nc_open = True
         self.refresh_notification_center()
         self.nc_overlay.hide()
@@ -2965,10 +2962,11 @@ class YuriUIWindow(QMainWindow):
                     pass
 
     def animate_to_view(self, view_name: str, source_widget: QWidget | None = None, app_id: str = "", from_cc: bool = False, close_widget: QWidget | None = None):
-        if self.cc_open:
-            self.close_cc()
-        if self.nc_open:
-            self.close_nc()
+        if not from_cc:
+            if self.cc_open:
+                self.close_cc()
+            if self.nc_open:
+                self.close_nc()
         # Only stop animation for THIS view_name — other closing views keep animating in parallel!
         self._stop_view_anim(view_name)
         token = self.view_tokens.get(view_name, 0)
