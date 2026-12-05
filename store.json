@@ -11,7 +11,27 @@
   },
   {
     "name": "Telegram",
-    "desc": "Мобильный веб-клиент Telegram с сохранением входа",
+    "desc": "Нативный клиент Telegram на PyQt6 (фото, видео, голос)",
     "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/telegram.ypkg"
+  },
+  {
+    "name": "Музыка",
+    "desc": "Нативный аудиоплеер для треков из ~/Music и ~/Downloads",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/music.ypkg"
+  },
+  {
+    "name": "Погода",
+    "desc": "Живой прогноз погоды на 3 дня с поиском по городу",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/weather.ypkg"
+  },
+  {
+    "name": "Терминал",
+    "desc": "Встроенный shell-терминал с быстрыми командами",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/terminal.ypkg"
+  },
+  {
+    "name": "Рисовалка",
+    "desc": "Скетч-холст с кистями, палитрой и сохранением в PNG",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/paint.ypkg"
   }
 ]
