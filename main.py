@@ -44,9 +44,171 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.1"
+YURIUI_VERSION = "3.2.2"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
+
+SUPPORTED_LANGS = [("ru", "Русский"), ("uk", "Українська"), ("en", "English")]
+
+I18N = {
+    "ru": {
+        "tab_general": "Общие",
+        "tab_display": "Экран",
+        "tab_apps": "Программы",
+        "lang_label": "Язык системы",
+        "clock_prefix": "Формат времени",
+        "clock_24": "24Ч",
+        "clock_12": "12Ч",
+        "theme_prefix": "Тема",
+        "theme_dark": "Тёмная",
+        "theme_light": "Светлая",
+        "ota_current": "Текущая версия: {ver}",
+        "ota_check": "Проверить OTA",
+        "ota_install": "Установить обновление",
+        "ota_checking": "Проверка обновлений...",
+        "ota_avail": "Доступна новая версия {ver}: {log}",
+        "ota_toast_avail": "Доступно обновление YuriUI {ver}!",
+        "ota_uptodate": "Установлена актуальная версия ({ver})",
+        "ota_downloading": "Скачивание и установка OTA...",
+        "rerun_setup": "Запустить Сетапер (базовый пак)",
+        "setup_welcome": "Добро пожаловать в YuriUI",
+        "setup_desc": "Сетапер установит базовый пакет программ (Заметки, Калькулятор, Браузер, Секундомер, Файлы) и настроит систему.",
+        "setup_theme": "Переключить тему ({theme})",
+        "setup_finish": "Установить базовый пак и начать",
+        "setup_done_added": "Установлено базовых программ: {n}",
+        "setup_done_exists": "Базовый пакет уже установлен",
+        "store_refresh": "Обновить",
+        "store_official": "Официальный каталог YuriStore",
+        "store_loading": "Загрузка каталога...",
+        "store_count": "Доступно программ: {n}",
+        "store_installed_dot": "Установлено • ",
+        "store_tap_details": "Нажми на имя для подробностей",
+        "store_open": "Открыть",
+        "store_install": "Установить",
+        "store_reinstall": "Переустановить",
+        "store_status_inst": "Статус: Установлено",
+        "store_status_not": "Статус: Не установлено",
+        "store_no_desc": "Описание отсутствует",
+        "store_pkg": "Пакет: {url}",
+        "store_downloading": "Скачиваю {name}...",
+        "store_dl_err": "Ошибка загрузки {name}: {err}",
+        "store_no_code": "Ошибка: нет кода в пакете",
+        "store_installed_toast": "Установлено: {name}!",
+        "store_err_toast": "Ошибка: {err}",
+        "wallet_balance": "Баланс: {bal} YP",
+        "app_delete": "Удалить",
+        "cc_wifi": "Wi-Fi",
+        "cc_store": "Магазин",
+        "cc_theme": "Тема",
+        "cc_wifi_ok": "Wi-Fi: Подключено",
+        "qt6_err": "Ошибка Qt6: {err}",
+    },
+    "uk": {
+        "tab_general": "Загальні",
+        "tab_display": "Екран",
+        "tab_apps": "Програми",
+        "lang_label": "Мова системи",
+        "clock_prefix": "Формат часу",
+        "clock_24": "24Г",
+        "clock_12": "12Г",
+        "theme_prefix": "Тема",
+        "theme_dark": "Темна",
+        "theme_light": "Світла",
+        "ota_current": "Поточна версія: {ver}",
+        "ota_check": "Перевірити OTA",
+        "ota_install": "Встановити оновлення",
+        "ota_checking": "Перевірка оновлень...",
+        "ota_avail": "Доступна нова версія {ver}: {log}",
+        "ota_toast_avail": "Доступне оновлення YuriUI {ver}!",
+        "ota_uptodate": "Встановлено актуальну версію ({ver})",
+        "ota_downloading": "Завантаження та встановлення OTA...",
+        "rerun_setup": "Запустити Сетапер (базовий пак)",
+        "setup_welcome": "Ласкаво просимо в YuriUI",
+        "setup_desc": "Сетапер встановить базовий пакет програм (Нотатки, Калькулятор, Браузер, Секундомір, Файли) та налаштує систему.",
+        "setup_theme": "Змінити тему ({theme})",
+        "setup_finish": "Встановити базовий пак і почати",
+        "setup_done_added": "Встановлено базових програм: {n}",
+        "setup_done_exists": "Базовий пакет уже встановлено",
+        "store_refresh": "Оновити",
+        "store_official": "Офіційний каталог YuriStore",
+        "store_loading": "Завантаження каталогу...",
+        "store_count": "Доступно програм: {n}",
+        "store_installed_dot": "Встановлено • ",
+        "store_tap_details": "Натисни на назву для деталей",
+        "store_open": "Відкрити",
+        "store_install": "Встановити",
+        "store_reinstall": "Перевстановити",
+        "store_status_inst": "Статус: Встановлено",
+        "store_status_not": "Статус: Не встановлено",
+        "store_no_desc": "Опис відсутній",
+        "store_pkg": "Пакет: {url}",
+        "store_downloading": "Завантажую {name}...",
+        "store_dl_err": "Помилка завантаження {name}: {err}",
+        "store_no_code": "Помилка: немає коду в пакеті",
+        "store_installed_toast": "Встановлено: {name}!",
+        "store_err_toast": "Помилка: {err}",
+        "wallet_balance": "Баланс: {bal} YP",
+        "app_delete": "Видалити",
+        "cc_wifi": "Wi-Fi",
+        "cc_store": "Магазин",
+        "cc_theme": "Тема",
+        "cc_wifi_ok": "Wi-Fi: Підключено",
+        "qt6_err": "Помилка Qt6: {err}",
+    },
+    "en": {
+        "tab_general": "General",
+        "tab_display": "Display",
+        "tab_apps": "Apps",
+        "lang_label": "System Language",
+        "clock_prefix": "Clock Type",
+        "clock_24": "24H",
+        "clock_12": "12H",
+        "theme_prefix": "Theme",
+        "theme_dark": "Dark",
+        "theme_light": "Light",
+        "ota_current": "Current version: {ver}",
+        "ota_check": "Check OTA",
+        "ota_install": "Install Update",
+        "ota_checking": "Checking for updates...",
+        "ota_avail": "New version {ver} available: {log}",
+        "ota_toast_avail": "YuriUI {ver} update available!",
+        "ota_uptodate": "Up to date ({ver})",
+        "ota_downloading": "Downloading and installing OTA...",
+        "rerun_setup": "Run Setup Wizard (Base Pack)",
+        "setup_welcome": "Welcome to YuriUI",
+        "setup_desc": "Setup will install the base app pack (Notes, Calculator, Browser, Stopwatch, Files) and configure the system.",
+        "setup_theme": "Switch Theme ({theme})",
+        "setup_finish": "Install Base Pack & Start",
+        "setup_done_added": "Base apps installed: {n}",
+        "setup_done_exists": "Base pack is already installed",
+        "store_refresh": "Refresh",
+        "store_official": "Official YuriStore Catalog",
+        "store_loading": "Loading catalog...",
+        "store_count": "Available apps: {n}",
+        "store_installed_dot": "Installed • ",
+        "store_tap_details": "Tap name for details",
+        "store_open": "Open",
+        "store_install": "Install",
+        "store_reinstall": "Reinstall",
+        "store_status_inst": "Status: Installed",
+        "store_status_not": "Status: Not installed",
+        "store_no_desc": "No description",
+        "store_pkg": "Package: {url}",
+        "store_downloading": "Downloading {name}...",
+        "store_dl_err": "Download error {name}: {err}",
+        "store_no_code": "Error: no code in package",
+        "store_installed_toast": "Installed: {name}!",
+        "store_err_toast": "Error: {err}",
+        "wallet_balance": "Your Balance: {bal} YP",
+        "app_delete": "Delete",
+        "cc_wifi": "Wi-Fi",
+        "cc_store": "Store",
+        "cc_theme": "Theme",
+        "cc_wifi_ok": "Wi-Fi: Connected",
+        "qt6_err": "Qt6 error: {err}",
+    },
+}
+
 
 
 WALLET_SKINS = [
@@ -165,6 +327,7 @@ def load_state() -> dict:
         "dark_theme": False,
         "clock_24h": True,
         "setup_done": False,
+        "lang": "ru",
         "apps": [],
     }
     save_state(st)
@@ -633,7 +796,7 @@ class YuriUIWindow(QMainWindow):
         self.timer.start(1000)
         self.update_clock()
 
-        self.btn_theme.setText("Theme: " + ("Dark" if self.state["dark_theme"] else "Light"))
+        self.btn_theme.setText("")
         self.setup_view = QFrame(self.canvas)
         self.setup_view.setGeometry(0, 40, self.W, self.H - 68)
         self.build_setup_view()
@@ -646,8 +809,76 @@ class YuriUIWindow(QMainWindow):
             self.gesture_pill.raise_()
 
         self.apply_theme()
+        self.apply_language()
         self.refresh_apps_grid()
         self.refresh_wallet()
+
+    def tr(self, key: str, **kwargs) -> str:
+        lang = self.state.get("lang", "ru")
+        table = I18N.get(lang, I18N["ru"])
+        txt = table.get(key, I18N["ru"].get(key, key))
+        return txt.format(**kwargs) if kwargs else txt
+
+    def set_language(self, lang_code: str):
+        if lang_code not in I18N:
+            return
+        self.state["lang"] = lang_code
+        save_state(self.state)
+        self.apply_language()
+
+    def apply_language(self):
+        lang = self.state.get("lang", "ru")
+        # Language buttons highlight (Settings + Setup)
+        for code_k, btn in self.lang_btns_settings.items():
+            active = (code_k == lang)
+            btn.setStyleSheet(
+                "background: #4c66f5; color: #fff; border-radius: 14px; font-weight: bold;"
+                if active else
+                "background: rgba(255,255,255,0.14); border-radius: 14px; font-weight: bold;"
+            )
+        for code_k, btn in self.lang_btns_setup.items():
+            active = (code_k == lang)
+            btn.setStyleSheet(
+                "background: #18bfa5; color: #071514; border-radius: 14px; font-weight: bold;"
+                if active else
+                "background: rgba(255,255,255,0.14); color: #fff; border-radius: 14px; font-weight: bold;"
+            )
+
+        # Settings tabs & controls
+        self.settings_tabs.setTabText(0, self.tr("tab_general"))
+        self.settings_tabs.setTabText(1, self.tr("tab_display"))
+        self.settings_tabs.setTabText(2, self.tr("tab_apps"))
+        self.lang_title_lbl.setText(self.tr("lang_label"))
+        self.btn_clock.setText(
+            f"{self.tr('clock_prefix')}: " + (self.tr("clock_24") if self.state.get("clock_24h", True) else self.tr("clock_12"))
+        )
+        theme_val = self.tr("theme_dark") if self.state.get("dark_theme", False) else self.tr("theme_light")
+        self.btn_theme.setText(f"{self.tr('theme_prefix')}: {theme_val}")
+        self.btn_ota_check.setText(self.tr("ota_check"))
+        self.btn_ota_install.setText(self.tr("ota_install"))
+        self.btn_rerun_setup.setText(self.tr("rerun_setup"))
+        if not self.pending_ota_url:
+            self.ota_status_lbl.setText(self.tr("ota_current", ver=YURIUI_VERSION))
+
+        # Setup Wizard
+        self.setup_hdr_lbl.setText(self.tr("setup_welcome"))
+        self.setup_desc_lbl.setText(self.tr("setup_desc"))
+        self.setup_theme_btn.setText(self.tr("setup_theme", theme=theme_val))
+        self.setup_finish_btn.setText(self.tr("setup_finish"))
+
+        # Store
+        self.store_refresh_btn.setText(self.tr("store_refresh"))
+        if self.last_store_items:
+            self._render_store_list()
+        else:
+            self.store_status_lbl.setText(self.tr("store_official"))
+
+        # Wallet & Control Center & Settings Apps
+        self.refresh_wallet()
+        self.refresh_settings_apps()
+        cc_keys = ["cc_wifi", "cc_store", "cc_theme"]
+        for (btn, _), k in zip(self.cc_tiles, cc_keys):
+            btn.setText(self.tr(k))
 
     def build_home_view(self):
         lay = QVBoxLayout(self.home_view)
@@ -701,6 +932,7 @@ class YuriUIWindow(QMainWindow):
         hdr = QLabel("YuriStore")
         hdr.setFont(QFont("Sans", 18, QFont.Weight.Bold))
         refresh_btn = QPushButton("Обновить")
+        self.store_refresh_btn = refresh_btn
         refresh_btn.setFixedHeight(38)
         refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         refresh_btn.setStyleSheet("background: #4c66f5; color: #fff; border-radius: 14px; padding: 0 14px; font-weight: bold;")
@@ -729,7 +961,7 @@ class YuriUIWindow(QMainWindow):
         lay.addWidget(scroll, 1)
 
     def fetch_github_store(self):
-        self.store_status_lbl.setText("Загрузка каталога...")
+        self.store_status_lbl.setText(self.tr("store_loading"))
         worker = GitHubCatalogWorker(STORE_GITHUB_REPO)
         worker.finished_catalog.connect(self.on_store_catalog_loaded)
         self.workers.append(worker)
@@ -752,7 +984,7 @@ class YuriUIWindow(QMainWindow):
 
         items = [it for it in self.last_store_items if it.get("name") not in BASE_APP_NAMES]
         installed_map = {a["name"]: a for a in self.state.get("apps", [])}
-        self.store_status_lbl.setText(f"Доступно программ: {len(items)}")
+        self.store_status_lbl.setText(self.tr("store_count", n=len(items)))
 
         for item in items:
             card = QFrame()
@@ -768,7 +1000,7 @@ class YuriUIWindow(QMainWindow):
             title_btn.setStyleSheet("text-align: left; background: transparent; border: none; font-size: 14px; font-weight: bold; padding: 0;")
             title_btn.clicked.connect(lambda _, it=item: self.show_store_details(it))
 
-            sub_txt = ("Установлено • " if is_inst else "") + (item["desc"] or "Нажми на имя для подробностей")
+            sub_txt = (self.tr("store_installed_dot") if is_inst else "") + (item["desc"] or self.tr("store_tap_details"))
             d_lbl = QLabel(sub_txt)
             d_lbl.setWordWrap(True)
             d_lbl.setStyleSheet("font-size: 11px; opacity: 0.8;")
@@ -776,11 +1008,11 @@ class YuriUIWindow(QMainWindow):
             info.addWidget(d_lbl)
 
             if is_inst:
-                act_btn = QPushButton("Открыть")
+                act_btn = QPushButton(self.tr("store_open"))
                 act_btn.setStyleSheet("background: #4c66f5; color: #fff; border-radius: 12px; padding: 0 14px; font-weight: bold;")
                 act_btn.clicked.connect(lambda _, app_obj=installed_map[item["name"]], b=None: self.launch_app(app_obj, self.dock_store_btn))
             else:
-                act_btn = QPushButton("Установить")
+                act_btn = QPushButton(self.tr("store_install"))
                 act_btn.setStyleSheet("background: #18bfa5; color: #071514; border-radius: 12px; padding: 0 14px; font-weight: bold;")
                 act_btn.clicked.connect(lambda _, u=item["url"], n=item["name"]: self.install_from_github(u, n))
             act_btn.setFixedHeight(38)
@@ -801,10 +1033,10 @@ class YuriUIWindow(QMainWindow):
 
         t_lbl = QLabel(item["name"])
         t_lbl.setFont(QFont("Sans", 15, QFont.Weight.Bold))
-        st_lbl = QLabel("Статус: Установлено" if is_inst else "Статус: Не установлено")
-        d_lbl = QLabel(item.get("desc") or "Описание отсутствует")
+        st_lbl = QLabel(self.tr("store_status_inst") if is_inst else self.tr("store_status_not"))
+        d_lbl = QLabel(item.get("desc") or self.tr("store_no_desc"))
         d_lbl.setWordWrap(True)
-        u_lbl = QLabel(f"Пакет: {item.get('url', '')}")
+        u_lbl = QLabel(self.tr("store_pkg", url=item.get("url", "")))
         u_lbl.setWordWrap(True)
         u_lbl.setStyleSheet("font-size: 11px; opacity: 0.75;")
 
@@ -815,21 +1047,21 @@ class YuriUIWindow(QMainWindow):
 
         row = QHBoxLayout()
         if is_inst:
-            b_open = QPushButton("Открыть")
+            b_open = QPushButton(self.tr("store_open"))
             b_open.clicked.connect(lambda: (dlg.accept(), self.launch_app(installed_map[item["name"]], self.dock_store_btn)))
-            b_re = QPushButton("Переустановить")
+            b_re = QPushButton(self.tr("store_reinstall"))
             b_re.clicked.connect(lambda: (dlg.accept(), self.install_from_github(item["url"], item["name"])))
             row.addWidget(b_open)
             row.addWidget(b_re)
         else:
-            b_inst = QPushButton("Установить")
+            b_inst = QPushButton(self.tr("store_install"))
             b_inst.clicked.connect(lambda: (dlg.accept(), self.install_from_github(item["url"], item["name"])))
             row.addWidget(b_inst)
         lay.addLayout(row)
         dlg.exec()
 
     def install_from_github(self, url: str, name: str):
-        self.show_toast("YuriStore", f"Скачиваю {name}...")
+        self.show_toast("YuriStore", self.tr("store_downloading", name=name))
         worker = GitHubDownloadWorker(url, name)
         worker.finished_download.connect(self.on_github_downloaded)
         self.workers.append(worker)
@@ -838,7 +1070,7 @@ class YuriUIWindow(QMainWindow):
 
     def on_github_downloaded(self, tmp_path: str, name: str, err: str):
         if err or not tmp_path:
-            self.show_toast("YuriStore", f"Ошибка загрузки {name}: {err}")
+            self.show_toast("YuriStore", self.tr("store_dl_err", name=name, err=err))
             return
         self._install_ypkg_file(tmp_path, fallback_name=name)
         if self.last_store_items:
@@ -910,7 +1142,23 @@ class YuriUIWindow(QMainWindow):
         g_lay = QVBoxLayout(tab_gen)
         g_lay.setSpacing(12)
 
-        self.btn_clock = QPushButton("Clock Type: " + ("24H" if self.state.get("clock_24h", True) else "12H"))
+        self.lang_title_lbl = QLabel("Язык системы")
+        self.lang_title_lbl.setStyleSheet("font-size: 12px; font-weight: bold; background: transparent;")
+        g_lay.addWidget(self.lang_title_lbl)
+
+        lang_row = QHBoxLayout()
+        lang_row.setSpacing(8)
+        self.lang_btns_settings = {}
+        for l_code, l_name in SUPPORTED_LANGS:
+            lb = QPushButton(l_name)
+            lb.setFixedHeight(40)
+            lb.setCursor(Qt.CursorShape.PointingHandCursor)
+            lb.clicked.connect(lambda _, lc=l_code: self.set_language(lc))
+            lang_row.addWidget(lb)
+            self.lang_btns_settings[l_code] = lb
+        g_lay.addLayout(lang_row)
+
+        self.btn_clock = QPushButton("")
         self.btn_clock.setFixedHeight(48)
         self.btn_clock.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 18px; font-weight: bold;")
         self.btn_clock.clicked.connect(self.toggle_clock)
@@ -938,6 +1186,7 @@ class YuriUIWindow(QMainWindow):
         g_lay.addLayout(row_ota)
 
         btn_rerun_setup = QPushButton("Запустить Сетапер (базовый пак)")
+        self.btn_rerun_setup = btn_rerun_setup
         btn_rerun_setup.setFixedHeight(46)
         btn_rerun_setup.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 18px; font-weight: bold;")
         btn_rerun_setup.clicked.connect(self.open_setup_wizard)
@@ -986,26 +1235,43 @@ class YuriUIWindow(QMainWindow):
         hdr = QLabel("Добро пожаловать в YuriUI")
         hdr.setFont(QFont("Sans", 20, QFont.Weight.Bold))
         hdr.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setup_hdr_lbl = hdr
 
-        desc = QLabel("Сетапер установит базовый пакет программ (Заметки, Калькулятор, Браузер, Секундомер, Файлы) и настроит систему.")
+        desc = QLabel("")
         desc.setWordWrap(True)
         desc.setAlignment(Qt.AlignmentFlag.AlignCenter)
         desc.setStyleSheet("color: #9aa8cc; font-size: 13px;")
+        self.setup_desc_lbl = desc
 
-        btn_theme = QPushButton("Переключить тему (Light / Dark)")
+        s_lang_row = QHBoxLayout()
+        s_lang_row.setSpacing(8)
+        self.lang_btns_setup = {}
+        for l_code, l_name in SUPPORTED_LANGS:
+            sb = QPushButton(l_name)
+            sb.setFixedHeight(40)
+            sb.setCursor(Qt.CursorShape.PointingHandCursor)
+            sb.clicked.connect(lambda _, lc=l_code: self.set_language(lc))
+            s_lang_row.addWidget(sb)
+            self.lang_btns_setup[l_code] = sb
+
+        btn_theme = QPushButton("")
         btn_theme.setFixedHeight(48)
         btn_theme.setStyleSheet("background: rgba(255,255,255,0.14); color: #fff; border-radius: 18px; font-weight: bold;")
         btn_theme.clicked.connect(self.toggle_theme)
+        self.setup_theme_btn = btn_theme
 
-        btn_finish = QPushButton("Установить базовый пак и начать")
+        btn_finish = QPushButton("")
         btn_finish.setFixedHeight(54)
         btn_finish.setStyleSheet("background: #18bfa5; color: #071514; border-radius: 20px; font-weight: bold; font-size: 15px;")
         btn_finish.clicked.connect(self.run_base_setup)
+        self.setup_finish_btn = btn_finish
 
         lay.addStretch()
         lay.addWidget(hdr)
         lay.addWidget(desc)
-        lay.addSpacing(12)
+        lay.addSpacing(10)
+        lay.addLayout(s_lang_row)
+        lay.addSpacing(6)
         lay.addWidget(btn_theme)
         lay.addWidget(btn_finish)
         lay.addStretch()
@@ -1038,7 +1304,7 @@ class YuriUIWindow(QMainWindow):
         save_state(self.state)
         self.refresh_apps_grid()
         self.setup_view.hide()
-        self.show_toast("Setup", f"Установлено базовых программ: {added}" if added else "Базовый пакет уже установлен")
+        self.show_toast("Setup", self.tr("setup_done_added", n=added) if added else self.tr("setup_done_exists"))
 
     def build_app_view(self):
         self.app_layout = QVBoxLayout(self.app_view)
@@ -1055,7 +1321,7 @@ class YuriUIWindow(QMainWindow):
         # Плитки позиционируются абсолютно, чтобы красиво лететь из батарейки (Circ Out)
         self.cc_tiles = []
         specs = [
-            ("Wi-Fi", QRect(32, 92, 180, 68), lambda: self.show_toast("Control Center", "Wi-Fi: Connected")),
+            ("Wi-Fi", QRect(32, 92, 180, 68), lambda: self.show_toast("Control Center", self.tr("cc_wifi_ok"))),
             ("Store", QRect(226, 92, 96, 68), lambda: self.animate_to_view("store", self.dock_store_btn)),
             ("Theme", QRect(334, 92, 96, 68), self.toggle_theme),
         ]
@@ -1349,7 +1615,7 @@ class YuriUIWindow(QMainWindow):
         self.clock_lbl.setText(time.strftime(fmt))
 
     def check_ota_update(self):
-        self.ota_status_lbl.setText("Проверка обновлений...")
+        self.ota_status_lbl.setText(self.tr("ota_checking"))
         self.btn_ota_install.setVisible(False)
         w = OtaCheckWorker(OTA_GITHUB_REPO)
         w.finished_check.connect(self.on_ota_checked)
@@ -1365,16 +1631,16 @@ class YuriUIWindow(QMainWindow):
         changelog = str(data.get("changelog", ""))
         if parse_ver(remote_ver) > parse_ver(YURIUI_VERSION):
             self.pending_ota_url = str(data.get("download_url", ""))
-            self.ota_status_lbl.setText(f"Доступна новая версия {remote_ver}: {changelog}")
+            self.ota_status_lbl.setText(self.tr("ota_avail", ver=remote_ver, log=changelog))
             self.btn_ota_install.setVisible(True)
-            self.show_toast("Updates", f"Доступно обновление YuriUI {remote_ver}!")
+            self.show_toast("Updates", self.tr("ota_toast_avail", ver=remote_ver))
         else:
-            self.ota_status_lbl.setText(f"Установлена актуальная версия ({YURIUI_VERSION})")
+            self.ota_status_lbl.setText(self.tr("ota_uptodate", ver=YURIUI_VERSION))
 
     def install_ota_update(self):
         if not self.pending_ota_url:
             return
-        self.ota_status_lbl.setText("Скачивание и установка OTA...")
+        self.ota_status_lbl.setText(self.tr("ota_downloading"))
         self.btn_ota_install.setEnabled(False)
         w = OtaInstallWorker(self.pending_ota_url, BASE_DIR)
         w.finished_install.connect(self.on_ota_installed)
@@ -1395,14 +1661,14 @@ class YuriUIWindow(QMainWindow):
 
     def toggle_clock(self):
         self.state["clock_24h"] = not self.state.get("clock_24h", True)
-        self.btn_clock.setText("Clock Type: " + ("24H" if self.state["clock_24h"] else "12H"))
+        self.apply_language()
         save_state(self.state)
         self.update_clock()
 
     def toggle_theme(self):
         self.state["dark_theme"] = not self.state.get("dark_theme", False)
         save_state(self.state)
-        self.btn_theme.setText("Theme: " + ("Dark" if self.state["dark_theme"] else "Light"))
+        self.apply_language()
         self.apply_theme()
 
     def apply_theme(self):
@@ -1418,7 +1684,7 @@ class YuriUIWindow(QMainWindow):
         self.store_status_lbl.setStyleSheet(f"color: {fg}; font-size: 12px; background: transparent;")
 
     def refresh_wallet(self):
-        self.wallet_bal_lbl.setText(f"Your Balance : {self.state['balance']} YP")
+        self.wallet_bal_lbl.setText(self.tr("wallet_balance", bal=self.state["balance"]))
         idx = int(self.state.get("wallet_skin", 0)) % len(WALLET_SKINS)
         name, svg_code = WALLET_SKINS[idx]
         SKINS_DIR.mkdir(parents=True, exist_ok=True)
@@ -1440,7 +1706,7 @@ class YuriUIWindow(QMainWindow):
                         app_type = "qt6" if cand == "app.py" else "html"
                         break
                 if not code.strip():
-                    self.show_toast("YuriStore", "Ошибка: нет кода в пакете")
+                    self.show_toast("YuriStore", self.tr("store_no_code"))
                     return
                 app_name = fallback_name or Path(path).stem
                 if "name.txt" in names:
@@ -1457,9 +1723,9 @@ class YuriUIWindow(QMainWindow):
             self.state["apps"].append({"id": app_id, "name": app_name, "icon": icon_path, "type": app_type, "html": code})
             save_state(self.state)
             self.refresh_apps_grid()
-            self.show_toast("YuriStore", f"Установлено: {app_name}!")
+            self.show_toast("YuriStore", self.tr("store_installed_toast", name=app_name))
         except Exception as exc:
-            self.show_toast("YuriStore", f"Ошибка: {exc}")
+            self.show_toast("YuriStore", self.tr("store_err_toast", err=exc))
 
     def refresh_apps_grid(self):
         while self.apps_grid.count():
@@ -1506,7 +1772,7 @@ class YuriUIWindow(QMainWindow):
             r_lay = QHBoxLayout(row)
             r_lay.addWidget(QLabel(app_info["name"]))
             r_lay.addStretch()
-            del_b = QPushButton("Удалить")
+            del_b = QPushButton(self.tr("app_delete"))
             del_b.clicked.connect(lambda _, aid=app_info["id"]: self.delete_app(aid))
             r_lay.addWidget(del_b)
             self.settings_apps_box.addWidget(row)
@@ -1541,7 +1807,7 @@ class YuriUIWindow(QMainWindow):
                     self.animate_to_view("app", source_widget)
                     return
             except Exception as exc:
-                self.show_toast("YuriUI", f"Ошибка Qt6: {exc}")
+                self.show_toast("YuriUI", self.tr("qt6_err", err=exc))
                 return
         self.webview.show()
         inject = f"<script>{BRIDGE_PRELOAD_JS}</script>"
