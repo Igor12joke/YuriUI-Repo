@@ -1,5 +1,5 @@
 {
-  "version": "3.2.22",
-  "changelog": "В Про систему добавлены карточки характеристик (Python, YuriUI, Kernel, RAM, Disk) вместо старых полей",
+  "version": "3.2.23",
+  "changelog": "Параллельные анимации окон (закрытие одного не обрывает открытие другого) и плавный slide-переход в Настройках",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }

@@ -47,7 +47,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.22"
+YURIUI_VERSION = "3.2.23"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -973,6 +973,11 @@ class YuriUIWindow(QMainWindow):
 
         # Bottom Gesture Pill
         self.view_anim = None
+        self.view_anims = {}
+        self.view_tokens = {}
+        self.view_origins = {}
+        self.view_icons = {}
+        self.icon_overlays = {}
         self.gesture_pill = GesturePill(self.on_pill_start, self.on_pill_move, self.on_pill_end, self.canvas)
         self.gesture_pill.setGeometry(0, self.H - 38, self.W, 38)
 
@@ -1360,7 +1365,7 @@ class YuriUIWindow(QMainWindow):
         b_back.setFixedHeight(36)
         b_back.setCursor(Qt.CursorShape.PointingHandCursor)
         b_back.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 12px; padding: 0 12px; font-weight: bold;")
-        b_back.clicked.connect(lambda: self.settings_stack.setCurrentIndex(0))
+        b_back.clicked.connect(lambda: self._slide_settings_to(0))
         hdr = QLabel(self.tr(title_key))
         hdr.setFont(QFont("Sans", 17, QFont.Weight.Bold))
         top.addWidget(b_back)
@@ -1543,7 +1548,48 @@ class YuriUIWindow(QMainWindow):
     def _open_settings_page(self, idx: int):
         if idx == 3:
             self.refresh_settings_apps()
-        self.settings_stack.setCurrentIndex(idx)
+        self._slide_settings_to(idx)
+
+    def _slide_settings_to(self, target_idx: int):
+        cur_idx = self.settings_stack.currentIndex()
+        if cur_idx == target_idx:
+            return
+        cur_w = self.settings_stack.widget(cur_idx)
+        nxt_w = self.settings_stack.widget(target_idx)
+        w = self.settings_stack.width() or (self.W - 36)
+        h = self.settings_stack.height() or (self.H - 82)
+        direction = 1 if target_idx > cur_idx else -1
+
+        nxt_w.setGeometry(direction * w, 0, w, h)
+        nxt_w.show()
+        nxt_w.raise_()
+
+        grp = QParallelAnimationGroup(self)
+        a_out = QPropertyAnimation(cur_w, b"pos", grp)
+        a_out.setDuration(260)
+        a_out.setStartValue(QPoint(0, 0))
+        a_out.setEndValue(QPoint(-direction * w // 3, 0))
+        a_out.setEasingCurve(QEasingCurve.Type.OutExpo)
+
+        a_in = QPropertyAnimation(nxt_w, b"pos", grp)
+        a_in.setDuration(260)
+        a_in.setStartValue(QPoint(direction * w, 0))
+        a_in.setEndValue(QPoint(0, 0))
+        a_in.setEasingCurve(QEasingCurve.Type.OutExpo)
+
+        grp.addAnimation(a_out)
+        grp.addAnimation(a_in)
+
+        def done():
+            self.settings_stack.setCurrentIndex(target_idx)
+            cur_w.move(0, 0)
+            nxt_w.move(0, 0)
+            if grp in self.active_anims:
+                self.active_anims.remove(grp)
+
+        self.active_anims.append(grp)
+        grp.finished.connect(done)
+        grp.start()
 
     def _refresh_ota_button(self):
         if self.pending_ota_url:
@@ -1773,54 +1819,78 @@ class YuriUIWindow(QMainWindow):
         }
         return views.get(self.current_view)
 
-    def _hide_icon_overlay(self):
-        self.icon_overlay.hide()
+    def _get_icon_overlay(self, view_name: str):
+        if view_name not in self.icon_overlays:
+            lbl = QLabel(self.canvas)
+            lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+            lbl.setStyleSheet("background: rgba(24,24,28,0.92); border-radius: 22px;")
+            op = QGraphicsOpacityEffect(lbl)
+            lbl.setGraphicsEffect(op)
+            lbl.hide()
+            self.icon_overlays[view_name] = (lbl, op)
+        return self.icon_overlays[view_name]
 
-    def _set_icon_from_widget(self, w: QWidget | None):
-        self.active_icon_pm = None
-        if isinstance(w, QPushButton) and not w.icon().isNull():
-            self.active_icon_pm = w.icon().pixmap(128, 128)
-
-    def _sync_icon_overlay(self, rect: QRect):
-        if self.active_icon_pm is None or self.active_icon_pm.isNull():
+    def _hide_icon_overlay(self, view_name: str | None = None):
+        if view_name is None:
+            for lbl, _ in self.icon_overlays.values():
+                lbl.hide()
             self.icon_overlay.hide()
+        else:
+            if view_name in self.icon_overlays:
+                self.icon_overlays[view_name][0].hide()
+
+    def _set_icon_from_widget(self, view_name: str, w: QWidget | None):
+        if isinstance(w, QPushButton) and not w.icon().isNull():
+            self.view_icons[view_name] = w.icon().pixmap(128, 128)
+        else:
+            self.view_icons[view_name] = None
+
+    def _sync_icon_overlay(self, view_name: str, rect: QRect):
+        pm = self.view_icons.get(view_name)
+        lbl, op = self._get_icon_overlay(view_name)
+        if pm is None or pm.isNull():
+            lbl.hide()
             return
-        ow = max(1, self.last_origin_rect.width())
+        origin = self.view_origins.get(view_name, self.last_origin_rect)
+        ow = max(1, origin.width())
         denom = max(1, self.W - ow)
         t = max(0.0, min(1.0, (rect.width() - ow) / denom))
         if t >= 0.48:
-            self.icon_overlay.hide()
+            lbl.hide()
             return
         alpha = max(0.0, min(1.0, 1.0 - t / 0.48))
         side = max(36, min(rect.width(), rect.height()))
         ix = rect.center().x() - side // 2
         iy = rect.center().y() - side // 2
-        self.icon_overlay.setGeometry(ix, iy, side, side)
+        lbl.setGeometry(ix, iy, side, side)
         isz = max(24, int(side * 0.84))
-        self.icon_overlay.setPixmap(
-            self.active_icon_pm.scaled(isz, isz, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        lbl.setPixmap(
+            pm.scaled(isz, isz, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
         )
-        self.icon_overlay_op.setOpacity(alpha)
-        self.icon_overlay.show()
-        self.icon_overlay.raise_()
+        op.setOpacity(alpha)
+        lbl.show()
+        lbl.raise_()
         self.status_bar.raise_()
         self.gesture_pill.raise_()
 
-    def _stop_view_anim(self):
-        self.anim_token += 1
-        a = getattr(self, "view_anim", None)
-        if a is not None:
-            try:
-                a.stop()
-            except Exception:
-                pass
-            self.view_anim = None
+    def _stop_view_anim(self, view_name: str | None = None):
+        targets = [view_name] if view_name else list(self.view_anims.keys())
+        for vn in targets:
+            self.view_tokens[vn] = self.view_tokens.get(vn, 0) + 1
+            a = self.view_anims.pop(vn, None)
+            if a is not None:
+                try:
+                    a.stop()
+                except Exception:
+                    pass
 
     def animate_to_view(self, view_name: str, source_widget: QWidget | None = None, app_id: str = ""):
         if self.cc_open:
             self.close_cc()
-        self._stop_view_anim()
-        token = self.anim_token
+        # Only stop animation for THIS view_name — other closing views keep animating in parallel!
+        self._stop_view_anim(view_name)
+        token = self.view_tokens.get(view_name, 0)
 
         views = {
             "home": self.home_view,
@@ -1831,12 +1901,13 @@ class YuriUIWindow(QMainWindow):
         }
         target = views[view_name]
         target.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+
+        # Hide only other views that are NOT currently animating closed in parallel
         for k, v in views.items():
-            if k not in (view_name, "home"):
+            if k not in (view_name, "home") and k not in self.view_anims:
                 v.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
                 v.hide()
 
-        # Catch mid-flight animation if re-opening the same view/app while it is opening or closing
         same_view = (self.current_view == view_name or self.closing_view == view_name)
         same_app = (view_name != "app") or (app_id and (app_id == self.current_app_id or app_id == self.closing_app_id))
         catching = bool(same_view and same_app and target.isVisible())
@@ -1855,10 +1926,12 @@ class YuriUIWindow(QMainWindow):
         else:
             start_geo = self._source_rect_for_widget(source_widget)
             self.last_origin_rect = start_geo
-            self._set_icon_from_widget(source_widget)
+            self.view_origins[view_name] = start_geo
+            self._set_icon_from_widget(view_name, source_widget)
 
-        self.closing_view = ""
-        self.closing_app_id = ""
+        if self.closing_view == view_name:
+            self.closing_view = ""
+            self.closing_app_id = ""
         self.current_view = view_name
         if view_name == "app":
             self.current_app_id = app_id
@@ -1882,8 +1955,9 @@ class YuriUIWindow(QMainWindow):
         anim.setEasingCurve(QEasingCurve.Type.OutExpo)
 
         def on_open_done():
-            if self.anim_token != token:
+            if self.view_tokens.get(view_name, 0) != token:
                 return
+            self._hide_icon_overlay(view_name)
             target.setGeometry(end_geo)
             target.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
             self.status_bar.raise_()
@@ -1894,22 +1968,19 @@ class YuriUIWindow(QMainWindow):
             if target is self.app_view and self.native_widget is None:
                 self.webview.setGeometry(0, 0, target.width(), target.height())
                 self.webview.update()
-            if self.view_anim is anim:
-                self.view_anim = None
+            if self.view_anims.get(view_name) is anim:
+                self.view_anims.pop(view_name, None)
 
-        anim.valueChanged.connect(lambda val: self._sync_icon_overlay(val))
-        def on_open_done_wrap():
-            self._hide_icon_overlay()
-            on_open_done()
-        anim.finished.connect(on_open_done_wrap)
-        self.view_anim = anim
+        anim.valueChanged.connect(lambda val, vn=view_name: self._sync_icon_overlay(vn, val))
+        anim.finished.connect(on_open_done)
+        self.view_anims[view_name] = anim
         anim.start()
 
     def on_pill_start(self):
         if self.cc_open or self.current_view == "home":
             self.drag_base_geo = None
             return
-        self._stop_view_anim()
+        self._stop_view_anim(self.current_view)
         cur = self._active_target_widget()
         self.drag_base_geo = cur.geometry() if cur else None
 
@@ -1935,7 +2006,7 @@ class YuriUIWindow(QMainWindow):
         nx = max(-40, min(self.W - nw + 40, cx - nw // 2))
         ny = max(42, min(self.H - 90, cy - nh // 2))
         cur.setGeometry(nx, ny, nw, nh)
-        self._sync_icon_overlay(cur.geometry())
+        self._sync_icon_overlay(self.current_view, cur.geometry())
 
     def on_pill_end(self, dx: float, dy: float, vel_y: float = 0.0):
         self.drag_base_geo = None
@@ -1949,11 +2020,12 @@ class YuriUIWindow(QMainWindow):
             bounce = min(0.45, 0.12 + (force / 10.0) * 0.004)
             self.gesture_go_home(overshoot=bounce)
         else:
+            vn = self.current_view
             cur = self._active_target_widget()
             if not cur:
                 return
-            self._stop_view_anim()
-            token = self.anim_token
+            self._stop_view_anim(vn)
+            token = self.view_tokens.get(vn, 0)
             end_geo = QRect(0, 0, self.W, self.H)
             anim = QPropertyAnimation(cur, b"geometry", self)
             anim.setDuration(340)
@@ -1962,18 +2034,19 @@ class YuriUIWindow(QMainWindow):
             anim.setEasingCurve(QEasingCurve.Type.OutQuint)
 
             def on_spring_done():
-                self._hide_icon_overlay()
-                if self.anim_token != token:
+                if self.view_tokens.get(vn, 0) != token:
                     return
+                self._hide_icon_overlay(vn)
                 cur.setGeometry(end_geo)
                 if cur.layout():
                     cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetDefaultConstraint)
                     cur.layout().activate()
-                if self.view_anim is anim:
-                    self.view_anim = None
+                if self.view_anims.get(vn) is anim:
+                    self.view_anims.pop(vn, None)
 
+            anim.valueChanged.connect(lambda val, vname=vn: self._sync_icon_overlay(vname, val))
             anim.finished.connect(on_spring_done)
-            self.view_anim = anim
+            self.view_anims[vn] = anim
             anim.start()
 
     def gesture_go_home(self, overshoot: float = 0.18):
@@ -1982,51 +2055,51 @@ class YuriUIWindow(QMainWindow):
             return
         if self.current_view == "home":
             return
+        vn = self.current_view
         cur = self._active_target_widget()
         if not cur:
             return
-        self._stop_view_anim()
-        token = self.anim_token
+        self._stop_view_anim(vn)
+        token = self.view_tokens.get(vn, 0)
 
-        self.closing_view = self.current_view
+        self.closing_view = vn
         self.closing_app_id = self.current_app_id
         self.current_view = "home"
         self.current_app_id = ""
 
-        # Allow taps on Home icons (including the closing icon) to pass straight through!
         cur.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         cur.setMinimumSize(0, 0)
         if cur.layout():
             cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetNoConstraint)
 
+        origin = self.view_origins.get(vn, self.last_origin_rect)
         close_curve = QEasingCurve(QEasingCurve.Type.OutBack)
         close_curve.setOvershoot(overshoot)
         anim = QPropertyAnimation(cur, b"geometry", self)
         anim.setDuration(360)
         anim.setStartValue(cur.geometry())
-        anim.setEndValue(self.last_origin_rect)
+        anim.setEndValue(origin)
         anim.setEasingCurve(close_curve)
 
         def finish_close():
-            if self.anim_token != token:
+            if self.view_tokens.get(vn, 0) != token:
                 return
+            self._hide_icon_overlay(vn)
             cur.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
             cur.hide()
             if cur is self.app_view:
                 self.webview.setHtml("")
                 self._clear_native_widget()
-            self.closing_view = ""
-            self.closing_app_id = ""
+            if self.closing_view == vn:
+                self.closing_view = ""
+                self.closing_app_id = ""
             self.home_view.show()
-            if self.view_anim is anim:
-                self.view_anim = None
+            if self.view_anims.get(vn) is anim:
+                self.view_anims.pop(vn, None)
 
-        anim.valueChanged.connect(lambda val: self._sync_icon_overlay(val))
-        def finish_close_wrap():
-            self._hide_icon_overlay()
-            finish_close()
-        anim.finished.connect(finish_close_wrap)
-        self.view_anim = anim
+        anim.valueChanged.connect(lambda val, vname=vn: self._sync_icon_overlay(vname, val))
+        anim.finished.connect(finish_close)
+        self.view_anims[vn] = anim
         anim.start()
 
     def show_toast(self, sender: str, text: str):
