@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.16"
+YURIUI_VERSION = "3.2.17"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -729,11 +729,11 @@ class GesturePill(QFrame):
         self.on_drag_move = on_drag_move
         self.on_drag_end = on_drag_end
         self.start_pos = None
-        self.setFixedHeight(28)
+        self.setFixedHeight(38)
         self.setCursor(Qt.CursorShape.OpenHandCursor)
 
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 6, 0, 8)
+        lay.setContentsMargins(0, 16, 0, 8)
         lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.pill = QFrame()
         self.pill.setFixedSize(134, 5)
@@ -847,7 +847,7 @@ class YuriUIWindow(QMainWindow):
         # Bottom Gesture Pill
         self.view_anim = None
         self.gesture_pill = GesturePill(self.on_pill_start, self.on_pill_move, self.on_pill_end, self.canvas)
-        self.gesture_pill.setGeometry(0, self.H - 28, self.W, 28)
+        self.gesture_pill.setGeometry(0, self.H - 38, self.W, 38)
 
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update_clock)

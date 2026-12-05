@@ -1,5 +1,5 @@
 {
-  "version": "3.2.16",
-  "changelog": "Полноэкранные окна программ под статус-баром и жест-полосой + кривая открытия OutExpo (быстро в середине, плавно в конце)",
+  "version": "3.2.17",
+  "changelog": "Увеличена зона захвата полоски жестов на +10px вверх (высота 38px) для удобного свайпа пальцем",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
