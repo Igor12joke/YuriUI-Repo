@@ -55,7 +55,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.45"
+YURIUI_VERSION = "3.2.46"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -161,6 +161,30 @@ I18N = {
         "rec_empty": "Нет запущенных программ",
         "rec_open": "Открыть",
         "rec_bg": "В фоне",
+        "wal_id": "ID: {wid}",
+        "wal_copy": "Копировать",
+        "wal_copied": "ID кошелька скопирован!",
+        "wal_topup": "Пополнить",
+        "wal_send": "Перевод",
+        "wal_promo": "Промокод",
+        "wal_daily": "Бонус",
+        "wal_hist": "История операций",
+        "wal_no_hist": "Операций пока нет",
+        "wal_enter_amt": "Сумма (YP):",
+        "wal_enter_to": "ID получателя (напр. 123 456):",
+        "wal_enter_note": "Комментарий (необязательно):",
+        "wal_enter_promo": "Введите промокод (YURIUI, VIP, BONUS):",
+        "wal_bad_amt": "Введите корректную сумму > 0",
+        "wal_no_funds": "Недостаточно средств на балансе",
+        "wal_sent_ok": "Переведено {amt} YP на {to}",
+        "wal_topup_ok": "Пополнено на +{amt} YP",
+        "wal_daily_ok": "Ежедневный бонус: +25 YP!",
+        "wal_daily_wait": "Бонус уже получен сегодня",
+        "wal_promo_ok": "Промокод {code}: +{amt} YP!",
+        "wal_promo_used": "Этот промокод уже использован",
+        "wal_promo_bad": "Неверный промокод",
+        "wal_ok": "Подтвердить",
+        "wal_cancel": "Отмена",
     },
     "uk": {
         "tab_general": "Загальні",
@@ -261,6 +285,30 @@ I18N = {
         "rec_empty": "Немає запущених програм",
         "rec_open": "Відкрити",
         "rec_bg": "У фоні",
+        "wal_id": "ID: {wid}",
+        "wal_copy": "Копіювати",
+        "wal_copied": "ID гаманця скопійовано!",
+        "wal_topup": "Поповнити",
+        "wal_send": "Переказ",
+        "wal_promo": "Промокод",
+        "wal_daily": "Бонус",
+        "wal_hist": "Історія операцій",
+        "wal_no_hist": "Операцій поки немає",
+        "wal_enter_amt": "Сума (YP):",
+        "wal_enter_to": "ID отримувача (напр. 123 456):",
+        "wal_enter_note": "Коментар (необов'язково):",
+        "wal_enter_promo": "Введіть промокод (YURIUI, VIP, BONUS):",
+        "wal_bad_amt": "Введіть коректну суму > 0",
+        "wal_no_funds": "Недостатньо коштів на балансі",
+        "wal_sent_ok": "Переказано {amt} YP на {to}",
+        "wal_topup_ok": "Поповнено на +{amt} YP",
+        "wal_daily_ok": "Щоденний бонус: +25 YP!",
+        "wal_daily_wait": "Бонус вже отримано сьогодні",
+        "wal_promo_ok": "Промокод {code}: +{amt} YP!",
+        "wal_promo_used": "Цей промокод вже використано",
+        "wal_promo_bad": "Невірний промокод",
+        "wal_ok": "Підтвердити",
+        "wal_cancel": "Скасувати",
     },
     "en": {
         "tab_general": "General",
@@ -361,6 +409,30 @@ I18N = {
         "rec_empty": "No running apps",
         "rec_open": "Open",
         "rec_bg": "Active",
+        "wal_id": "ID: {wid}",
+        "wal_copy": "Copy",
+        "wal_copied": "Wallet ID copied!",
+        "wal_topup": "Top Up",
+        "wal_send": "Transfer",
+        "wal_promo": "Promo",
+        "wal_daily": "Bonus",
+        "wal_hist": "Transaction History",
+        "wal_no_hist": "No transactions yet",
+        "wal_enter_amt": "Amount (YP):",
+        "wal_enter_to": "Recipient ID (e.g. 123 456):",
+        "wal_enter_note": "Note (optional):",
+        "wal_enter_promo": "Enter promo code (YURIUI, VIP, BONUS):",
+        "wal_bad_amt": "Enter a valid amount > 0",
+        "wal_no_funds": "Insufficient balance",
+        "wal_sent_ok": "Sent {amt} YP to {to}",
+        "wal_topup_ok": "Topped up +{amt} YP",
+        "wal_daily_ok": "Daily bonus: +25 YP!",
+        "wal_daily_wait": "Daily bonus already claimed today",
+        "wal_promo_ok": "Promo {code}: +{amt} YP!",
+        "wal_promo_used": "Promo code already used",
+        "wal_promo_bad": "Invalid promo code",
+        "wal_ok": "Confirm",
+        "wal_cancel": "Cancel",
     },
 }
 
@@ -605,6 +677,9 @@ def load_state() -> dict:
         "balance": 576,
         "wallet_skin": 0,
         "wallet_id": f"{random.randint(100, 999)} {random.randint(100, 999)}",
+        "wallet_history": [],
+        "used_promos": [],
+        "daily_bonus_date": "",
         "dark_theme": False,
         "clock_24h": True,
         "setup_done": False,
@@ -641,12 +716,21 @@ class YuriNativeAPI:
     def get_balance(self) -> int:
         return int(self.window.state.get("balance", 0))
 
+    def add_yp(self, amount: int, reason: str = "App Reward") -> str:
+        amount = int(amount)
+        if amount > 0:
+            self.window.record_wallet_tx(amount, reason or "App Reward")
+            self.window.show_toast("Wallet", f"+{amount} YP ({reason})")
+            return "success"
+        return "error"
+
+    def toast(self, title: str, msg: str):
+        self.window.show_toast(title, msg)
+
     def send_money(self, amount: int) -> str:
         amount = int(amount)
         if amount > 0:
-            self.window.state["balance"] += amount
-            save_state(self.window.state)
-            self.window.refresh_wallet()
+            self.window.record_wallet_tx(amount, "App Transfer In")
             self.window.show_toast("Wallet", f"Successfully Received {amount} YP!")
             return "success"
         return "error"
@@ -654,9 +738,7 @@ class YuriNativeAPI:
     def rem_money(self, amount: int) -> str:
         amount = int(amount)
         if self.window.state["balance"] >= amount:
-            self.window.state["balance"] -= amount
-            save_state(self.window.state)
-            self.window.refresh_wallet()
+            self.window.record_wallet_tx(-amount, "App Payment")
             self.window.show_toast("Wallet", f"Successfully Payed {amount} YP!")
             return "success"
         self.window.show_toast("Wallet", "Insufficient Funds. Nothing Was Changed.")
@@ -677,9 +759,7 @@ class YuriBridge(QObject):
             except ValueError:
                 return "error"
             if amount > 0:
-                self.window.state["balance"] += amount
-                save_state(self.window.state)
-                self.window.refresh_wallet()
+                self.window.record_wallet_tx(amount, "WebApp Reward")
                 self.window.show_toast("Wallet", f"Successfully Received {amount} YP!")
                 return "success"
         elif msg.startswith("rem.money(") and msg.endswith(")"):
@@ -688,9 +768,7 @@ class YuriBridge(QObject):
             except ValueError:
                 return "error"
             if self.window.state["balance"] >= amount:
-                self.window.state["balance"] -= amount
-                save_state(self.window.state)
-                self.window.refresh_wallet()
+                self.window.record_wallet_tx(-amount, "WebApp Payment")
                 self.window.show_toast("Wallet", f"Successfully Payed {amount} YP!")
                 return "success"
             else:
@@ -1944,6 +2022,7 @@ class YuriUIWindow(QMainWindow):
         if hasattr(self, '_refresh_cc_styles'):
             self._refresh_cc_styles()
         self.apply_language()
+        self.refresh_wallet()
         self.refresh_apps_grid()
         self.refresh_wallet()
 
@@ -2304,11 +2383,11 @@ class YuriUIWindow(QMainWindow):
 
     def build_wallet_view(self):
         lay = QVBoxLayout(self.wallet_view)
-        lay.setContentsMargins(24, 54, 24, 42)
-        lay.setSpacing(14)
+        lay.setContentsMargins(18, 48, 18, 42)
+        lay.setSpacing(10)
 
         self.wallet_card_lbl = QLabel()
-        cw = self.W - 60
+        cw = self.W - 64
         self.wallet_card_lbl.setFixedSize(cw, int(cw * 210 / 400))
         self.wallet_card_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(self.wallet_card_lbl, 0, Qt.AlignmentFlag.AlignCenter)
@@ -2320,7 +2399,7 @@ class YuriUIWindow(QMainWindow):
         self.skin_name_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.skin_name_lbl.setFont(QFont("Sans", 11, QFont.Weight.Bold))
         for b in (btn_prev, btn_next):
-            b.setFixedSize(42, 34)
+            b.setFixedSize(36, 30)
             b.setStyleSheet("background: rgba(255,255,255,0.22); border-radius: 10px; font-weight: bold;")
         btn_prev.clicked.connect(lambda: self.switch_wallet_skin(-1))
         btn_next.clicked.connect(lambda: self.switch_wallet_skin(1))
@@ -2329,11 +2408,213 @@ class YuriUIWindow(QMainWindow):
         nav.addWidget(btn_next)
         lay.addLayout(nav)
 
+        bal_row = QHBoxLayout()
         self.wallet_bal_lbl = QLabel("Your Balance : 576 YP")
-        self.wallet_bal_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.wallet_bal_lbl.setFont(QFont("Sans", 18, QFont.Weight.Bold))
-        lay.addWidget(self.wallet_bal_lbl)
-        lay.addStretch()
+        self.wallet_bal_lbl.setFont(QFont("Sans", 16, QFont.Weight.Bold))
+        self.wallet_id_lbl = QLabel(f"ID: {self.state.get('wallet_id', '000 000')}")
+        self.wallet_id_lbl.setStyleSheet("font-size: 11px; opacity: 0.8; background: transparent;")
+        self.wallet_copy_btn = QPushButton(self.tr("wal_copy"))
+        self.wallet_copy_btn.setFixedHeight(28)
+        self.wallet_copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.wallet_copy_btn.setStyleSheet("background: rgba(255,255,255,0.18); border-radius: 9px; padding: 0 10px; font-size: 11px; font-weight: bold;")
+        self.wallet_copy_btn.clicked.connect(self.copy_wallet_id)
+        bal_col = QVBoxLayout()
+        bal_col.setSpacing(2)
+        bal_col.addWidget(self.wallet_bal_lbl)
+        bal_col.addWidget(self.wallet_id_lbl)
+        bal_row.addLayout(bal_col, 1)
+        bal_row.addWidget(self.wallet_copy_btn)
+        lay.addLayout(bal_row)
+
+        acts = QHBoxLayout()
+        acts.setSpacing(8)
+        self.wal_btn_topup = QPushButton(self.tr("wal_topup"))
+        self.wal_btn_send = QPushButton(self.tr("wal_send"))
+        self.wal_btn_promo = QPushButton(self.tr("wal_promo"))
+        self.wal_btn_daily = QPushButton(self.tr("wal_daily"))
+        for b, bg in (
+            (self.wal_btn_topup, "#18bfa5"),
+            (self.wal_btn_send, "#4c66f5"),
+            (self.wal_btn_promo, "rgba(255,255,255,0.20)"),
+            (self.wal_btn_daily, "rgba(255,255,255,0.20)"),
+        ):
+            b.setFixedHeight(36)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            fg = "#071514" if bg == "#18bfa5" else "#fff"
+            b.setStyleSheet(f"background: {bg}; color: {fg}; border-radius: 12px; font-weight: bold; font-size: 11px;")
+            acts.addWidget(b, 1)
+        self.wal_btn_topup.clicked.connect(self.wallet_topup_dialog)
+        self.wal_btn_send.clicked.connect(self.wallet_transfer_dialog)
+        self.wal_btn_promo.clicked.connect(self.wallet_promo_dialog)
+        self.wal_btn_daily.clicked.connect(self.wallet_claim_daily)
+        lay.addLayout(acts)
+
+        self.wal_hist_hdr = QLabel(self.tr("wal_hist"))
+        self.wal_hist_hdr.setFont(QFont("Sans", 12, QFont.Weight.Bold))
+        lay.addWidget(self.wal_hist_hdr)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setStyleSheet("background: transparent;")
+        host = QWidget()
+        host.setStyleSheet("background: transparent;")
+        self.wal_hist_lay = QVBoxLayout(host)
+        self.wal_hist_lay.setContentsMargins(0, 0, 0, 0)
+        self.wal_hist_lay.setSpacing(6)
+        self.wal_hist_lay.setAlignment(Qt.AlignmentFlag.AlignTop)
+        scroll.setWidget(host)
+        lay.addWidget(scroll, 1)
+
+    def copy_wallet_id(self):
+        wid = str(self.state.get("wallet_id", "000 000"))
+        cb = QApplication.clipboard()
+        if cb:
+            cb.setText(wid)
+        self.show_toast("YuriPay", self.tr("wal_copied"))
+
+    def record_wallet_tx(self, delta: int, title: str):
+        self.state["balance"] = max(0, int(self.state.get("balance", 0)) + int(delta))
+        hist = self.state.setdefault("wallet_history", [])
+        hist.insert(0, {
+            "time": time.strftime("%d.%m %H:%M"),
+            "delta": int(delta),
+            "title": str(title),
+        })
+        if len(hist) > 60:
+            del hist[60:]
+        save_state(self.state)
+        self.refresh_wallet()
+
+    def wallet_topup_dialog(self):
+        dlg = QDialog(self)
+        dlg.setWindowTitle(self.tr("wal_topup"))
+        dlg.setFixedWidth(330)
+        lay = QVBoxLayout(dlg)
+        lay.setSpacing(10)
+        lbl = QLabel(self.tr("wal_enter_amt"))
+        amt_in = QLineEdit("100")
+        amt_in.setFixedHeight(36)
+        quick = QHBoxLayout()
+        for q in (50, 100, 500):
+            qb = QPushButton(f"+{q}")
+            qb.setFixedHeight(32)
+            qb.clicked.connect(lambda _, v=q: amt_in.setText(str(v)))
+            quick.addWidget(qb)
+        lay.addWidget(lbl)
+        lay.addWidget(amt_in)
+        lay.addLayout(quick)
+        row = QHBoxLayout()
+        b_ok = QPushButton(self.tr("wal_ok"))
+        b_no = QPushButton(self.tr("wal_cancel"))
+        b_ok.setStyleSheet("background:#18bfa5;color:#071514;border-radius:10px;padding:6px 12px;font-weight:bold;")
+        b_no.clicked.connect(dlg.reject)
+        def do_ok():
+            try:
+                v = int(float(amt_in.text().strip()))
+            except Exception:
+                v = 0
+            if v <= 0:
+                self.show_toast("YuriPay", self.tr("wal_bad_amt"))
+                return
+            self.record_wallet_tx(v, self.tr("wal_topup"))
+            self.show_toast("YuriPay", self.tr("wal_topup_ok", amt=v))
+            dlg.accept()
+        b_ok.clicked.connect(do_ok)
+        row.addWidget(b_no)
+        row.addWidget(b_ok)
+        lay.addLayout(row)
+        dlg.exec()
+
+    def wallet_transfer_dialog(self):
+        dlg = QDialog(self)
+        dlg.setWindowTitle(self.tr("wal_send"))
+        dlg.setFixedWidth(340)
+        lay = QVBoxLayout(dlg)
+        lay.setSpacing(8)
+        to_in = QLineEdit()
+        to_in.setPlaceholderText(self.tr("wal_enter_to"))
+        amt_in = QLineEdit("50")
+        amt_in.setPlaceholderText(self.tr("wal_enter_amt"))
+        note_in = QLineEdit()
+        note_in.setPlaceholderText(self.tr("wal_enter_note"))
+        lay.addWidget(QLabel(self.tr("wal_enter_to")))
+        lay.addWidget(to_in)
+        lay.addWidget(QLabel(self.tr("wal_enter_amt")))
+        lay.addWidget(amt_in)
+        lay.addWidget(note_in)
+        row = QHBoxLayout()
+        b_ok = QPushButton(self.tr("wal_ok"))
+        b_no = QPushButton(self.tr("wal_cancel"))
+        b_ok.setStyleSheet("background:#4c66f5;color:#fff;border-radius:10px;padding:6px 12px;font-weight:bold;")
+        b_no.clicked.connect(dlg.reject)
+        def do_send():
+            target = to_in.text().strip() or "000 000"
+            try:
+                v = int(float(amt_in.text().strip()))
+            except Exception:
+                v = 0
+            if v <= 0:
+                self.show_toast("YuriPay", self.tr("wal_bad_amt"))
+                return
+            if v > int(self.state.get("balance", 0)):
+                self.show_toast("YuriPay", self.tr("wal_no_funds"))
+                return
+            note = note_in.text().strip()
+            label = f"-> {target}" + (f" ({note})" if note else "")
+            self.record_wallet_tx(-v, label)
+            self.show_toast("YuriPay", self.tr("wal_sent_ok", amt=v, to=target))
+            dlg.accept()
+        b_ok.clicked.connect(do_send)
+        row.addWidget(b_no)
+        row.addWidget(b_ok)
+        lay.addLayout(row)
+        dlg.exec()
+
+    def wallet_promo_dialog(self):
+        dlg = QDialog(self)
+        dlg.setWindowTitle(self.tr("wal_promo"))
+        dlg.setFixedWidth(330)
+        lay = QVBoxLayout(dlg)
+        lay.setSpacing(10)
+        p_in = QLineEdit()
+        p_in.setPlaceholderText(self.tr("wal_enter_promo"))
+        lay.addWidget(p_in)
+        row = QHBoxLayout()
+        b_ok = QPushButton(self.tr("wal_ok"))
+        b_no = QPushButton(self.tr("wal_cancel"))
+        b_ok.setStyleSheet("background:#4c66f5;color:#fff;border-radius:10px;padding:6px 12px;font-weight:bold;")
+        b_no.clicked.connect(dlg.reject)
+        promos = {"YURIUI": 100, "VIP": 250, "BONUS": 50}
+        def do_promo():
+            code_txt = p_in.text().strip().upper()
+            if code_txt not in promos:
+                self.show_toast("YuriPay", self.tr("wal_promo_bad"))
+                return
+            used = self.state.setdefault("used_promos", [])
+            if code_txt in used:
+                self.show_toast("YuriPay", self.tr("wal_promo_used"))
+                return
+            amt = promos[code_txt]
+            used.append(code_txt)
+            self.record_wallet_tx(amt, f"Promo: {code_txt}")
+            self.show_toast("YuriPay", self.tr("wal_promo_ok", code=code_txt, amt=amt))
+            dlg.accept()
+        b_ok.clicked.connect(do_promo)
+        row.addWidget(b_no)
+        row.addWidget(b_ok)
+        lay.addLayout(row)
+        dlg.exec()
+
+    def wallet_claim_daily(self):
+        today = time.strftime("%Y-%m-%d")
+        if self.state.get("daily_bonus_date") == today:
+            self.show_toast("YuriPay", self.tr("wal_daily_wait"))
+            return
+        self.state["daily_bonus_date"] = today
+        self.record_wallet_tx(25, self.tr("wal_daily"))
+        self.show_toast("YuriPay", self.tr("wal_daily_ok"))
 
     def switch_wallet_skin(self, delta: int):
         idx = int(self.state.get("wallet_skin", 0))
@@ -3958,15 +4239,56 @@ class YuriUIWindow(QMainWindow):
 
     def refresh_wallet(self):
         self.wallet_bal_lbl.setText(self.tr("wallet_balance", bal=self.state["balance"]))
+        self.wallet_id_lbl.setText(self.tr("wal_id", wid=self.state.get("wallet_id", "000 000")))
+        self.wallet_copy_btn.setText(self.tr("wal_copy"))
+        self.wal_btn_topup.setText(self.tr("wal_topup"))
+        self.wal_btn_send.setText(self.tr("wal_send"))
+        self.wal_btn_promo.setText(self.tr("wal_promo"))
+        self.wal_btn_daily.setText(self.tr("wal_daily"))
+        self.wal_hist_hdr.setText(self.tr("wal_hist"))
+
         idx = int(self.state.get("wallet_skin", 0)) % len(WALLET_SKINS)
         name, svg_code = WALLET_SKINS[idx]
         SKINS_DIR.mkdir(parents=True, exist_ok=True)
         svg_path = SKINS_DIR / f"skin_{idx}.svg"
         svg_path.write_text(svg_code, encoding="utf-8")
-        cw = self.W - 60
+        cw = self.W - 64
         pm = QIcon(str(svg_path)).pixmap(cw, int(cw * 210 / 400))
         self.wallet_card_lbl.setPixmap(pm)
         self.skin_name_lbl.setText(f"{name} ({idx + 1}/{len(WALLET_SKINS)})")
+
+        while self.wal_hist_lay.count():
+            it = self.wal_hist_lay.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        hist = self.state.get("wallet_history", [])
+        if not hist:
+            empty = QLabel(self.tr("wal_no_hist"))
+            empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            empty.setStyleSheet("opacity: 0.65; font-size: 12px; padding: 14px 0; background: transparent;")
+            self.wal_hist_lay.addWidget(empty)
+        else:
+            for tx in hist[:25]:
+                row_f = QFrame()
+                row_f.setStyleSheet("background: rgba(255,255,255,0.12); border-radius: 12px;")
+                rl = QHBoxLayout(row_f)
+                rl.setContentsMargins(10, 7, 10, 7)
+                t_col = QVBoxLayout()
+                t_col.setSpacing(1)
+                n_lbl = QLabel(str(tx.get("title", "")))
+                n_lbl.setStyleSheet("font-size: 12px; font-weight: bold; background: transparent;")
+                tm_lbl = QLabel(str(tx.get("time", "")))
+                tm_lbl.setStyleSheet("font-size: 10px; opacity: 0.7; background: transparent;")
+                t_col.addWidget(n_lbl)
+                t_col.addWidget(tm_lbl)
+                d = int(tx.get("delta", 0))
+                sign = "+" if d >= 0 else ""
+                clr = "#38e2c7" if d >= 0 else "#ff5c7c"
+                a_lbl = QLabel(f"{sign}{d} YP")
+                a_lbl.setStyleSheet(f"color: {clr}; font-size: 12px; font-weight: bold; background: transparent;")
+                rl.addLayout(t_col, 1)
+                rl.addWidget(a_lbl)
+                self.wal_hist_lay.addWidget(row_f)
 
     def _install_ypkg_file(self, path: str, fallback_name=""):
         try:
