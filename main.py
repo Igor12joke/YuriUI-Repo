@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.8"
+YURIUI_VERSION = "3.2.9"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1547,7 +1547,7 @@ class YuriUIWindow(QMainWindow):
         anim.setDuration(340)
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
-        anim.setEasingCurve(QEasingCurve.Type.OutQuint)
+        anim.setEasingCurve(QEasingCurve.Type.OutCirc)
 
         def on_open_done():
             if self.anim_token != token:
@@ -1617,7 +1617,7 @@ class YuriUIWindow(QMainWindow):
             anim.setDuration(280)
             anim.setStartValue(cur.geometry())
             anim.setEndValue(end_geo)
-            anim.setEasingCurve(QEasingCurve.Type.OutQuint)
+            anim.setEasingCurve(QEasingCurve.Type.OutCirc)
 
             def on_spring_done():
                 if self.anim_token != token:
@@ -1660,7 +1660,7 @@ class YuriUIWindow(QMainWindow):
         anim.setDuration(280)
         anim.setStartValue(cur.geometry())
         anim.setEndValue(self.last_origin_rect)
-        anim.setEasingCurve(QEasingCurve.Type.OutQuart)
+        anim.setEasingCurve(QEasingCurve.Type.OutCirc)
 
         def finish_close():
             if self.anim_token != token:

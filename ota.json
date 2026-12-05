@@ -1,5 +1,5 @@
 {
-  "version": "3.2.8",
-  "changelog": "Исправлено кэширование и гонка потоков при проверке обновлений OTA",
+  "version": "3.2.9",
+  "changelog": "Анимации открытия и закрытия переведены на OutCirc",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
