@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.6"
+YURIUI_VERSION = "3.2.7"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1500,21 +1500,26 @@ class YuriUIWindow(QMainWindow):
             "app": self.app_view,
         }
         target = views[view_name]
+        target.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
         for k, v in views.items():
             if k not in (view_name, "home"):
+                v.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
                 v.hide()
-
-        if view_name == "settings":
-            self.refresh_settings_apps()
-        if self.last_store_items:
-            self._render_store_list()
-        elif view_name == "store":
-            self.fetch_github_store()
 
         # Catch mid-flight animation if re-opening the same view/app while it is opening or closing
         same_view = (self.current_view == view_name or self.closing_view == view_name)
         same_app = (view_name != "app") or (app_id and (app_id == self.current_app_id or app_id == self.closing_app_id))
-        if same_view and same_app and target.isVisible():
+        catching = bool(same_view and same_app and target.isVisible())
+
+        if view_name == "settings" and not catching:
+            self.refresh_settings_apps()
+        if not catching:
+            if self.last_store_items:
+                self._render_store_list()
+            elif view_name == "store":
+                self.fetch_github_store()
+
+        if catching:
             start_geo = target.geometry()
         else:
             start_geo = self._source_rect_for_widget(source_widget)
@@ -1538,17 +1543,16 @@ class YuriUIWindow(QMainWindow):
         self.toast_banner.raise_()
 
         anim = QPropertyAnimation(target, b"geometry", self)
-        anim.setDuration(380)
+        anim.setDuration(340)
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
-        curve = QEasingCurve(QEasingCurve.Type.OutBack)
-        curve.setOvershoot(0.45)
-        anim.setEasingCurve(curve)
+        anim.setEasingCurve(QEasingCurve.Type.OutQuint)
 
         def on_open_done():
             if self.anim_token != token:
                 return
             target.setGeometry(end_geo)
+            target.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
             self.status_bar.raise_()
             self.gesture_pill.raise_()
             if target.layout():
@@ -1609,12 +1613,10 @@ class YuriUIWindow(QMainWindow):
             token = self.anim_token
             end_geo = QRect(0, 40, self.W, self.H - 68)
             anim = QPropertyAnimation(cur, b"geometry", self)
-            anim.setDuration(300)
+            anim.setDuration(280)
             anim.setStartValue(cur.geometry())
             anim.setEndValue(end_geo)
-            curve = QEasingCurve(QEasingCurve.Type.OutBack)
-            curve.setOvershoot(0.65)
-            anim.setEasingCurve(curve)
+            anim.setEasingCurve(QEasingCurve.Type.OutQuint)
 
             def on_spring_done():
                 if self.anim_token != token:
@@ -1647,19 +1649,22 @@ class YuriUIWindow(QMainWindow):
         self.current_view = "home"
         self.current_app_id = ""
 
+        # Allow taps on Home icons (including the closing icon) to pass straight through!
+        cur.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         cur.setMinimumSize(0, 0)
         if cur.layout():
             cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetNoConstraint)
 
         anim = QPropertyAnimation(cur, b"geometry", self)
-        anim.setDuration(260)
+        anim.setDuration(280)
         anim.setStartValue(cur.geometry())
         anim.setEndValue(self.last_origin_rect)
-        anim.setEasingCurve(QEasingCurve.Type.OutQuint)
+        anim.setEasingCurve(QEasingCurve.Type.OutQuart)
 
         def finish_close():
             if self.anim_token != token:
                 return
+            cur.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
             cur.hide()
             if cur is self.app_view:
                 self.webview.setHtml("")
@@ -1885,6 +1890,10 @@ class YuriUIWindow(QMainWindow):
             self.native_widget = None
 
     def launch_app(self, app_info: dict, source_widget: QWidget | None = None):
+        aid = str(app_info.get("id", ""))
+        if self.closing_view == "app" and aid and aid == self.closing_app_id and self.app_view.isVisible():
+            self.animate_to_view("app", source_widget, app_id=aid)
+            return
         self._clear_native_widget()
         code = app_info.get("html", "")
         is_qt6 = app_info.get("type") == "qt6" or "class YuriApp" in code
