@@ -1,5 +1,5 @@
 {
-  "version": "3.2.19",
-  "changelog": "Более плавные анимации (500ms/360ms) и динамический баунс при закрытии от силы свайпа",
+  "version": "3.2.20",
+  "changelog": "Смягчён баунс (0.12-0.45) и добавлена синхронная иконка, плавно едущая с окном без залипаний",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
