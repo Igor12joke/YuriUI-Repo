@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.7"
+YURIUI_VERSION = "3.2.8"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -457,7 +457,7 @@ class GitHubCatalogWorker(QThread):
             self.finished_catalog.emit([], "Репозиторий ещё не привязан (задай STORE_GITHUB_REPO в main.py)")
             return
         items = []
-        for branch in ("main", "master"):
+        for branch in ("master", "main"):
             try:
                 data = self._fetch_json(f"https://raw.githubusercontent.com/{self.repo}/{branch}/store.json")
                 if isinstance(data, list):
@@ -535,10 +535,10 @@ class OtaCheckWorker(QThread):
         if not self.repo or self.repo == "OWNER/REPO" or "/" not in self.repo:
             self.finished_check.emit({}, "OTA репо не задан (OTA_GITHUB_REPO в main.py)")
             return
-        for branch in ("main", "master"):
-            url = f"https://raw.githubusercontent.com/{self.repo}/{branch}/ota.json"
+        for branch in ("master", "main"):
+            url = f"https://raw.githubusercontent.com/{self.repo}/{branch}/ota.json?t={int(time.time())}"
             try:
-                req = urllib.request.Request(url, headers={"User-Agent": "YuriUI-OTA/3.0"})
+                req = urllib.request.Request(url, headers={"User-Agent": "YuriUI-OTA/3.0", "Cache-Control": "no-cache", "Pragma": "no-cache"})
                 with urllib.request.urlopen(req, timeout=10) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                 if isinstance(data, dict) and data.get("version") and data.get("download_url"):
@@ -559,7 +559,8 @@ class OtaInstallWorker(QThread):
 
     def run(self):
         try:
-            req = urllib.request.Request(self.download_url, headers={"User-Agent": "YuriUI-OTA/3.0"})
+            dl_u = self.download_url + ("&" if "?" in self.download_url else "?") + f"t={int(time.time())}"
+            req = urllib.request.Request(dl_u, headers={"User-Agent": "YuriUI-OTA/3.0", "Cache-Control": "no-cache"})
             with urllib.request.urlopen(req, timeout=30) as resp:
                 payload = resp.read()
             main_file = self.target_dir / "main.py"
@@ -1708,6 +1709,11 @@ class YuriUIWindow(QMainWindow):
         self.clock_lbl.setText(time.strftime(fmt))
 
     def check_ota_update(self):
+        if getattr(self, "_ota_checking", False):
+            return
+        self._ota_checking = True
+        self.pending_ota_url = ""
+        self.btn_ota_check.setEnabled(False)
         self.ota_status_lbl.setText(self.tr("ota_checking"))
         self.btn_ota_install.setVisible(False)
         w = OtaCheckWorker(OTA_GITHUB_REPO)
@@ -1717,6 +1723,8 @@ class YuriUIWindow(QMainWindow):
         w.start()
 
     def on_ota_checked(self, data: dict, err: str):
+        self._ota_checking = False
+        self.btn_ota_check.setEnabled(True)
         if err:
             self.ota_status_lbl.setText(err)
             return
