@@ -55,7 +55,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.42"
+YURIUI_VERSION = "3.2.43"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -3921,7 +3921,7 @@ class YuriUIWindow(QMainWindow):
 
     def refresh_apps_grid(self):
         apps = self.state.get("apps", [])
-        per_page = 24  # 4 columns x 6 rows
+        per_page = 20  # 4 columns x 5 rows
         total_pages = max(1, (len(apps) + per_page - 1) // per_page)
         compact = self.H < 680
         bsz = 53 if compact else 64
@@ -3935,7 +3935,7 @@ class YuriUIWindow(QMainWindow):
             grid = QGridLayout(page_w)
             grid.setContentsMargins(2, 4, 2, 4)
             grid.setHorizontalSpacing(6)
-            grid.setVerticalSpacing(0 if compact else 1)
+            grid.setVerticalSpacing(4 if compact else 6)
             grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
 
             chunk = apps[p_idx * per_page : (p_idx + 1) * per_page]

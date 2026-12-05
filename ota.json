@@ -1,5 +1,5 @@
 {
-  "version": "3.2.42",
-  "changelog": "Подписи под иконками опущены на 5px ниже",
+  "version": "3.2.43",
+  "changelog": "Возвращена сетка 4x5 (20 приложений на страницу) с крупными иконками и отступом текста",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
