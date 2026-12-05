@@ -1,5 +1,5 @@
 {
-  "version": "3.2.5",
-  "changelog": "Выровнены подписи иконок строго по центру по оси X",
+  "version": "3.2.6",
+  "changelog": "Прерываемые (interruptible) анимации запуска и закрытия программ в стиле HyperOS",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }

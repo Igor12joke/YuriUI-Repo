@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.5"
+YURIUI_VERSION = "3.2.6"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -732,6 +732,11 @@ class YuriUIWindow(QMainWindow):
         self.active_anims = []
         self.cc_open = False
         self.current_view = "home"
+        self.closing_view = ""
+        self.current_app_id = ""
+        self.closing_app_id = ""
+        self.drag_base_geo = None
+        self.anim_token = 0
         self.workers = []
         self.last_store_items = []
         self.pending_ota_url = ""
@@ -1472,19 +1477,20 @@ class YuriUIWindow(QMainWindow):
         return views.get(self.current_view)
 
     def _stop_view_anim(self):
-        for a_name in ("view_anim",):
-            a = getattr(self, a_name, None)
-            if a is not None:
-                try:
-                    a.stop()
-                except Exception:
-                    pass
-                setattr(self, a_name, None)
+        self.anim_token += 1
+        a = getattr(self, "view_anim", None)
+        if a is not None:
+            try:
+                a.stop()
+            except Exception:
+                pass
+            self.view_anim = None
 
-    def animate_to_view(self, view_name: str, source_widget: QWidget | None = None):
+    def animate_to_view(self, view_name: str, source_widget: QWidget | None = None, app_id: str = ""):
         if self.cc_open:
             self.close_cc()
         self._stop_view_anim()
+        token = self.anim_token
 
         views = {
             "home": self.home_view,
@@ -1505,18 +1511,25 @@ class YuriUIWindow(QMainWindow):
         elif view_name == "store":
             self.fetch_github_store()
 
-        if self.current_view == view_name and target.isVisible():
+        # Catch mid-flight animation if re-opening the same view/app while it is opening or closing
+        same_view = (self.current_view == view_name or self.closing_view == view_name)
+        same_app = (view_name != "app") or (app_id and (app_id == self.current_app_id or app_id == self.closing_app_id))
+        if same_view and same_app and target.isVisible():
             start_geo = target.geometry()
         else:
             start_geo = self._source_rect_for_widget(source_widget)
             self.last_origin_rect = start_geo
 
+        self.closing_view = ""
+        self.closing_app_id = ""
         self.current_view = view_name
+        if view_name == "app":
+            self.current_app_id = app_id
         end_geo = QRect(0, 40, self.W, self.H - 68)
 
         target.setMinimumSize(0, 0)
         if target.layout():
-            target.layout().setSizeConstraint(target.layout().SizeConstraint.SetDefaultConstraint)
+            target.layout().setSizeConstraint(target.layout().SizeConstraint.SetNoConstraint)
         target.setGeometry(start_geo)
         target.show()
         target.raise_()
@@ -1525,31 +1538,39 @@ class YuriUIWindow(QMainWindow):
         self.toast_banner.raise_()
 
         anim = QPropertyAnimation(target, b"geometry", self)
-        anim.setDuration(360)
+        anim.setDuration(380)
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
         curve = QEasingCurve(QEasingCurve.Type.OutBack)
         curve.setOvershoot(0.45)
         anim.setEasingCurve(curve)
+
         def on_open_done():
+            if self.anim_token != token:
+                return
             target.setGeometry(end_geo)
             self.status_bar.raise_()
             self.gesture_pill.raise_()
             if target.layout():
+                target.layout().setSizeConstraint(target.layout().SizeConstraint.SetDefaultConstraint)
                 target.layout().activate()
             if target is self.app_view and self.native_widget is None:
                 self.webview.setGeometry(0, 0, target.width(), target.height())
                 self.webview.update()
             if self.view_anim is anim:
                 self.view_anim = None
+
         anim.finished.connect(on_open_done)
         self.view_anim = anim
         anim.start()
 
     def on_pill_start(self):
         if self.cc_open or self.current_view == "home":
+            self.drag_base_geo = None
             return
         self._stop_view_anim()
+        cur = self._active_target_widget()
+        self.drag_base_geo = cur.geometry() if cur else None
 
     def on_pill_move(self, dx: float, dy: float):
         if self.cc_open or self.current_view == "home":
@@ -1557,41 +1578,48 @@ class YuriUIWindow(QMainWindow):
         cur = self._active_target_widget()
         if not cur:
             return
+        base = self.drag_base_geo or cur.geometry()
         cur.setMinimumSize(0, 0)
         if cur.layout():
             cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetNoConstraint)
         progress = max(0.0, min(1.0, dy / 320.0))
         scale = 1.0 - progress * 0.55
-        nw = max(90, int(self.W * scale))
-        nh = max(140, int((self.H - 68) * scale))
-        cx = int(self.W / 2 + dx * 0.85)
-        cy = int(40 + (self.H - 68) / 2 - dy * 0.72)
+        nw = max(90, int(base.width() * scale))
+        nh = max(140, int(base.height() * scale))
+        cx = int(base.center().x() + dx * 0.85)
+        cy = int(base.center().y() - dy * 0.72)
         nx = max(-40, min(self.W - nw + 40, cx - nw // 2))
         ny = max(42, min(self.H - 90, cy - nh // 2))
         cur.setGeometry(nx, ny, nw, nh)
 
     def on_pill_end(self, dx: float, dy: float):
+        self.drag_base_geo = None
         if self.cc_open:
             self.close_cc()
             return
         if self.current_view == "home":
             return
-        if dy > 65 or (abs(dx) < 8 and abs(dy) <= 8):
+        if dy > 55 or (abs(dx) < 8 and abs(dy) <= 8):
             self.gesture_go_home()
         else:
             cur = self._active_target_widget()
             if not cur:
                 return
             self._stop_view_anim()
+            token = self.anim_token
+            end_geo = QRect(0, 40, self.W, self.H - 68)
             anim = QPropertyAnimation(cur, b"geometry", self)
             anim.setDuration(300)
             anim.setStartValue(cur.geometry())
-            anim.setEndValue(QRect(0, 40, self.W, self.H - 68))
+            anim.setEndValue(end_geo)
             curve = QEasingCurve(QEasingCurve.Type.OutBack)
             curve.setOvershoot(0.65)
             anim.setEasingCurve(curve)
 
             def on_spring_done():
+                if self.anim_token != token:
+                    return
+                cur.setGeometry(end_geo)
                 if cur.layout():
                     cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetDefaultConstraint)
                     cur.layout().activate()
@@ -1612,6 +1640,12 @@ class YuriUIWindow(QMainWindow):
         if not cur:
             return
         self._stop_view_anim()
+        token = self.anim_token
+
+        self.closing_view = self.current_view
+        self.closing_app_id = self.current_app_id
+        self.current_view = "home"
+        self.current_app_id = ""
 
         cur.setMinimumSize(0, 0)
         if cur.layout():
@@ -1624,12 +1658,15 @@ class YuriUIWindow(QMainWindow):
         anim.setEasingCurve(QEasingCurve.Type.OutQuint)
 
         def finish_close():
+            if self.anim_token != token:
+                return
             cur.hide()
             if cur is self.app_view:
                 self.webview.setHtml("")
                 self._clear_native_widget()
+            self.closing_view = ""
+            self.closing_app_id = ""
             self.home_view.show()
-            self.current_view = "home"
             if self.view_anim is anim:
                 self.view_anim = None
 
@@ -1860,7 +1897,7 @@ class YuriUIWindow(QMainWindow):
                 if cls:
                     self.native_widget = cls(YuriNativeAPI(self), self.app_view)
                     self.app_layout.addWidget(self.native_widget)
-                    self.animate_to_view("app", source_widget)
+                    self.animate_to_view("app", source_widget, app_id=str(app_info.get("id", "")))
                     return
             except Exception as exc:
                 self.show_toast("YuriUI", self.tr("qt6_err", err=exc))
@@ -1869,7 +1906,7 @@ class YuriUIWindow(QMainWindow):
         inject = f"<script>{BRIDGE_PRELOAD_JS}</script>"
         html = code.replace("<head>", "<head>" + inject, 1) if "<head>" in code else (inject + code)
         self.webview.setHtml(html)
-        self.animate_to_view("app", source_widget)
+        self.animate_to_view("app", source_widget, app_id=str(app_info.get("id", "")))
 
 
 if __name__ == "__main__":
