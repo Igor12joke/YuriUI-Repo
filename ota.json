@@ -1,5 +1,5 @@
 {
-  "version": "3.2.21",
-  "changelog": "Новые 2-экранные Настройки (About, Languages, Apps, Control Center, Lock Screen) и большая титулка YuriUI с единой кнопкой Обновить",
+  "version": "3.2.22",
+  "changelog": "В Про систему добавлены карточки характеристик (Python, YuriUI, Kernel, RAM, Disk) вместо старых полей",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }

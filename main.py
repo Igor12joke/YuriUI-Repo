@@ -1,6 +1,8 @@
 import json
 import os
+import platform
 import random
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -45,7 +47,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.21"
+YURIUI_VERSION = "3.2.22"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -362,6 +364,57 @@ ICONS_DIR = DATA_DIR / "icons"
 SKINS_DIR = DATA_DIR / "skins"
 STATE_FILE = DATA_DIR / "state.json"
 
+
+
+def get_system_specs(base_dir: Path) -> dict:
+    py_ver = platform.python_version()
+    kern = platform.release()
+    if len(kern) > 22:
+        kern = kern[:20] + ".."
+    ram_str = "N/A"
+    try:
+        if os.path.exists("/proc/meminfo"):
+            with open("/proc/meminfo", "r", encoding="utf-8") as f:
+                for line in f:
+                    if line.startswith("MemTotal:"):
+                        kb = int(line.split()[1])
+                        ram_str = f"{kb / (1024 * 1024):.1f} GB"
+                        break
+        elif sys.platform.startswith("win"):
+            import ctypes
+            class MEMSTAT(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", ctypes.c_ulong),
+                    ("dwMemoryLoad", ctypes.c_ulong),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("sullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+            ms = MEMSTAT()
+            ms.dwLength = ctypes.sizeof(MEMSTAT)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms)):
+                ram_str = f"{ms.ullTotalPhys / (1024 ** 3):.1f} GB"
+    except Exception:
+        pass
+    disk_str = "N/A"
+    try:
+        du = shutil.disk_usage(str(base_dir))
+        used_g = du.used / (1024 ** 3)
+        tot_g = du.total / (1024 ** 3)
+        disk_str = f"{used_g:.0f} / {tot_g:.0f} GB"
+    except Exception:
+        pass
+    return {
+        "python": py_ver,
+        "yuriui": YURIUI_VERSION,
+        "kernel": kern,
+        "ram": ram_str,
+        "disk": disk_str,
+    }
 
 def load_state() -> dict:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -1020,11 +1073,7 @@ class YuriUIWindow(QMainWindow):
         for lbl, k in zip(self.set_sub_hdrs, menu_keys):
             lbl.setText(self.tr(k))
 
-        self.about_ver_lbl.setText(self.tr("about_ver", ver=YURIUI_VERSION))
-        self.about_res_lbl.setText(self.tr("about_res", w=self.W, h=self.H))
         self._refresh_ota_button()
-        if not self.pending_ota_url and not getattr(self, "_ota_checking", False):
-            self.ota_status_lbl.setText(self.tr("ota_current", ver=YURIUI_VERSION))
 
         self.lang_title_lbl.setText(self.tr("lang_label"))
         self.btn_clock.setText(
@@ -1365,33 +1414,42 @@ class YuriUIWindow(QMainWindow):
         h_lay.addStretch()
         self.settings_stack.addWidget(home_page)
 
-        # === Page 1: About (Big YuriUI Title + 1 bottom button Check/Update) ===
+        # === Page 1: About (Big YuriUI Title + 5 Filled Spec Cards + 1 bottom button) ===
         p_about, ab_lay = self._make_settings_subpage("set_about")
-        ab_lay.addSpacing(8)
+        ab_lay.addSpacing(4)
 
-        hero = QFrame()
-        hero.setStyleSheet("background: rgba(255,255,255,0.14); border-radius: 24px;")
-        hr_lay = QVBoxLayout(hero)
-        hr_lay.setContentsMargins(20, 26, 20, 22)
-        hr_lay.setSpacing(6)
         big_title = QLabel("YuriUI")
         big_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        big_title.setStyleSheet("font-size: 40px; font-weight: bold; color: #ff6b57; background: transparent;")
-        self.about_ver_lbl = QLabel(f"OS V{YURIUI_VERSION}")
-        self.about_ver_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.about_ver_lbl.setStyleSheet("font-size: 14px; font-weight: bold; opacity: 0.85; background: transparent;")
-        self.about_res_lbl = QLabel(f"{self.W} x {self.H}")
-        self.about_res_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.about_res_lbl.setStyleSheet("font-size: 12px; opacity: 0.7; background: transparent;")
-        hr_lay.addWidget(big_title)
-        hr_lay.addWidget(self.about_ver_lbl)
-        hr_lay.addWidget(self.about_res_lbl)
-        ab_lay.addWidget(hero)
+        big_title.setStyleSheet("font-size: 42px; font-weight: bold; color: #ff6b57; background: transparent; padding: 6px 0;")
+        ab_lay.addWidget(big_title)
 
-        self.ota_status_lbl = QLabel(f"Текущая версия: {YURIUI_VERSION}")
+        specs = get_system_specs(BASE_DIR)
+        spec_rows = [
+            ("Python Version :", specs["python"]),
+            ("YuriUI Version :", specs["yuriui"]),
+            ("Kernel Version :", specs["kernel"]),
+            ("RAM :", specs["ram"]),
+            ("Disk Capacity :", specs["disk"]),
+        ]
+        for s_lbl, s_val in spec_rows:
+            card = QFrame()
+            card.setFixedHeight(44)
+            card.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 15px;")
+            c_lay = QHBoxLayout(card)
+            c_lay.setContentsMargins(14, 0, 14, 0)
+            k_w = QLabel(s_lbl)
+            k_w.setStyleSheet("font-size: 13px; font-weight: bold; opacity: 0.85; background: transparent;")
+            v_w = QLabel(s_val)
+            v_w.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            v_w.setStyleSheet("font-size: 13px; font-weight: bold; background: transparent;")
+            c_lay.addWidget(k_w)
+            c_lay.addWidget(v_w, 1)
+            ab_lay.addWidget(card)
+
+        self.ota_status_lbl = QLabel("")
         self.ota_status_lbl.setWordWrap(True)
         self.ota_status_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.ota_status_lbl.setStyleSheet("font-size: 13px; background: transparent; padding: 6px;")
+        self.ota_status_lbl.setStyleSheet("font-size: 12px; background: transparent; padding: 4px;")
         ab_lay.addWidget(self.ota_status_lbl)
         ab_lay.addStretch()
 
