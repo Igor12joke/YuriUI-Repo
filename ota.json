@@ -1,5 +1,5 @@
 {
-  "version": "3.2.24",
-  "changelog": "Независимые параллельные окна для всех установленных программ (можно закрыть одну и сразу открыть другую в параллель)",
+  "version": "3.2.25",
+  "changelog": "Безопасные отступы интерфейса под статус-баром и жест-полосой + Notification Center (шторка уведомлений от часов)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }

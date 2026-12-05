@@ -47,7 +47,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.24"
+YURIUI_VERSION = "3.2.25"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -122,6 +122,9 @@ I18N = {
         "lock_style": "Часы на блокировке: {val}",
         "lock_center": "По центру",
         "lock_top": "Сверху",
+        "nc_title": "Уведомления",
+        "nc_clear": "Очистить",
+        "nc_empty": "Нет новых уведомлений",
     },
     "uk": {
         "tab_general": "Загальні",
@@ -191,6 +194,9 @@ I18N = {
         "lock_style": "Годинник блокування: {val}",
         "lock_center": "По центру",
         "lock_top": "Зверху",
+        "nc_title": "Сповіщення",
+        "nc_clear": "Очистити",
+        "nc_empty": "Немає нових сповіщень",
     },
     "en": {
         "tab_general": "General",
@@ -260,6 +266,9 @@ I18N = {
         "lock_style": "Lock Clock: {val}",
         "lock_center": "Centered",
         "lock_top": "Top",
+        "nc_title": "Notifications",
+        "nc_clear": "Clear",
+        "nc_empty": "No notifications",
     },
 }
 
@@ -796,10 +805,10 @@ class BlurredControlCenter(QWidget):
 
 
 class BatteryHandle(QLabel):
-    """Иконка батарейки в углу — потяни вниз (или нажми), чтобы открыть шторку."""
+    """Иконка в статус-баре — потяни вниз (или нажми), чтобы открыть шторку."""
 
-    def __init__(self, on_pull_open, on_pull_close, is_open_fn, parent=None):
-        super().__init__("100", parent)
+    def __init__(self, on_pull_open, on_pull_close, is_open_fn, parent=None, text="100"):
+        super().__init__(text, parent)
         self.on_pull_open = on_pull_open
         self.on_pull_close = on_pull_close
         self.is_open_fn = is_open_fn
@@ -892,6 +901,8 @@ class YuriUIWindow(QMainWindow):
         self.setCentralWidget(self.canvas)
         self.active_anims = []
         self.cc_open = False
+        self.nc_open = False
+        self.notifications = []
         self.current_view = "home"
         self.closing_view = ""
         self.current_app_id = ""
@@ -946,13 +957,22 @@ class YuriUIWindow(QMainWindow):
         self.cc_overlay.mousePressEvent = lambda e: self.close_cc()
         self.build_control_center()
 
+        # Blurred Notification Center Overlay (pulls down from Clock)
+        self.nc_overlay = BlurredControlCenter(self.canvas)
+        self.nc_overlay.setGeometry(0, 0, self.W, self.H)
+        self.nc_overlay.hide()
+        self.nc_opacity = QGraphicsOpacityEffect(self.nc_overlay)
+        self.nc_overlay.setGraphicsEffect(self.nc_opacity)
+        self.nc_overlay.mousePressEvent = lambda e: self.close_nc()
+        self.build_notification_center()
+
         # Status Bar
         self.status_bar = QFrame(self.canvas)
         self.status_bar.setStyleSheet("background: transparent;")
         self.status_bar.setGeometry(0, 0, self.W, 40)
         sb_lay = QHBoxLayout(self.status_bar)
         sb_lay.setContentsMargins(18, 8, 18, 4)
-        self.clock_lbl = QLabel("21:45")
+        self.clock_lbl = BatteryHandle(self.open_nc, self.close_nc, lambda: self.nc_open, self.status_bar, text="21:45")
         self.clock_lbl.setFont(QFont("Sans", 12, QFont.Weight.Bold))
 
         self.bat_lbl = BatteryHandle(self.open_cc, self.close_cc, lambda: self.cc_open, self.status_bar)
@@ -1114,6 +1134,10 @@ class YuriUIWindow(QMainWindow):
         cc_keys = ["cc_wifi", "cc_store", "cc_theme"]
         for (btn, _), k in zip(self.cc_tiles, cc_keys):
             btn.setText(self.tr(k))
+        self.nc_title_lbl.setText(self.tr("nc_title"))
+        self.nc_clear_btn.setText(self.tr("nc_clear"))
+        if self.nc_open:
+            self.refresh_notification_center()
 
     def build_home_view(self):
         lay = QVBoxLayout(self.home_view)
@@ -1160,7 +1184,7 @@ class YuriUIWindow(QMainWindow):
 
     def build_store_view(self):
         lay = QVBoxLayout(self.store_view)
-        lay.setContentsMargins(18, 48, 18, 34)
+        lay.setContentsMargins(18, 48, 18, 42)
         lay.setSpacing(12)
 
         top = QHBoxLayout()
@@ -1317,7 +1341,7 @@ class YuriUIWindow(QMainWindow):
 
     def build_wallet_view(self):
         lay = QVBoxLayout(self.wallet_view)
-        lay.setContentsMargins(24, 54, 24, 34)
+        lay.setContentsMargins(24, 54, 24, 42)
         lay.setSpacing(14)
 
         self.wallet_card_lbl = QLabel()
@@ -1380,7 +1404,7 @@ class YuriUIWindow(QMainWindow):
 
     def build_settings_view(self):
         lay = QVBoxLayout(self.settings_view)
-        lay.setContentsMargins(18, 48, 18, 34)
+        lay.setContentsMargins(18, 48, 18, 42)
         lay.setSpacing(10)
 
         self.settings_stack = QStackedWidget()
@@ -1714,6 +1738,154 @@ class YuriUIWindow(QMainWindow):
         self.native_widget = None
         self.app_layout.addWidget(self.webview)
 
+    def build_notification_center(self):
+        self.nc_panel = QFrame(self.nc_overlay)
+        self.nc_panel.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 26px;")
+        p_lay = QVBoxLayout(self.nc_panel)
+        p_lay.setContentsMargins(16, 16, 16, 16)
+        p_lay.setSpacing(10)
+
+        top = QHBoxLayout()
+        self.nc_title_lbl = QLabel("Уведомления")
+        self.nc_title_lbl.setFont(QFont("Sans", 17, QFont.Weight.Bold))
+        self.nc_title_lbl.setStyleSheet("color: #fff; background: transparent;")
+        self.nc_clear_btn = QPushButton("Очистить")
+        self.nc_clear_btn.setFixedHeight(32)
+        self.nc_clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.nc_clear_btn.setStyleSheet("background: rgba(255,255,255,0.22); color: #fff; border-radius: 12px; padding: 0 12px; font-weight: bold;")
+        self.nc_clear_btn.clicked.connect(self.clear_notifications)
+        top.addWidget(self.nc_title_lbl)
+        top.addStretch()
+        top.addWidget(self.nc_clear_btn)
+        p_lay.addLayout(top)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setStyleSheet("background: transparent;")
+        list_w = QWidget()
+        list_w.setStyleSheet("background: transparent;")
+        self.nc_list_lay = QVBoxLayout(list_w)
+        self.nc_list_lay.setSpacing(8)
+        self.nc_list_lay.setAlignment(Qt.AlignmentFlag.AlignTop)
+        scroll.setWidget(list_w)
+        p_lay.addWidget(scroll, 1)
+
+        self.nc_target_rect = QRect(18, 56, self.W - 36, self.H - 120)
+        self.nc_panel.setGeometry(self.nc_target_rect)
+
+    def clear_notifications(self):
+        self.notifications.clear()
+        self.refresh_notification_center()
+
+    def refresh_notification_center(self):
+        while self.nc_list_lay.count():
+            it = self.nc_list_lay.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        if not self.notifications:
+            empty = QLabel(self.tr("nc_empty"))
+            empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            empty.setStyleSheet("color: rgba(255,255,255,0.72); font-size: 13px; padding: 28px 0; background: transparent;")
+            self.nc_list_lay.addWidget(empty)
+            return
+        for item in self.notifications:
+            card = QFrame()
+            card.setStyleSheet("background: rgba(20,24,36,0.68); border-radius: 16px;")
+            c_lay = QVBoxLayout(card)
+            c_lay.setContentsMargins(12, 10, 12, 10)
+            c_lay.setSpacing(4)
+            hdr = QHBoxLayout()
+            s_lbl = QLabel(item["sender"])
+            s_lbl.setStyleSheet("color: #38e2c7; font-size: 12px; font-weight: bold; background: transparent;")
+            t_lbl = QLabel(item["time"])
+            t_lbl.setStyleSheet("color: rgba(255,255,255,0.65); font-size: 11px; background: transparent;")
+            hdr.addWidget(s_lbl)
+            hdr.addStretch()
+            hdr.addWidget(t_lbl)
+            b_lbl = QLabel(item["text"])
+            b_lbl.setWordWrap(True)
+            b_lbl.setStyleSheet("color: #f3f6ff; font-size: 13px; background: transparent;")
+            c_lay.addLayout(hdr)
+            c_lay.addWidget(b_lbl)
+            self.nc_list_lay.addWidget(card)
+
+    def _clock_origin_rect(self) -> QRect:
+        pos = self.clock_lbl.mapTo(self.canvas, QPoint(0, 0))
+        return QRect(pos.x(), pos.y(), max(40, self.clock_lbl.width()), max(24, self.clock_lbl.height()))
+
+    def open_nc(self):
+        if self.nc_open:
+            return
+        if self.cc_open:
+            self.close_cc()
+        if self.nc_open:
+            self.close_nc()
+        self.nc_open = True
+        self.refresh_notification_center()
+        self.nc_overlay.hide()
+        snap = self.canvas.grab()
+        self.nc_overlay.set_blur_snapshot(snap)
+
+        self.nc_overlay.show()
+        self.nc_overlay.raise_()
+        self.status_bar.raise_()
+        self.gesture_pill.raise_()
+
+        origin = self._clock_origin_rect()
+        self.nc_panel.setGeometry(origin)
+        grp = QParallelAnimationGroup(self)
+
+        fade = QPropertyAnimation(self.nc_opacity, b"opacity")
+        fade.setDuration(300)
+        fade.setStartValue(0.0)
+        fade.setEndValue(1.0)
+        fade.setEasingCurve(QEasingCurve.Type.OutCirc)
+        grp.addAnimation(fade)
+
+        anim = QPropertyAnimation(self.nc_panel, b"geometry")
+        anim.setDuration(400)
+        anim.setStartValue(origin)
+        anim.setEndValue(self.nc_target_rect)
+        anim.setEasingCurve(QEasingCurve.Type.OutCirc)
+        grp.addAnimation(anim)
+
+        self.active_anims.append(grp)
+        grp.finished.connect(lambda: self.active_anims.remove(grp) if grp in self.active_anims else None)
+        grp.start()
+
+    def close_nc(self):
+        if not self.nc_open:
+            return
+        self.nc_open = False
+        origin = self._clock_origin_rect()
+        grp = QParallelAnimationGroup(self)
+
+        fade = QPropertyAnimation(self.nc_opacity, b"opacity")
+        fade.setDuration(240)
+        fade.setStartValue(1.0)
+        fade.setEndValue(0.0)
+        fade.setEasingCurve(QEasingCurve.Type.OutCirc)
+        grp.addAnimation(fade)
+
+        anim = QPropertyAnimation(self.nc_panel, b"geometry")
+        anim.setDuration(260)
+        anim.setStartValue(self.nc_panel.geometry())
+        anim.setEndValue(origin)
+        anim.setEasingCurve(QEasingCurve.Type.OutCirc)
+        grp.addAnimation(anim)
+
+        def done():
+            if not self.nc_open:
+                self.nc_overlay.hide()
+            if grp in self.active_anims:
+                self.active_anims.remove(grp)
+
+        self.active_anims.append(grp)
+        grp.finished.connect(done)
+        grp.start()
+
     def build_control_center(self):
         # Плитки позиционируются абсолютно, чтобы красиво лететь из батарейки (Circ Out)
         self.cc_tiles = []
@@ -1739,6 +1911,8 @@ class YuriUIWindow(QMainWindow):
     def open_cc(self):
         if self.cc_open:
             return
+        if self.nc_open:
+            self.close_nc()
         self.cc_open = True
         # Снимаем кадр экрана для блюра перед показом шторки
         self.cc_overlay.hide()
@@ -1894,6 +2068,8 @@ class YuriUIWindow(QMainWindow):
     def animate_to_view(self, view_name: str, source_widget: QWidget | None = None, app_id: str = ""):
         if self.cc_open:
             self.close_cc()
+        if self.nc_open:
+            self.close_nc()
         # Only stop animation for THIS view_name — other closing views keep animating in parallel!
         self._stop_view_anim(view_name)
         token = self.view_tokens.get(view_name, 0)
@@ -1984,7 +2160,7 @@ class YuriUIWindow(QMainWindow):
         anim.start()
 
     def on_pill_start(self):
-        if self.cc_open or self.current_view == "home":
+        if self.cc_open or self.nc_open or self.current_view == "home":
             self.drag_base_geo = None
             return
         self._stop_view_anim(self.current_view)
@@ -1992,7 +2168,7 @@ class YuriUIWindow(QMainWindow):
         self.drag_base_geo = cur.geometry() if cur else None
 
     def on_pill_move(self, dx: float, dy: float):
-        if self.cc_open or self.current_view == "home":
+        if self.cc_open or self.nc_open or self.current_view == "home":
             return
         cur = self._active_target_widget()
         if not cur:
@@ -2019,6 +2195,8 @@ class YuriUIWindow(QMainWindow):
         self.drag_base_geo = None
         if self.cc_open:
             self.close_cc()
+        if self.nc_open:
+            self.close_nc()
             return
         if self.current_view == "home":
             return
@@ -2059,6 +2237,8 @@ class YuriUIWindow(QMainWindow):
     def gesture_go_home(self, overshoot: float = 0.18):
         if self.cc_open:
             self.close_cc()
+        if self.nc_open:
+            self.close_nc()
             return
         if self.current_view == "home":
             return
@@ -2113,6 +2293,10 @@ class YuriUIWindow(QMainWindow):
         anim.start()
 
     def show_toast(self, sender: str, text: str):
+        self.notifications.insert(0, {"sender": sender, "text": text, "time": time.strftime("%H:%M")})
+        self.notifications = self.notifications[:25]
+        if self.nc_open:
+            self.refresh_notification_center()
         self.toast_banner.setText(f"{sender}: {text}")
         self.toast_banner.raise_()
         a1 = QPropertyAnimation(self.toast_banner, b"pos", self)
@@ -2351,7 +2535,7 @@ class YuriUIWindow(QMainWindow):
         container.setGeometry(0, 0, self.W, self.H)
         container.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 0px; }} QLabel {{ background: transparent; color: {fg}; }}")
         c_lay = QVBoxLayout(container)
-        c_lay.setContentsMargins(0, 0, 0, 0)
+        c_lay.setContentsMargins(0, 42, 0, 40)
         container.hide()
 
         code_txt = app_info.get("html", "")
