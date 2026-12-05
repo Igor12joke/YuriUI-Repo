@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.18"
+YURIUI_VERSION = "3.2.19"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -729,6 +729,9 @@ class GesturePill(QFrame):
         self.on_drag_move = on_drag_move
         self.on_drag_end = on_drag_end
         self.start_pos = None
+        self.last_y = 0.0
+        self.last_t = 0.0
+        self.vel_y = 0.0
         self.setFixedHeight(38)
         self.setCursor(Qt.CursorShape.OpenHandCursor)
 
@@ -742,20 +745,31 @@ class GesturePill(QFrame):
 
     def mousePressEvent(self, event):
         self.start_pos = event.globalPosition()
+        self.last_y = self.start_pos.y()
+        self.last_t = time.monotonic()
+        self.vel_y = 0.0
         self.on_drag_start()
 
     def mouseMoveEvent(self, event):
         if self.start_pos is not None:
-            dx = event.globalPosition().x() - self.start_pos.x()
-            dy = self.start_pos.y() - event.globalPosition().y()
+            now = time.monotonic()
+            pos = event.globalPosition()
+            dt = max(0.008, now - self.last_t)
+            inst_v = (self.last_y - pos.y()) / dt
+            self.vel_y = self.vel_y * 0.55 + inst_v * 0.45
+            self.last_y = pos.y()
+            self.last_t = now
+            dx = pos.x() - self.start_pos.x()
+            dy = self.start_pos.y() - pos.y()
             self.on_drag_move(dx, dy)
 
     def mouseReleaseEvent(self, event):
         if self.start_pos is not None:
             dx = event.globalPosition().x() - self.start_pos.x()
             dy = self.start_pos.y() - event.globalPosition().y()
+            v = max(0.0, self.vel_y)
             self.start_pos = None
-            self.on_drag_end(dx, dy)
+            self.on_drag_end(dx, dy, v)
 
 
 class YuriUIWindow(QMainWindow):
@@ -1587,7 +1601,7 @@ class YuriUIWindow(QMainWindow):
 
         dist_ratio = min(1.0, max(0.35, (end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
         anim = QPropertyAnimation(target, b"geometry", self)
-        anim.setDuration(int(440 * dist_ratio))
+        anim.setDuration(int(500 * dist_ratio))
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
         anim.setEasingCurve(QEasingCurve.Type.OutExpo)
@@ -1643,15 +1657,17 @@ class YuriUIWindow(QMainWindow):
         ny = max(42, min(self.H - 90, cy - nh // 2))
         cur.setGeometry(nx, ny, nw, nh)
 
-    def on_pill_end(self, dx: float, dy: float):
+    def on_pill_end(self, dx: float, dy: float, vel_y: float = 0.0):
         self.drag_base_geo = None
         if self.cc_open:
             self.close_cc()
             return
         if self.current_view == "home":
             return
-        if dy > 75 or (abs(dx) < 8 and abs(dy) <= 8):
-            self.gesture_go_home()
+        if dy > 75 or vel_y > 420 or (abs(dx) < 8 and abs(dy) <= 8):
+            force = max(0.0, dy) + vel_y * 0.25
+            bounce = min(2.2, 0.35 + (force / 10.0) * 0.025)
+            self.gesture_go_home(overshoot=bounce)
         else:
             cur = self._active_target_widget()
             if not cur:
@@ -1679,7 +1695,7 @@ class YuriUIWindow(QMainWindow):
             self.view_anim = anim
             anim.start()
 
-    def gesture_go_home(self):
+    def gesture_go_home(self, overshoot: float = 0.45):
         if self.cc_open:
             self.close_cc()
             return
@@ -1703,9 +1719,9 @@ class YuriUIWindow(QMainWindow):
             cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetNoConstraint)
 
         close_curve = QEasingCurve(QEasingCurve.Type.OutBack)
-        close_curve.setOvershoot(0.55)
+        close_curve.setOvershoot(overshoot)
         anim = QPropertyAnimation(cur, b"geometry", self)
-        anim.setDuration(310)
+        anim.setDuration(360)
         anim.setStartValue(cur.geometry())
         anim.setEndValue(self.last_origin_rect)
         anim.setEasingCurve(close_curve)
