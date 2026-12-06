@@ -1,5 +1,5 @@
 {
-  "version": "3.2.49",
-  "changelog": "Фикс импорта QMessageBox для предупреждения античита",
+  "version": "3.2.50",
+  "changelog": "Опциональный WebEngine, чистый closeEvent для потоков, реальный Wi-Fi/BT через nmcli/bluetoothctl и детект обновлений в YuriStore",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }

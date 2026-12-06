@@ -32,8 +32,12 @@ from PyQt6.QtCore import (
     pyqtSlot,
 )
 from PyQt6.QtGui import QColor, QFont, QIcon, QKeyEvent, QPainter, QPainterPath, QPen, QPixmap
-from PyQt6.QtWebChannel import QWebChannel
-from PyQt6.QtWebEngineWidgets import QWebEngineView
+try:
+    from PyQt6.QtWebChannel import QWebChannel
+    from PyQt6.QtWebEngineWidgets import QWebEngineView
+except ImportError:
+    QWebChannel = None
+    QWebEngineView = None
 from PyQt6.QtWidgets import (
     QApplication,
     QDialog,
@@ -58,7 +62,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.49"
+YURIUI_VERSION = "3.2.50"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -98,6 +102,7 @@ I18N = {
         "store_installed_dot": "Установлено • ",
         "store_tap_details": "Нажми на имя для подробностей",
         "store_open": "Открыть",
+        "store_update": "Обновить",
         "store_install": "Установить",
         "store_reinstall": "Переустановить",
         "store_status_inst": "Статус: Установлено",
@@ -227,6 +232,7 @@ I18N = {
         "store_installed_dot": "Встановлено • ",
         "store_tap_details": "Натисни на назву для деталей",
         "store_open": "Відкрити",
+        "store_update": "Оновити",
         "store_install": "Встановити",
         "store_reinstall": "Перевстановити",
         "store_status_inst": "Статус: Встановлено",
@@ -356,6 +362,7 @@ I18N = {
         "store_installed_dot": "Installed • ",
         "store_tap_details": "Tap name for details",
         "store_open": "Open",
+        "store_update": "Update",
         "store_install": "Install",
         "store_reinstall": "Reinstall",
         "store_status_inst": "Status: Installed",
@@ -2386,10 +2393,18 @@ class YuriUIWindow(QMainWindow):
             info.addWidget(title_btn)
             info.addWidget(d_lbl)
 
-            if is_inst:
+            inst_app = installed_map.get(item["name"]) if is_inst else None
+            remote_ver = str(item.get("version", "")).strip()
+            local_ver = str(inst_app.get("version", "")).strip() if inst_app else ""
+            has_update = bool(is_inst and remote_ver and remote_ver != local_ver)
+            if has_update:
+                act_btn = QPushButton(self.tr("store_update"))
+                act_btn.setStyleSheet("background: #f59f00; color: #071514; border-radius: 12px; padding: 0 14px; font-weight: bold;")
+                act_btn.clicked.connect(lambda _, u=item["url"], n=item["name"], v=remote_ver: self.install_from_github(u, n, v))
+            elif is_inst:
                 act_btn = QPushButton(self.tr("store_open"))
                 act_btn.setStyleSheet("background: #4c66f5; color: #fff; border-radius: 12px; padding: 0 14px; font-weight: bold;")
-                act_btn.clicked.connect(lambda _, app_obj=installed_map[item["name"]], b=None: self.launch_app(app_obj, self.dock_store_btn))
+                act_btn.clicked.connect(lambda _, app_obj=inst_app, b=None: self.launch_app(app_obj, self.dock_store_btn))
             else:
                 act_btn = QPushButton(self.tr("store_install"))
                 act_btn.setStyleSheet("background: #18bfa5; color: #071514; border-radius: 12px; padding: 0 14px; font-weight: bold;")
@@ -2440,7 +2455,8 @@ class YuriUIWindow(QMainWindow):
         lay.addLayout(row)
         dlg.exec()
 
-    def install_from_github(self, url: str, name: str):
+    def install_from_github(self, url: str, name: str, version: str = ""):
+        self._pending_pkg_version = version
         self.show_toast("YuriStore", self.tr("store_downloading", name=name))
         worker = GitHubDownloadWorker(url, name)
         worker.finished_download.connect(self.on_github_downloaded)
@@ -3180,13 +3196,20 @@ class YuriUIWindow(QMainWindow):
     def build_app_view(self):
         self.app_layout = QVBoxLayout(self.app_view)
         self.app_layout.setContentsMargins(0, 0, 0, 0)
-        self.webview = QWebEngineView()
-        self.channel = QWebChannel(self.webview.page())
-        self.bridge = YuriBridge(self)
-        self.channel.registerObject("yuriBridge", self.bridge)
-        self.webview.page().setWebChannel(self.channel)
-        self.native_widget = None
-        self.app_layout.addWidget(self.webview)
+        if QWebEngineView is not None and QWebChannel is not None:
+            self.webview = QWebEngineView()
+            self.channel = QWebChannel(self.webview.page())
+            self.bridge = YuriBridge(self)
+            self.channel.registerObject("yuriBridge", self.bridge)
+            self.webview.page().setWebChannel(self.channel)
+            self.native_widget = None
+            self.app_layout.addWidget(self.webview)
+        else:
+            self.native_widget = None
+            self.webview = None
+            lbl = QLabel("PyQt6-WebEngine is not installed")
+            lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.app_layout.addWidget(lbl)
 
     def build_recents_view(self):
         self.rec_panel = QFrame(self.recents_overlay)
@@ -3624,14 +3647,28 @@ class YuriUIWindow(QMainWindow):
             b.setStyleSheet(off_css)
 
     def toggle_wifi(self):
-        self.state["wifi_on"] = not self.state.get("wifi_on", True)
+        nxt = not self.state.get("wifi_on", True)
+        self.state["wifi_on"] = nxt
         save_state(self.state)
         self._refresh_cc_styles()
+        if shutil.which("nmcli"):
+            try:
+                subprocess.Popen(["nmcli", "radio", "wifi", "on" if nxt else "off"],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except Exception:
+                pass
 
     def toggle_bt(self):
-        self.state["bt_on"] = not self.state.get("bt_on", False)
+        nxt = not self.state.get("bt_on", False)
+        self.state["bt_on"] = nxt
         save_state(self.state)
         self._refresh_cc_styles()
+        if shutil.which("bluetoothctl"):
+            try:
+                subprocess.Popen(["bluetoothctl", "power", "on" if nxt else "off"],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except Exception:
+                pass
 
     def toggle_dnd(self):
         self.state["dnd_on"] = not self.state.get("dnd_on", False)
@@ -4422,7 +4459,7 @@ class YuriUIWindow(QMainWindow):
                         icon_path = str(out_ic)
                         break
             self.state["apps"] = [a for a in self.state["apps"] if a["name"] != app_name]
-            self.state["apps"].append({"id": app_id, "name": app_name, "icon": icon_path, "type": app_type, "html": code})
+            self.state["apps"].append({"id": app_id, "name": app_name, "icon": icon_path, "type": app_type, "html": code, "version": getattr(self, "_pending_pkg_version", "")})
             save_state(self.state)
             self.refresh_apps_grid()
             self.show_toast("YuriStore", self.tr("store_installed_toast", name=app_name))
@@ -4576,6 +4613,10 @@ class YuriUIWindow(QMainWindow):
                 self.show_toast("YuriUI", self.tr("qt6_err", err=exc))
                 return
 
+        if QWebEngineView is None or QWebChannel is None:
+            container.deleteLater()
+            self.show_toast("YuriUI", "Install PyQt6-WebEngine for HTML apps")
+            return
         wv = QWebEngineView(container)
         ch = QWebChannel(wv.page())
         br = YuriBridge(self)
@@ -4591,6 +4632,20 @@ class YuriUIWindow(QMainWindow):
         self.app_views[vkey] = container
         self.app_meta[vkey] = {"info": app_info, "btn": source_widget}
         self.animate_to_view(vkey, source_widget, app_id=aid)
+
+    def closeEvent(self, event):
+        for vk in list(self.app_views.keys()):
+            try:
+                self.kill_app_instance(vk)
+            except Exception:
+                pass
+        for w in list(self.workers):
+            try:
+                w.quit()
+                w.wait(350)
+            except Exception:
+                pass
+        super().closeEvent(event)
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
