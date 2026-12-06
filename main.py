@@ -57,7 +57,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.47"
+YURIUI_VERSION = "3.2.48"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -187,6 +187,11 @@ I18N = {
         "wal_promo_bad": "Неверный промокод",
         "wal_ok": "Подтвердить",
         "wal_cancel": "Отмена",
+        "ac_title": "Античит YuriOS",
+        "ac_msg": "Обнаружено читерство ({reason})! Ваш баланс сброшен до 0 YP.",
+        "ac_r_tx": "слишком высокая транзакция",
+        "ac_r_sig": "подмена баланса в файле",
+        "ac_r_rec": "фальшивый игровой рекорд",
     },
     "uk": {
         "tab_general": "Загальні",
@@ -311,6 +316,11 @@ I18N = {
         "wal_promo_bad": "Невірний промокод",
         "wal_ok": "Підтвердити",
         "wal_cancel": "Скасувати",
+        "ac_title": "Античіт YuriOS",
+        "ac_msg": "Виявлено чітерство ({reason})! Ваш баланс скинуто до 0 YP.",
+        "ac_r_tx": "занадто висока транзакція",
+        "ac_r_sig": "підміна балансу у файлі",
+        "ac_r_rec": "фальшивий ігровий рекорд",
     },
     "en": {
         "tab_general": "General",
@@ -435,6 +445,11 @@ I18N = {
         "wal_promo_bad": "Invalid promo code",
         "wal_ok": "Confirm",
         "wal_cancel": "Cancel",
+        "ac_title": "YuriOS Anti-Cheat",
+        "ac_msg": "Cheating detected ({reason})! Your balance has been reset to 0 YP.",
+        "ac_r_tx": "suspiciously high transaction",
+        "ac_r_sig": "tampered balance signature",
+        "ac_r_rec": "fake game high score",
     },
 }
 
@@ -666,10 +681,32 @@ def get_system_specs(base_dir: Path) -> dict:
     }
 
 _YP_SECRET = b"YuriOS_v3_SecureBalance_Key_2026_!#"
+MAX_VALID_TX_DELTA = 500
+RECORD_LIMITS = {
+    "snake_best.json": 3000,
+    "yp_catcher.json": 5000,
+    "game2048.json": 200000,
+}
 
 def _sign_balance(bal: int, wid: str) -> str:
     msg = f"{int(bal)}:{wid}".encode("utf-8")
     return hmac.new(_YP_SECRET, msg, hashlib.sha256).hexdigest()
+
+def _scan_fake_records() -> bool:
+    cheated = False
+    for fname, limit in RECORD_LIMITS.items():
+        fp = DATA_DIR / fname
+        if fp.exists():
+            try:
+                data = json.loads(fp.read_text(encoding="utf-8"))
+                best = int(data.get("best", 0)) if isinstance(data, dict) else 0
+                if best < 0 or best > limit:
+                    data["best"] = 0
+                    fp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+                    cheated = True
+            except Exception:
+                pass
+    return cheated
 
 def load_state() -> dict:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -682,18 +719,30 @@ def load_state() -> dict:
                 wid = str(st.get("wallet_id", "000 000"))
                 sig = str(st.get("balance_sig", ""))
                 expected = _sign_balance(bal, wid)
+                cheat_reason = ""
                 if sig:
                     if not hmac.compare_digest(sig, expected) or bal < 0:
-                        st["balance"] = 0
-                        st.setdefault("wallet_history", []).insert(0, {
-                            "time": time.strftime("%d.%m %H:%M"),
-                            "delta": 0,
-                            "title": "Anti-Cheat: Balance Reset",
-                        })
-                        save_state(st)
+                        cheat_reason = "ac_r_sig"
                 else:
                     if bal < 0 or bal > 10000:
-                        st["balance"] = 576
+                        cheat_reason = "ac_r_tx"
+                if not cheat_reason:
+                    for tx in st.get("wallet_history", []):
+                        if abs(int(tx.get("delta", 0))) > MAX_VALID_TX_DELTA:
+                            cheat_reason = "ac_r_tx"
+                            break
+                if _scan_fake_records():
+                    cheat_reason = cheat_reason or "ac_r_rec"
+                if cheat_reason:
+                    st["balance"] = 0
+                    st["anticheat_reason"] = cheat_reason
+                    st["wallet_history"] = [{
+                        "time": time.strftime("%d.%m %H:%M"),
+                        "delta": 0,
+                        "title": "Anti-Cheat: Balance Reset (0 YP)",
+                    }]
+                    save_state(st)
+                elif not sig:
                     save_state(st)
                 return st
         except Exception:
@@ -2051,6 +2100,7 @@ class YuriUIWindow(QMainWindow):
             self._refresh_cc_styles()
         self.apply_language()
         self.refresh_wallet()
+        QTimer.singleShot(900, self._check_anticheat_startup)
         self.refresh_apps_grid()
         self.refresh_wallet()
 
@@ -2502,7 +2552,34 @@ class YuriUIWindow(QMainWindow):
             cb.setText(wid)
         self.show_toast("YuriPay", self.tr("wal_copied"))
 
+    def trigger_anticheat(self, reason_key: str = "ac_r_tx"):
+        self.state["balance"] = 0
+        self.state["anticheat_reason"] = ""
+        self.state["wallet_history"] = [{
+            "time": time.strftime("%d.%m %H:%M"),
+            "delta": 0,
+            "title": "Anti-Cheat: Balance Reset (0 YP)",
+        }]
+        save_state(self.state)
+        self.refresh_wallet()
+        msg = self.tr("ac_msg", reason=self.tr(reason_key))
+        self.show_toast(self.tr("ac_title"), msg)
+        QMessageBox.warning(self, self.tr("ac_title"), msg)
+
+    def _check_anticheat_startup(self):
+        rk = str(self.state.get("anticheat_reason", "")).strip()
+        if rk:
+            self.state["anticheat_reason"] = ""
+            save_state(self.state)
+            msg = self.tr("ac_msg", reason=self.tr(rk))
+            self.show_toast(self.tr("ac_title"), msg)
+            QMessageBox.warning(self, self.tr("ac_title"), msg)
+
     def record_wallet_tx(self, delta: int, title: str):
+        if int(delta) > MAX_VALID_TX_DELTA or _scan_fake_records():
+            reason_key = "ac_r_tx" if int(delta) > MAX_VALID_TX_DELTA else "ac_r_rec"
+            self.trigger_anticheat(reason_key)
+            return
         self.state["balance"] = max(0, int(self.state.get("balance", 0)) + int(delta))
         hist = self.state.setdefault("wallet_history", [])
         hist.insert(0, {

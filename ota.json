@@ -1,5 +1,5 @@
 {
-  "version": "3.2.47",
-  "changelog": "Античит баланса YP (HMAC-SHA256 подпись, сброс накрученных миллиардов, убрано безлимитное пополнение, лимит 100 YP на награду)",
+  "version": "3.2.48",
+  "changelog": "Античит v2: детект фальшивых игровых рекордов и высоких транзакций (>500 YP) со сбросом в 0 YP и предупреждением",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
