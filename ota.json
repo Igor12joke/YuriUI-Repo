@@ -1,5 +1,5 @@
 {
-  "version": "3.2.48",
-  "changelog": "Античит v2: детект фальшивых игровых рекордов и высоких транзакций (>500 YP) со сбросом в 0 YP и предупреждением",
+  "version": "3.2.49",
+  "changelog": "Фикс импорта QMessageBox для предупреждения античита",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
