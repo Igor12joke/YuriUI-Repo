@@ -1,5 +1,5 @@
 {
-  "version": "3.2.46",
-  "changelog": "Рабочий кошелек YuriPay: пополнение, переводы по ID, промокоды, ежедневный бонус +25 YP и история операций",
+  "version": "3.2.47",
+  "changelog": "Античит баланса YP (HMAC-SHA256 подпись, сброс накрученных миллиардов, убрано безлимитное пополнение, лимит 100 YP на награду)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }

@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import json
 import os
 import platform
@@ -55,7 +57,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.46"
+YURIUI_VERSION = "3.2.47"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -663,6 +665,12 @@ def get_system_specs(base_dir: Path) -> dict:
         "disk": disk_str,
     }
 
+_YP_SECRET = b"YuriOS_v3_SecureBalance_Key_2026_!#"
+
+def _sign_balance(bal: int, wid: str) -> str:
+    msg = f"{int(bal)}:{wid}".encode("utf-8")
+    return hmac.new(_YP_SECRET, msg, hashlib.sha256).hexdigest()
+
 def load_state() -> dict:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     ICONS_DIR.mkdir(parents=True, exist_ok=True)
@@ -670,6 +678,23 @@ def load_state() -> dict:
         try:
             st = json.loads(STATE_FILE.read_text(encoding="utf-8"))
             if isinstance(st.get("apps"), list):
+                bal = int(st.get("balance", 0))
+                wid = str(st.get("wallet_id", "000 000"))
+                sig = str(st.get("balance_sig", ""))
+                expected = _sign_balance(bal, wid)
+                if sig:
+                    if not hmac.compare_digest(sig, expected) or bal < 0:
+                        st["balance"] = 0
+                        st.setdefault("wallet_history", []).insert(0, {
+                            "time": time.strftime("%d.%m %H:%M"),
+                            "delta": 0,
+                            "title": "Anti-Cheat: Balance Reset",
+                        })
+                        save_state(st)
+                else:
+                    if bal < 0 or bal > 10000:
+                        st["balance"] = 576
+                    save_state(st)
                 return st
         except Exception:
             pass
@@ -699,6 +724,9 @@ def load_state() -> dict:
 
 def save_state(state: dict) -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
+    bal = max(0, int(state.get("balance", 0)))
+    state["balance"] = bal
+    state["balance_sig"] = _sign_balance(bal, str(state.get("wallet_id", "000 000")))
     STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
@@ -718,7 +746,7 @@ class YuriNativeAPI:
 
     def add_yp(self, amount: int, reason: str = "App Reward") -> str:
         amount = int(amount)
-        if amount > 0:
+        if 0 < amount <= 100:
             self.window.record_wallet_tx(amount, reason or "App Reward")
             self.window.show_toast("Wallet", f"+{amount} YP ({reason})")
             return "success"
@@ -729,7 +757,7 @@ class YuriNativeAPI:
 
     def send_money(self, amount: int) -> str:
         amount = int(amount)
-        if amount > 0:
+        if 0 < amount <= 100:
             self.window.record_wallet_tx(amount, "App Transfer In")
             self.window.show_toast("Wallet", f"Successfully Received {amount} YP!")
             return "success"
@@ -758,7 +786,7 @@ class YuriBridge(QObject):
                 amount = int(float(msg[11:-1]))
             except ValueError:
                 return "error"
-            if amount > 0:
+            if 0 < amount <= 100:
                 self.window.record_wallet_tx(amount, "WebApp Reward")
                 self.window.show_toast("Wallet", f"Successfully Received {amount} YP!")
                 return "success"
@@ -2432,10 +2460,10 @@ class YuriUIWindow(QMainWindow):
         self.wal_btn_send = QPushButton(self.tr("wal_send"))
         self.wal_btn_promo = QPushButton(self.tr("wal_promo"))
         self.wal_btn_daily = QPushButton(self.tr("wal_daily"))
+        self.wal_btn_topup.hide()
         for b, bg in (
-            (self.wal_btn_topup, "#18bfa5"),
             (self.wal_btn_send, "#4c66f5"),
-            (self.wal_btn_promo, "rgba(255,255,255,0.20)"),
+            (self.wal_btn_promo, "#18bfa5"),
             (self.wal_btn_daily, "rgba(255,255,255,0.20)"),
         ):
             b.setFixedHeight(36)
