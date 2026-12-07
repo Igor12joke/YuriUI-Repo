@@ -1,6 +1,6 @@
 {
-  "version": "3.2.76",
+  "version": "3.2.77",
   "changelog": "Ремикс интерфейса Файлов (стеклянные карточки YFS), скачивание из Браузера в YFS/Downloads и Музыка только из YFS/Music",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "Cleanly disconnect & stop active window animations on open/close interruption and guard home_view reset."
+  "notes": "Fix window freezing at icon size/position on ultra-fast open+close."
 }

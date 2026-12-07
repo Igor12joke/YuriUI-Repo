@@ -65,7 +65,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.76"
+YURIUI_VERSION = "3.2.77"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -4882,11 +4882,7 @@ class YuriUIWindow(QMainWindow):
         self.home_anim = a_h_geo
         a_h_geo.start()
 
-        anim = QPropertyAnimation(cur, b"geometry", self)
-        anim.setDuration(self._anim_dur(max(140, int(320 * dist_ratio))))
-        anim.setStartValue(cur_geo)
-        anim.setEndValue(origin)
-        anim.setEasingCurve(close_curve)
+        anim = None
 
         def finish_close():
             if self.view_tokens.get(vn, 0) != token:
@@ -4908,13 +4904,30 @@ class YuriUIWindow(QMainWindow):
                 self.home_view.setGeometry(0, 40, self.W, self.H - 68)
                 self.home_view.setGraphicsEffect(None)
                 self.home_view.show()
-            if self.view_anims.get(vn) is anim:
+            if anim is not None and self.view_anims.get(vn) is anim:
                 self.view_anims.pop(vn, None)
 
+        near_origin = (
+            abs(cur_geo.width() - origin.width()) <= 6
+            and abs(cur_geo.height() - origin.height()) <= 6
+            and abs(cur_geo.x() - origin.x()) <= 6
+            and abs(cur_geo.y() - origin.y()) <= 6
+        )
+        if near_origin:
+            finish_close()
+            return
+
+        anim = QPropertyAnimation(cur, b"geometry", self)
+        close_dur = self._anim_dur(max(140, int(320 * dist_ratio)))
+        anim.setDuration(close_dur)
+        anim.setStartValue(cur_geo)
+        anim.setEndValue(origin)
+        anim.setEasingCurve(close_curve)
         anim.valueChanged.connect(lambda val, vname=vn: self._sync_icon_overlay(vname, val))
         anim.finished.connect(finish_close)
         self.view_anims[vn] = anim
         anim.start()
+        QTimer.singleShot(close_dur + 90, finish_close)
 
     def show_toast(self, sender: str, text: str):
         self.notifications.insert(0, {"sender": sender, "text": text, "time": time.strftime("%H:%M")})
