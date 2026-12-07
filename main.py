@@ -65,7 +65,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.74"
+YURIUI_VERSION = "3.2.75"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -133,6 +133,8 @@ I18N = {
         "set_about": "Про систему",
         "set_langs": "Языки",
         "set_apps": "Программы",
+        "set_home": "Рабочий стол",
+        "set_home": "Робочий стіл",
         "set_display": "Дисплей",
         "set_cc": "Центр управления",
         "set_lock": "Экран блокировки",
@@ -403,6 +405,7 @@ I18N = {
         "set_about": "About",
         "set_langs": "Languages",
         "set_apps": "Apps",
+        "set_home": "Home Screen",
         "set_display": "Display",
         "set_cc": "Control Center",
         "set_lock": "Lock Screen",
@@ -2373,7 +2376,7 @@ class YuriUIWindow(QMainWindow):
 
         # Settings Home & Subpages
         self.set_home_hdr.setText(self.tr("set_title"))
-        menu_keys = ["set_about", "set_langs", "set_apps", "set_display", "set_cc", "set_lock"]
+        menu_keys = ["set_about", "set_langs", "set_apps", "set_home", "set_display", "set_cc", "set_lock"]
         for btn, k in zip(self.set_menu_btns, menu_keys):
             btn.setText(f"  {self.tr(k)}")
         for b_back in self.set_back_btns:
@@ -3048,9 +3051,10 @@ class YuriUIWindow(QMainWindow):
             (1, "set_about"),
             (2, "set_langs"),
             (3, "set_apps"),
-            (4, "set_display"),
-            (5, "set_cc"),
-            (6, "set_lock"),
+            (4, "set_home"),
+            (5, "set_display"),
+            (6, "set_cc"),
+            (7, "set_lock"),
         ]
         for idx, key in menu_items:
             row_btn = QPushButton(f"  {key}")
@@ -3154,7 +3158,58 @@ class YuriUIWindow(QMainWindow):
         a_lay.addWidget(scroll_set, 1)
         self.settings_stack.addWidget(p_apps)
 
-        # === Page 4: Display (Wallpaper, Theme, Glass Style) ===
+        # === Page 4: Home Screen ===
+        p_home, hs_lay = self._make_settings_subpage("set_home")
+
+        l_isz = QLabel("Icon Size")
+        l_isz.setStyleSheet("font-size: 13px; font-weight: bold; opacity: 0.85; background: transparent;")
+        hs_lay.addWidget(l_isz)
+        r_isz = QHBoxLayout()
+        r_isz.setSpacing(6)
+        self.hs_icon_btns = {}
+        for val, lbl in ((0.5, "50%"), (1.0, "100%"), (1.5, "150%")):
+            b = QPushButton(lbl)
+            b.setFixedHeight(44)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _, v=val: self.set_icon_scale(v))
+            r_isz.addWidget(b, 1)
+            self.hs_icon_btns[val] = b
+        hs_lay.addLayout(r_isz)
+
+        l_spd = QLabel("Animation Speed")
+        l_spd.setStyleSheet("font-size: 13px; font-weight: bold; opacity: 0.85; background: transparent; padding-top: 6px;")
+        hs_lay.addWidget(l_spd)
+        r_spd = QHBoxLayout()
+        r_spd.setSpacing(6)
+        self.hs_speed_btns = {}
+        for val, lbl in ((1, "1X"), (2, "2X"), (3, "3X")):
+            b = QPushButton(lbl)
+            b.setFixedHeight(44)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _, v=val: self.set_anim_speed(v))
+            r_spd.addWidget(b, 1)
+            self.hs_speed_btns[val] = b
+        hs_lay.addLayout(r_spd)
+
+        l_grid = QLabel("App Rows")
+        l_grid.setStyleSheet("font-size: 13px; font-weight: bold; opacity: 0.85; background: transparent; padding-top: 6px;")
+        hs_lay.addWidget(l_grid)
+        r_grid = QHBoxLayout()
+        r_grid.setSpacing(6)
+        self.hs_grid_btns = {}
+        for val, lbl in (("4x5", "4X5"), ("4x6", "4X6"), ("5x6", "5X6")):
+            b = QPushButton(lbl)
+            b.setFixedHeight(44)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _, v=val: self.set_app_grid(v))
+            r_grid.addWidget(b, 1)
+            self.hs_grid_btns[val] = b
+        hs_lay.addLayout(r_grid)
+        hs_lay.addStretch()
+        self.settings_stack.addWidget(p_home)
+        self._refresh_home_settings_btns()
+
+        # === Page 5: Display (Wallpaper, Theme, Glass Style) ===
         p_disp, disp_lay = self._make_settings_subpage("set_display")
         self.btn_wp_pick = QPushButton(self.tr("wp_pick"))
         self.btn_wp_pick.setFixedHeight(44)
@@ -4500,6 +4555,41 @@ class YuriUIWindow(QMainWindow):
         self.status_bar.raise_()
         self.gesture_pill.raise_()
 
+    def _anim_dur(self, base_ms: int) -> int:
+        spd = int(self.state.get("anim_speed", 1))
+        mult = 1.0 if spd <= 1 else (1.65 if spd == 2 else 2.4)
+        return max(60, int(round(base_ms * mult)))
+
+    def _refresh_home_settings_btns(self):
+        on_css = "background: #4c66f5; color: #ffffff; border-radius: 14px; font-weight: bold; font-size: 12px; border: 1.5px solid rgba(255,255,255,0.55);"
+        off_css = "background: rgba(255,255,255,0.14); color: #e2e8f0; border-radius: 14px; font-weight: bold; font-size: 12px; border: 1px solid rgba(255,255,255,0.18);"
+        cur_sc = float(self.state.get("icon_scale", 1.0))
+        for val, btn in getattr(self, "hs_icon_btns", {}).items():
+            btn.setStyleSheet(on_css if abs(cur_sc - val) < 0.05 else off_css)
+        cur_sp = int(self.state.get("anim_speed", 1))
+        for val, btn in getattr(self, "hs_speed_btns", {}).items():
+            btn.setStyleSheet(on_css if cur_sp == val else off_css)
+        cur_gr = str(self.state.get("app_grid", "4x5")).lower()
+        for val, btn in getattr(self, "hs_grid_btns", {}).items():
+            btn.setStyleSheet(on_css if cur_gr == val else off_css)
+
+    def set_icon_scale(self, scale: float):
+        self.state["icon_scale"] = float(scale)
+        save_state(self.state)
+        self._refresh_home_settings_btns()
+        self.refresh_apps_grid()
+
+    def set_anim_speed(self, speed: int):
+        self.state["anim_speed"] = int(speed)
+        save_state(self.state)
+        self._refresh_home_settings_btns()
+
+    def set_app_grid(self, grid_key: str):
+        self.state["app_grid"] = str(grid_key).lower()
+        save_state(self.state)
+        self._refresh_home_settings_btns()
+        self.refresh_apps_grid()
+
     def _stop_view_anim(self, view_name: str | None = None):
         targets = [view_name] if view_name else list(self.view_anims.keys())
         for vn in targets:
@@ -4605,7 +4695,7 @@ class YuriUIWindow(QMainWindow):
                 self.home_anim = None
             self.home_view.setGraphicsEffect(None)
             a_h_geo = QPropertyAnimation(self.home_view, b"geometry", self)
-            a_h_geo.setDuration(240)
+            a_h_geo.setDuration(self._anim_dur(240))
             a_h_geo.setStartValue(self.home_view.geometry())
             a_h_geo.setEndValue(QRect(8, 46, self.W - 16, self.H - 80))
             a_h_geo.setEasingCurve(QEasingCurve.Type.InOutCubic if catching else QEasingCurve.Type.OutCubic)
@@ -4614,7 +4704,7 @@ class YuriUIWindow(QMainWindow):
 
         dist_ratio = min(1.0, max(0.24, abs(end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
         anim = QPropertyAnimation(target, b"geometry", self)
-        anim.setDuration(max(150, int((310 if catching else 350) * dist_ratio)))
+        anim.setDuration(self._anim_dur(max(150, int((310 if catching else 350) * dist_ratio))))
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
         anim.setEasingCurve(QEasingCurve.Type.InOutCubic if catching else QEasingCurve.Type.OutExpo)
@@ -4708,7 +4798,7 @@ class YuriUIWindow(QMainWindow):
             token = self.view_tokens.get(vn, 0)
             end_geo = QRect(0, 0, self.W, self.H)
             anim = QPropertyAnimation(cur, b"geometry", self)
-            anim.setDuration(340)
+            anim.setDuration(self._anim_dur(340))
             anim.setStartValue(cur.geometry())
             anim.setEndValue(end_geo)
             anim.setEasingCurve(QEasingCurve.Type.OutQuint)
@@ -4777,7 +4867,7 @@ class YuriUIWindow(QMainWindow):
             self.home_anim = None
         self.home_view.setGraphicsEffect(None)
         a_h_geo = QPropertyAnimation(self.home_view, b"geometry", self)
-        a_h_geo.setDuration(280)
+        a_h_geo.setDuration(self._anim_dur(280))
         a_h_geo.setStartValue(self.home_view.geometry())
         a_h_geo.setEndValue(QRect(0, 40, self.W, self.H - 68))
         a_h_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
@@ -4785,7 +4875,7 @@ class YuriUIWindow(QMainWindow):
         a_h_geo.start()
 
         anim = QPropertyAnimation(cur, b"geometry", self)
-        anim.setDuration(max(140, int(320 * dist_ratio)))
+        anim.setDuration(self._anim_dur(max(140, int(320 * dist_ratio))))
         anim.setStartValue(cur_geo)
         anim.setEndValue(origin)
         anim.setEasingCurve(close_curve)
@@ -5188,9 +5278,9 @@ class YuriUIWindow(QMainWindow):
         fg = "#f3f6ff" if dark else "#1b1c20"
         panel_bg = "#141824" if dark else "#dfe4ef"
         for panel in (self.wallet_view, self.store_view, self.settings_view):
-            panel.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 26px; }} QLabel {{ background: transparent; color: {fg}; }}")
+            panel.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 16px; }} QLabel {{ background: transparent; color: {fg}; }}")
         for av in [self.app_view] + list(self.app_views.values()):
-            av.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 0px; }} QLabel {{ background: transparent; color: {fg}; }}")
+            av.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 16px; }} QLabel {{ background: transparent; color: {fg}; }}")
         self.clock_lbl.setStyleSheet(f"color: {fg}; background: transparent;")
         self.wallet_bal_lbl.setStyleSheet(f"color: {fg}; background: transparent;")
         self.store_status_lbl.setStyleSheet(f"color: {fg}; font-size: 12px; background: transparent;")
@@ -5302,12 +5392,18 @@ class YuriUIWindow(QMainWindow):
 
     def refresh_apps_grid(self):
         apps = self.state.get("apps", [])
-        per_page = 20  # 4 columns x 5 rows
+        grid_key = str(self.state.get("app_grid", "4x5")).lower()
+        cols, rows = (4, 6) if grid_key == "4x6" else ((5, 6) if grid_key == "5x6" else (4, 5))
+        per_page = cols * rows
         total_pages = max(1, (len(apps) + per_page - 1) // per_page)
-        compact = self.H < 680
-        bsz = 53 if compact else 64
-        box_w = 84 if self.W <= 430 else 94
-        box_h = 77 if compact else 95
+        compact = self.H < 680 or rows >= 6
+        icon_scale = float(self.state.get("icon_scale", 1.0))
+        base_bsz = 50 if compact else 62
+        box_w = max(62, (self.W - 28) // cols)
+        avail_h = max(360, self.H - 220)
+        box_h = max(64, avail_h // rows)
+        max_icon_for_cell = max(24, min(box_w - 10, box_h - 24))
+        bsz = max(24, min(max_icon_for_cell, int(round(base_bsz * icon_scale))))
         pages = []
 
         for p_idx in range(total_pages):
@@ -5315,10 +5411,10 @@ class YuriUIWindow(QMainWindow):
             page_w.setStyleSheet("background: transparent;")
             grid = QGridLayout(page_w)
             grid.setContentsMargins(8, 4, 8, 4)
-            grid.setHorizontalSpacing(6)
-            grid.setVerticalSpacing(4 if compact else 6)
+            grid.setHorizontalSpacing(4 if cols >= 5 else 6)
+            grid.setVerticalSpacing(2 if rows >= 6 else (4 if compact else 6))
             grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-            for col in range(4):
+            for col in range(cols):
                 grid.setColumnStretch(col, 1)
 
             chunk = apps[p_idx * per_page : (p_idx + 1) * per_page]
@@ -5327,9 +5423,9 @@ class YuriUIWindow(QMainWindow):
                 box.setFixedSize(box_w, box_h)
                 box.setStyleSheet("background: transparent;")
                 lay = QVBoxLayout(box)
-                lay.setContentsMargins(2, 2, 2, 2)
+                lay.setContentsMargins(1, 1, 1, 1)
                 lay.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
-                lay.setSpacing(8 if compact else 10)
+                lay.setSpacing(4 if rows >= 6 else (7 if compact else 9))
 
                 btn = QPushButton()
                 btn.setFixedSize(bsz, bsz)
@@ -5344,8 +5440,8 @@ class YuriUIWindow(QMainWindow):
                     isz = bsz
                     btn.setIconSize(QSize(isz, isz))
                 else:
-                    btn.setStyleSheet("background: rgba(24,24,28,0.88); border-radius: 20px; border: 2px solid rgba(255,255,255,0.22); color: #fff; font-weight: bold;")
-                    isz = bsz - 10
+                    btn.setStyleSheet("background: rgba(24,24,28,0.88); border-radius: 16px; border: 2px solid rgba(255,255,255,0.22); color: #fff; font-weight: bold;")
+                    isz = max(14, bsz - 10)
                     btn.setText(app_info["name"][:2].upper())
                 btn.pressed.connect(lambda b=btn, s=isz: b.setIconSize(QSize(max(12, s - 6), max(12, s - 6))))
                 btn.released.connect(lambda b=btn, s=isz: b.setIconSize(QSize(s, s)))
@@ -5353,13 +5449,14 @@ class YuriUIWindow(QMainWindow):
 
                 lbl = QLabel(self.display_app_name(app_info))
                 lbl.setWordWrap(True)
-                lbl.setFixedWidth(box_w - 6)
-                lbl.setFixedHeight(20 if compact else 26)
+                lbl.setFixedWidth(box_w - 4)
+                lbl.setFixedHeight(18 if rows >= 6 else (20 if compact else 24))
                 lbl.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
-                lbl.setStyleSheet("color: #fff; font-size: 11px; font-weight: bold; background: transparent;")
+                f_pt = "10px" if cols >= 5 else "11px"
+                lbl.setStyleSheet(f"color: #fff; font-size: {f_pt}; font-weight: bold; background: transparent;")
                 lay.addWidget(btn, 0, Qt.AlignmentFlag.AlignHCenter)
                 lay.addWidget(lbl, 0, Qt.AlignmentFlag.AlignHCenter)
-                grid.addWidget(box, local_idx // 4, local_idx % 4, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
+                grid.addWidget(box, local_idx // cols, local_idx % cols, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
             pages.append(page_w)
 
         self.apps_pager.set_pages(pages)
@@ -5412,7 +5509,7 @@ class YuriUIWindow(QMainWindow):
 
         container = QFrame(self.canvas)
         container.setGeometry(0, 0, self.W, self.H)
-        container.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 0px; }} QLabel {{ background: transparent; color: {fg}; }}")
+        container.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 16px; }} QLabel {{ background: transparent; color: {fg}; }}")
         c_lay = QVBoxLayout(container)
         c_lay.setContentsMargins(0, 42, 0, 40)
         container.hide()
