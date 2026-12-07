@@ -63,7 +63,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.52"
+YURIUI_VERSION = "3.2.53"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1239,6 +1239,9 @@ class LauncherPager(QWidget):
         self._pressed = False
         self._dragging = False
         self._press_gpos = QPoint(0, 0)
+        self._last_gpos = QPoint(0, 0)
+        self._last_t = 0.0
+        self._vel_x = 0.0
         self._start_track_x = 0
         self._wheel_lock_until = 0.0
         self.track_anim = None
@@ -1296,10 +1299,12 @@ class LauncherPager(QWidget):
             self.track_anim = None
         if animate:
             anim = QPropertyAnimation(self.pages_track, b"pos", self)
-            anim.setDuration(260)
+            anim.setDuration(310)
             anim.setStartValue(self.pages_track.pos())
             anim.setEndValue(QPoint(target_x, 0))
-            anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            curve = QEasingCurve(QEasingCurve.Type.OutBack)
+            curve.setOvershoot(0.38)
+            anim.setEasingCurve(curve)
             self.track_anim = anim
             anim.start()
         else:
@@ -1330,6 +1335,9 @@ class LauncherPager(QWidget):
             self._pressed = True
             self._dragging = False
             self._press_gpos = event.globalPosition().toPoint()
+            self._last_gpos = self._press_gpos
+            self._last_t = time.monotonic()
+            self._vel_x = 0.0
             self._start_track_x = self.pages_track.x()
             if self.track_anim is not None:
                 self.track_anim.stop()
@@ -1337,6 +1345,11 @@ class LauncherPager(QWidget):
             return False
         if et == QEvent.Type.MouseMove and self._pressed:
             cur = event.globalPosition().toPoint()
+            now_t = time.monotonic()
+            dt = max(0.001, now_t - self._last_t)
+            self._vel_x = (cur.x() - self._last_gpos.x()) / dt
+            self._last_gpos = cur
+            self._last_t = now_t
             dx = cur.x() - self._press_gpos.x()
             dy = cur.y() - self._press_gpos.y()
             if not self._dragging and abs(dx) > 10 and abs(dx) >= abs(dy) * 0.85:
@@ -1359,12 +1372,13 @@ class LauncherPager(QWidget):
             if self._dragging:
                 self._dragging = False
                 dx = event.globalPosition().toPoint().x() - self._press_gpos.x()
+                vx = self._vel_x
                 if isinstance(obj, QPushButton):
                     obj.setDown(False)
                 target = self.current_page
-                if dx < -45 and self.current_page < len(self.pages) - 1:
+                if (dx < -42 or vx < -280) and self.current_page < len(self.pages) - 1:
                     target += 1
-                elif dx > 45 and self.current_page > 0:
+                elif (dx > 42 or vx > 280) and self.current_page > 0:
                     target -= 1
                 self.go_to_page(target, animate=True)
                 return True
@@ -3446,9 +3460,18 @@ class YuriUIWindow(QMainWindow):
         anim.setStartValue(0.0)
         anim.setEndValue(1.0)
         anim.setEasingCurve(QEasingCurve.Type.OutExpo)
-        self.active_anims.append(anim)
+        a_slide = QPropertyAnimation(self.rec_panel, b"pos", self)
+        a_slide.setDuration(300)
+        a_slide.setStartValue(QPoint(16, 108))
+        a_slide.setEndValue(QPoint(16, 48))
+        sc = QEasingCurve(QEasingCurve.Type.OutBack)
+        sc.setOvershoot(0.35)
+        a_slide.setEasingCurve(sc)
+        self.active_anims.extend([anim, a_slide])
         anim.finished.connect(lambda: self.active_anims.remove(anim) if anim in self.active_anims else None)
+        a_slide.finished.connect(lambda: self.active_anims.remove(a_slide) if a_slide in self.active_anims else None)
         anim.start()
+        a_slide.start()
 
     def close_recents(self):
         if not self.recents_open:
@@ -3988,6 +4011,25 @@ class YuriUIWindow(QMainWindow):
         self.gesture_pill.raise_()
         self.toast_banner.raise_()
 
+        if not catching and view_name != "home" and self.home_view.isVisible():
+            h_op = QGraphicsOpacityEffect(self.home_view)
+            self.home_view.setGraphicsEffect(h_op)
+            a_h_op = QPropertyAnimation(h_op, b"opacity", self)
+            a_h_op.setDuration(280)
+            a_h_op.setStartValue(1.0)
+            a_h_op.setEndValue(0.55)
+            a_h_op.setEasingCurve(QEasingCurve.Type.OutCubic)
+            a_h_geo = QPropertyAnimation(self.home_view, b"geometry", self)
+            a_h_geo.setDuration(280)
+            a_h_geo.setStartValue(QRect(0, 40, self.W, self.H - 68))
+            a_h_geo.setEndValue(QRect(12, 50, self.W - 24, self.H - 88))
+            a_h_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self.active_anims.extend([a_h_op, a_h_geo])
+            a_h_op.finished.connect(lambda: self.active_anims.remove(a_h_op) if a_h_op in self.active_anims else None)
+            a_h_geo.finished.connect(lambda: self.active_anims.remove(a_h_geo) if a_h_geo in self.active_anims else None)
+            a_h_op.start()
+            a_h_geo.start()
+
         dist_ratio = min(1.0, max(0.35, (end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
         anim = QPropertyAnimation(target, b"geometry", self)
         anim.setDuration(int(500 * dist_ratio))
@@ -4135,6 +4177,25 @@ class YuriUIWindow(QMainWindow):
         origin = self.view_origins.get(vn, self.last_origin_rect)
         close_curve = QEasingCurve(QEasingCurve.Type.OutBack)
         close_curve.setOvershoot(overshoot)
+        self.home_view.show()
+        h_op = QGraphicsOpacityEffect(self.home_view)
+        self.home_view.setGraphicsEffect(h_op)
+        a_h_op = QPropertyAnimation(h_op, b"opacity", self)
+        a_h_op.setDuration(320)
+        a_h_op.setStartValue(0.55)
+        a_h_op.setEndValue(1.0)
+        a_h_op.setEasingCurve(QEasingCurve.Type.OutCubic)
+        a_h_geo = QPropertyAnimation(self.home_view, b"geometry", self)
+        a_h_geo.setDuration(320)
+        a_h_geo.setStartValue(QRect(12, 50, self.W - 24, self.H - 88))
+        a_h_geo.setEndValue(QRect(0, 40, self.W, self.H - 68))
+        a_h_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.active_anims.extend([a_h_op, a_h_geo])
+        a_h_op.finished.connect(lambda: self.active_anims.remove(a_h_op) if a_h_op in self.active_anims else None)
+        a_h_geo.finished.connect(lambda: (self.home_view.setGraphicsEffect(None), self.active_anims.remove(a_h_geo) if a_h_geo in self.active_anims else None))
+        a_h_op.start()
+        a_h_geo.start()
+
         anim = QPropertyAnimation(cur, b"geometry", self)
         anim.setDuration(360)
         anim.setStartValue(cur.geometry())
@@ -4151,6 +4212,8 @@ class YuriUIWindow(QMainWindow):
             if self.closing_view == vn:
                 self.closing_view = ""
                 self.closing_app_id = ""
+            self.home_view.setGeometry(0, 40, self.W, self.H - 68)
+            self.home_view.setGraphicsEffect(None)
             self.home_view.show()
             if self.view_anims.get(vn) is anim:
                 self.view_anims.pop(vn, None)
@@ -4608,6 +4671,8 @@ class YuriUIWindow(QMainWindow):
                     btn.setIconSize(QSize(isz, isz))
                 else:
                     btn.setText(app_info["name"][:2].upper())
+                btn.pressed.connect(lambda b=btn, s=isz: b.setIconSize(QSize(max(12, s - 6), max(12, s - 6))))
+                btn.released.connect(lambda b=btn, s=isz: b.setIconSize(QSize(s, s)))
                 btn.clicked.connect(lambda _, a=app_info, b=btn: self.launch_app(a, b))
 
                 lbl = QLabel(self.display_app_name(app_info))

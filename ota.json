@@ -1,5 +1,5 @@
 {
-  "version": "3.2.52",
-  "changelog": "Фикс AttributeError btn_theme в apply_language",
+  "version": "3.2.53",
+  "changelog": "Улучшенные анимации лаунчера: скоростной флик страниц с пружиной OutBack, 3D-параллакс рабочего стола, отклик иконок и выезд Недавних",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
