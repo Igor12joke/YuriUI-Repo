@@ -1,6 +1,6 @@
 {
-  "version": "3.2.69",
+  "version": "3.2.70",
   "changelog": "Ремикс интерфейса Файлов (стеклянные карточки YFS), скачивание из Браузера в YFS/Downloads и Музыка только из YFS/Music",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "Separate Display (Wallpaper, Theme, Glass Style) and Control Center pages in Settings."
+  "notes": "Fix missing QListWidget import in wallpaper picker."
 }
