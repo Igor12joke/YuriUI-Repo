@@ -63,7 +63,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.56"
+YURIUI_VERSION = "3.2.57"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -2112,6 +2112,7 @@ class YuriUIWindow(QMainWindow):
         self.view_anims = {}
         self.view_tokens = {}
         self.view_origins = {}
+        self.hidden_origin_widgets = {}
         self.view_icons = {}
         self.icon_overlays = {}
         self.app_views = {}
@@ -2378,13 +2379,16 @@ class YuriUIWindow(QMainWindow):
         for b, dkey in ((b_set, "settings"), (b_wal, "wallet"), (b_store, "store")):
             b.setFixedSize(58, 58)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setStyleSheet("background: rgba(255,255,255,0.22); border-radius: 18px; border: 1px solid rgba(255,255,255,0.28);")
+            sp_d = b.sizePolicy()
+            sp_d.setRetainSizeWhenHidden(True)
+            b.setSizePolicy(sp_d)
+            b.setStyleSheet("background: transparent; border: none; padding: 0;")
             ic_p = ICONS_DIR / f"dock_{dkey}.svg"
             ic_p.write_text(DOCK_APP_SVGS[dkey], encoding="utf-8")
             b.setIcon(QIcon(str(ic_p)))
-            b.setIconSize(QSize(46, 46))
-            b.pressed.connect(lambda btn=b: btn.setIconSize(QSize(40, 40)))
-            b.released.connect(lambda btn=b: btn.setIconSize(QSize(46, 46)))
+            b.setIconSize(QSize(56, 56))
+            b.pressed.connect(lambda btn=b: btn.setIconSize(QSize(48, 48)))
+            b.released.connect(lambda btn=b: btn.setIconSize(QSize(56, 56)))
 
         b_set.clicked.connect(lambda: self.animate_to_view("settings", b_set))
         b_wal.clicked.connect(lambda: self.animate_to_view("wallet", b_wal))
@@ -3434,6 +3438,12 @@ class YuriUIWindow(QMainWindow):
 
     def kill_app_instance(self, vkey: str):
         self._stop_view_anim(vkey)
+        ow = self.hidden_origin_widgets.pop(vkey, None)
+        if ow is not None:
+            try:
+                ow.show()
+            except RuntimeError:
+                pass
         self._hide_icon_overlay(vkey)
         container = self.app_views.pop(vkey, None)
         self.app_meta.pop(vkey, None)
@@ -3948,7 +3958,7 @@ class YuriUIWindow(QMainWindow):
             lbl = QLabel(self.canvas)
             lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
             lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-            lbl.setStyleSheet("background: rgba(24,24,28,0.92); border-radius: 22px;")
+            lbl.setStyleSheet("background: transparent; border: none;")
             op = QGraphicsOpacityEffect(lbl)
             lbl.setGraphicsEffect(op)
             lbl.hide()
@@ -4055,12 +4065,28 @@ class YuriUIWindow(QMainWindow):
 
         if catching:
             start_geo = target.geometry()
+            ow = self.hidden_origin_widgets.get(view_name)
+            if ow is not None:
+                try:
+                    ow.hide()
+                except RuntimeError:
+                    pass
         else:
             start_geo = self._source_rect_for_widget(source_widget)
             close_rect = self._source_rect_for_widget(close_widget) if close_widget is not None else start_geo
             self.last_origin_rect = close_rect
             self.view_origins[view_name] = close_rect
-            self._set_icon_from_widget(view_name, close_widget if close_widget is not None else source_widget)
+            origin_w = close_widget if close_widget is not None else source_widget
+            self._set_icon_from_widget(view_name, origin_w)
+            if origin_w is not None and origin_w in (self.dock_set_btn, self.dock_wal_btn, self.dock_store_btn) or (origin_w is not None and origin_w.parent() is not None and not from_cc):
+                try:
+                    sp_o = origin_w.sizePolicy()
+                    sp_o.setRetainSizeWhenHidden(True)
+                    origin_w.setSizePolicy(sp_o)
+                    origin_w.hide()
+                    self.hidden_origin_widgets[view_name] = origin_w
+                except RuntimeError:
+                    pass
 
         if self.closing_view == view_name:
             self.closing_view = ""
@@ -4275,6 +4301,12 @@ class YuriUIWindow(QMainWindow):
             if self.view_tokens.get(vn, 0) != token:
                 return
             self._hide_icon_overlay(vn)
+            ow = self.hidden_origin_widgets.pop(vn, None)
+            if ow is not None:
+                try:
+                    ow.show()
+                except RuntimeError:
+                    pass
             cur.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
             cur.hide()
             # Keep all apps alive in background! (Destroyed only when closed in Recents)
@@ -4732,13 +4764,18 @@ class YuriUIWindow(QMainWindow):
                 btn = QPushButton()
                 btn.setFixedSize(bsz, bsz)
                 btn.setCursor(Qt.CursorShape.PointingHandCursor)
-                btn.setStyleSheet("background: rgba(24,24,28,0.88); border-radius: 18px; border: 2px solid rgba(255,255,255,0.22); color: #fff; font-weight: bold;")
+                sp_ret = btn.sizePolicy()
+                sp_ret.setRetainSizeWhenHidden(True)
+                btn.setSizePolicy(sp_ret)
                 ic = app_info.get("icon", "")
                 if ic and os.path.exists(ic):
+                    btn.setStyleSheet("background: transparent; border: none; padding: 0;")
                     btn.setIcon(QIcon(ic))
-                    isz = bsz - 10
+                    isz = bsz
                     btn.setIconSize(QSize(isz, isz))
                 else:
+                    btn.setStyleSheet("background: rgba(24,24,28,0.88); border-radius: 20px; border: 2px solid rgba(255,255,255,0.22); color: #fff; font-weight: bold;")
+                    isz = bsz - 10
                     btn.setText(app_info["name"][:2].upper())
                 btn.pressed.connect(lambda b=btn, s=isz: b.setIconSize(QSize(max(12, s - 6), max(12, s - 6))))
                 btn.released.connect(lambda b=btn, s=isz: b.setIconSize(QSize(s, s)))
