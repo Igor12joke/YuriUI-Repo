@@ -19,9 +19,9 @@
   },
   {
     "name": "Музыка",
-    "desc": "Нативный аудиоплеер для треков из ~/Music и ~/Downloads",
+    "desc": "Аудиоплеер (только из YFS/Music) с фоновым воспроизведением",
     "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/music.ypkg",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   {
     "name": "Погода",
