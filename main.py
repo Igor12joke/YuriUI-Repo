@@ -65,7 +65,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.77"
+YURIUI_VERSION = "3.2.78"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -4715,7 +4715,12 @@ class YuriUIWindow(QMainWindow):
         anim.setDuration(self._anim_dur(max(150, int((310 if catching else 350) * dist_ratio))))
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
-        anim.setEasingCurve(QEasingCurve.Type.InOutCubic if catching else QEasingCurve.Type.OutExpo)
+        if catching:
+            anim.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        else:
+            open_curve = QEasingCurve(QEasingCurve.Type.BezierSpline)
+            open_curve.addCubicBezierSegment(QPointF(0.16, 0.0), QPointF(0.16, 1.0), QPointF(1.0, 1.0))
+            anim.setEasingCurve(open_curve)
 
         def on_open_done():
             if self.view_tokens.get(view_name, 0) != token:
