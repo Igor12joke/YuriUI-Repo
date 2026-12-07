@@ -63,7 +63,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.63"
+YURIUI_VERSION = "3.2.64"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -585,7 +585,7 @@ WALLET_SKINS = [
     </svg>"""),
 ]
 
-BASE_SYSTEM_APPS = [{'key': 'notes', 'name': 'Заметки', 'titles': {'ru': 'Заметки', 'uk': 'Нотатки', 'en': 'Notes'}, 'code': 'import json\nfrom pathlib import Path\nfrom PyQt6.QtCore import Qt\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import (\n    QHBoxLayout, QLabel, QLineEdit, QListWidget, QPlainTextEdit,\n    QPushButton, QVBoxLayout, QWidget,\n)\n\nT_NOTES = {\n    "ru": {\n        "title": "Заметки", "new": "+ Новая", "del": "Удалить",\n        "search": "Поиск заметок...", "hdr": "Заголовок", "body": "Текст заметки...",\n        "untitled": "Без названия", "first_t": "Первая заметка", "first_b": "Привет из YuriUI Notes!",\n        "new_t": "Новая заметка",\n    },\n    "uk": {\n        "title": "Нотатки", "new": "+ Нова", "del": "Видалити",\n        "search": "Пошук нотаток...", "hdr": "Заголовок", "body": "Текст нотатки...",\n        "untitled": "Без назви", "first_t": "Перша нотатка", "first_b": "Привіт з YuriUI Notes!",\n        "new_t": "Нова нотатка",\n    },\n    "en": {\n        "title": "Notes", "new": "+ New", "del": "Delete",\n        "search": "Search notes...", "hdr": "Title", "body": "Note text...",\n        "untitled": "Untitled", "first_t": "First Note", "first_b": "Hello from YuriUI Notes!",\n        "new_t": "New Note",\n    },\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        self.api = yuri_api\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_NOTES.get(lang, T_NOTES["ru"])\n        data_dir = yuri_api.get_data_dir() if hasattr(yuri_api, "get_data_dir") else (Path.cwd() / "yuriui_data")\n        self.notes_file = Path(data_dir) / "notes_app.json"\n        self.notes = self._load()\n        self.cur_idx = -1\n\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(16, 16, 16, 16)\n        lay.setSpacing(10)\n\n        top = QHBoxLayout()\n        hdr = QLabel(self.t["title"])\n        hdr.setFont(QFont("Sans", 16, QFont.Weight.Bold))\n        btn_new = QPushButton(self.t["new"])\n        btn_del = QPushButton(self.t["del"])\n        btn_new.setStyleSheet("background:#18bfa5;color:#071514;border-radius:12px;padding:8px 14px;font-weight:bold;")\n        btn_del.setStyleSheet("background:#e0315a;color:#fff;border-radius:12px;padding:8px 14px;font-weight:bold;")\n        btn_new.clicked.connect(self.new_note)\n        btn_del.clicked.connect(self.del_note)\n        top.addWidget(hdr)\n        top.addStretch()\n        top.addWidget(btn_new)\n        top.addWidget(btn_del)\n        lay.addLayout(top)\n\n        self.search_in = QLineEdit()\n        self.search_in.setPlaceholderText(self.t["search"])\n        self.search_in.textChanged.connect(self.refresh_list)\n        lay.addWidget(self.search_in)\n\n        self.list_w = QListWidget()\n        self.list_w.setFixedHeight(140)\n        self.list_w.currentRowChanged.connect(self.select_note)\n        lay.addWidget(self.list_w)\n\n        self.title_in = QLineEdit()\n        self.title_in.setPlaceholderText(self.t["hdr"])\n        self.title_in.textChanged.connect(self.save_current)\n        lay.addWidget(self.title_in)\n\n        self.body_in = QPlainTextEdit()\n        self.body_in.setPlaceholderText(self.t["body"])\n        self.body_in.textChanged.connect(self.save_current)\n        lay.addWidget(self.body_in, 1)\n\n        self.refresh_list()\n        if self.notes:\n            self.list_w.setCurrentRow(0)\n\n    def _load(self):\n        if self.notes_file.exists():\n            try:\n                return json.loads(self.notes_file.read_text(encoding="utf-8"))\n            except Exception:\n                pass\n        return [{"title": self.t["first_t"], "body": self.t["first_b"]}]\n\n    def _persist(self):\n        self.notes_file.parent.mkdir(parents=True, exist_ok=True)\n        self.notes_file.write_text(json.dumps(self.notes, ensure_ascii=False, indent=2), encoding="utf-8")\n\n    def refresh_list(self):\n        q = self.search_in.text().strip().lower()\n        self.list_w.blockSignals(True)\n        self.list_w.clear()\n        self._filtered_indices = []\n        for i, n in enumerate(self.notes):\n            if not q or q in n["title"].lower() or q in n["body"].lower():\n                self._filtered_indices.append(i)\n                self.list_w.addItem(n["title"] or self.t["untitled"])\n        self.list_w.blockSignals(False)\n\n    def select_note(self, row):\n        if 0 <= row < len(self._filtered_indices):\n            self.cur_idx = self._filtered_indices[row]\n            n = self.notes[self.cur_idx]\n            self.title_in.blockSignals(True)\n            self.body_in.blockSignals(True)\n            self.title_in.setText(n["title"])\n            self.body_in.setPlainText(n["body"])\n            self.title_in.blockSignals(False)\n            self.body_in.blockSignals(False)\n\n    def save_current(self):\n        if 0 <= self.cur_idx < len(self.notes):\n            self.notes[self.cur_idx] = {"title": self.title_in.text(), "body": self.body_in.toPlainText()}\n            self._persist()\n            cur_row = self.list_w.currentRow()\n            if cur_row >= 0:\n                self.list_w.item(cur_row).setText(self.title_in.text() or self.t["untitled"])\n\n    def new_note(self):\n        self.notes.insert(0, {"title": self.t["new_t"], "body": ""})\n        self._persist()\n        self.refresh_list()\n        self.list_w.setCurrentRow(0)\n\n    def del_note(self):\n        if 0 <= self.cur_idx < len(self.notes):\n            self.notes.pop(self.cur_idx)\n            self.cur_idx = -1\n            self._persist()\n            self.refresh_list()\n            if self.notes:\n                self.list_w.setCurrentRow(0)\n            else:\n                self.title_in.clear()\n                self.body_in.clear()\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <rect x="30" y="26" width="68" height="76" rx="10" stroke="#cccccc" stroke-width="10"/>\n  <line x1="44" y1="48" x2="84" y2="48" stroke="#cccccc" stroke-width="8" stroke-linecap="round"/>\n  <line x1="44" y1="68" x2="84" y2="68" stroke="#cccccc" stroke-width="8" stroke-linecap="round"/>\n  <line x1="44" y1="88" x2="68" y2="88" stroke="#cccccc" stroke-width="8" stroke-linecap="round"/>\n</svg>'}, {'key': 'calc', 'name': 'Калькулятор', 'titles': {'ru': 'Калькулятор', 'uk': 'Калькулятор', 'en': 'Calculator'}, 'code': 'from PyQt6.QtCore import Qt\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import QGridLayout, QLabel, QPushButton, QVBoxLayout, QWidget\n\nT_CALC = {\n    "ru": {"err": "Ошибка"},\n    "uk": {"err": "Помилка"},\n    "en": {"err": "Error"},\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_CALC.get(lang, T_CALC["ru"])\n        self.expr = ""\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(16, 16, 16, 16)\n        lay.setSpacing(10)\n\n        self.hist = QLabel("")\n        self.hist.setAlignment(Qt.AlignmentFlag.AlignRight)\n        self.hist.setStyleSheet("font-size:13px;opacity:0.7;")\n        lay.addWidget(self.hist)\n\n        self.disp = QLabel("0")\n        self.disp.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)\n        self.disp.setFont(QFont("Sans", 30, QFont.Weight.Bold))\n        self.disp.setFixedHeight(86)\n        self.disp.setStyleSheet("background:rgba(255,255,255,0.08);border-radius:18px;padding:0 16px;")\n        lay.addWidget(self.disp)\n\n        grid = QGridLayout()\n        grid.setSpacing(8)\n        rows = [\n            ["C", "(", ")", "/"],\n            ["7", "8", "9", "*"],\n            ["4", "5", "6", "-"],\n            ["1", "2", "3", "+"],\n            ["0", ".", "DEL", "="],\n        ]\n        for r, row in enumerate(rows):\n            for c, ch in enumerate(row):\n                btn = QPushButton(ch)\n                btn.setFixedHeight(60)\n                btn.setFont(QFont("Sans", 16, QFont.Weight.Bold))\n                if ch in ("/", "*", "-", "+"):\n                    btn.setStyleSheet("background:#4c66f5;color:#fff;border-radius:16px;")\n                elif ch == "=":\n                    btn.setStyleSheet("background:#18bfa5;color:#071514;border-radius:16px;")\n                elif ch in ("C", "DEL"):\n                    btn.setStyleSheet("background:#e0315a;color:#fff;border-radius:16px;")\n                else:\n                    btn.setStyleSheet("background:rgba(255,255,255,0.14);border-radius:16px;")\n                btn.clicked.connect(lambda _, key=ch: self.press(key))\n                grid.addWidget(btn, r, c)\n        lay.addLayout(grid, 1)\n\n    def press(self, key):\n        if key == "C":\n            self.expr = ""\n            self.hist.setText("")\n            self.disp.setText("0")\n        elif key == "DEL":\n            self.expr = self.expr[:-1]\n            self.disp.setText(self.expr or "0")\n        elif key == "=":\n            try:\n                allowed = set("0123456789+-*/.() ")\n                if not self.expr or not set(self.expr) <= allowed:\n                    raise ValueError("bad")\n                res = str(round(eval(self.expr, {"__builtins__": None}, {}), 8)).rstrip("0").rstrip(".")\n                self.hist.setText(self.expr + " =")\n                self.expr = res\n                self.disp.setText(res)\n            except Exception:\n                self.disp.setText(self.t["err"])\n                self.expr = ""\n        else:\n            self.expr += key\n            self.disp.setText(self.expr)\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <line x1="34" y1="44" x2="56" y2="44" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="45" y1="33" x2="45" y2="55" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="72" y1="44" x2="94" y2="44" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="36" y1="76" x2="92" y2="76" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="36" y1="94" x2="92" y2="94" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n</svg>'}, {'key': 'browser', 'name': 'Браузер', 'titles': {'ru': 'Браузер', 'uk': 'Браузер', 'en': 'Browser'}, 'code': 'from PyQt6.QtCore import QUrl\nfrom PyQt6.QtWebEngineWidgets import QWebEngineView\nfrom PyQt6.QtWidgets import QHBoxLayout, QLineEdit, QPushButton, QVBoxLayout, QWidget\n\nT_BR = {\n    "ru": {"go": "Перейти", "ph": "Введите адрес или запрос..."},\n    "uk": {"go": "Перейти", "ph": "Введіть адресу або запит..."},\n    "en": {"go": "Go", "ph": "Enter URL or search..."},\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        t = T_BR.get(lang, T_BR["ru"])\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(6, 6, 6, 6)\n        lay.setSpacing(6)\n\n        bar = QHBoxLayout()\n        b_back = QPushButton("<")\n        b_fwd = QPushButton(">")\n        b_rel = QPushButton("R")\n        self.url_in = QLineEdit("https://www.google.com")\n        self.url_in.setPlaceholderText(t["ph"])\n        b_go = QPushButton(t["go"])\n        for b in (b_back, b_fwd, b_rel):\n            b.setFixedSize(36, 36)\n            b.setStyleSheet("background:rgba(255,255,255,0.18);border-radius:10px;font-weight:bold;")\n        b_go.setFixedHeight(36)\n        b_go.setStyleSheet("background:#4c66f5;color:#fff;border-radius:10px;padding:0 10px;font-weight:bold;")\n        self.url_in.setFixedHeight(36)\n        self.url_in.setStyleSheet("background:rgba(255,255,255,0.12);border-radius:10px;padding:0 10px;")\n\n        bar.addWidget(b_back)\n        bar.addWidget(b_fwd)\n        bar.addWidget(b_rel)\n        bar.addWidget(self.url_in, 1)\n        bar.addWidget(b_go)\n        lay.addLayout(bar)\n\n        self.web = QWebEngineView()\n        self.web.urlChanged.connect(lambda u: self.url_in.setText(u.toString()))\n        b_back.clicked.connect(self.web.back)\n        b_fwd.clicked.connect(self.web.forward)\n        b_rel.clicked.connect(self.web.reload)\n        b_go.clicked.connect(self.navigate)\n        self.url_in.returnPressed.connect(self.navigate)\n\n        lay.addWidget(self.web, 1)\n        self.web.setUrl(QUrl("https://www.google.com"))\n\n    def navigate(self):\n        raw = self.url_in.text().strip()\n        if not raw:\n            return\n        if "://" not in raw:\n            if "." in raw and " " not in raw:\n                raw = "https://" + raw\n            else:\n                raw = "https://www.google.com/search?q=" + raw.replace(" ", "+")\n        self.web.setUrl(QUrl(raw))\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <circle cx="64" cy="64" r="34" stroke="#cccccc" stroke-width="10"/>\n  <ellipse cx="64" cy="64" rx="16" ry="34" stroke="#cccccc" stroke-width="8"/>\n  <line x1="30" y1="64" x2="98" y2="64" stroke="#cccccc" stroke-width="8"/>\n</svg>'}, {'key': 'clock', 'name': 'Часы', 'titles': {'ru': 'Часы', 'uk': 'Годинник', 'en': 'Clock'}, 'code': 'import time\nfrom PyQt6.QtCore import Qt, QTimer\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import (\n    QHBoxLayout, QLabel, QListWidget, QPushButton, QTabWidget, QVBoxLayout, QWidget,\n)\n\nT_CLOCK = {\n    "ru": {\n        "tab_clock": "Час", "tab_sw": "Секундомер", "tab_tmr": "Таймер",\n        "start": "Старт", "pause": "Пауза", "reset": "Сброс", "lap": "Круг",\n        "done": "Таймер: Время вышло!",\n        "days": ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],\n        "months": ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"],\n    },\n    "uk": {\n        "tab_clock": "Час", "tab_sw": "Секундомір", "tab_tmr": "Таймер",\n        "start": "Старт", "pause": "Пауза", "reset": "Скинути", "lap": "Коло",\n        "done": "Таймер: Час вийшов!",\n        "days": ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"],\n        "months": ["січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру"],\n    },\n    "en": {\n        "tab_clock": "Time", "tab_sw": "Stopwatch", "tab_tmr": "Timer",\n        "start": "Start", "pause": "Pause", "reset": "Reset", "lap": "Lap",\n        "done": "Timer: Time is up!",\n        "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],\n        "months": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],\n    },\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        self.api = yuri_api\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_CLOCK.get(lang, T_CLOCK["ru"])\n\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(14, 14, 14, 14)\n\n        tabs = QTabWidget()\n        tabs.setStyleSheet(\n            "QTabBar::tab { padding: 8px 14px; border-radius: 12px; font-weight: bold; margin-right: 6px; background: rgba(255,255,255,0.12); }"\n            "QTabBar::tab:selected { background: #4c66f5; color: #fff; }"\n            "QTabWidget::pane { border: none; }"\n        )\n\n        # --- Tab 1: Clock ---\n        w_clk = QWidget()\n        c_lay = QVBoxLayout(w_clk)\n        c_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        c_lay.setSpacing(10)\n        self.clk_lbl = QLabel("00:00:00")\n        self.clk_lbl.setFont(QFont("Monospace", 38, QFont.Weight.Bold))\n        self.clk_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        self.date_lbl = QLabel("")\n        self.date_lbl.setFont(QFont("Sans", 15))\n        self.date_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        self.date_lbl.setStyleSheet("opacity: 0.78;")\n        c_lay.addWidget(self.clk_lbl)\n        c_lay.addWidget(self.date_lbl)\n\n        # --- Tab 2: Stopwatch ---\n        w_sw = QWidget()\n        s_lay = QVBoxLayout(w_sw)\n        s_lay.setSpacing(12)\n        self.sw_ms = 0\n        self.sw_run = False\n        self.sw_lbl = QLabel("00:00.0")\n        self.sw_lbl.setFont(QFont("Monospace", 34, QFont.Weight.Bold))\n        self.sw_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n\n        sw_row = QHBoxLayout()\n        self.sw_btn = QPushButton(self.t["start"])\n        self.sw_lap = QPushButton(self.t["lap"])\n        self.sw_rst = QPushButton(self.t["reset"])\n        for b, bg in ((self.sw_btn, "#4c66f5"), (self.sw_lap, "#18bfa5"), (self.sw_rst, "rgba(255,255,255,0.18)")):\n            b.setFixedHeight(44)\n            fg = "#071514" if bg == "#18bfa5" else "#fff"\n            b.setStyleSheet(f"background:{bg};color:{fg};border-radius:14px;font-weight:bold;padding:0 12px;")\n        self.sw_btn.clicked.connect(self.toggle_sw)\n        self.sw_lap.clicked.connect(self.add_lap)\n        self.sw_rst.clicked.connect(self.reset_sw)\n        sw_row.addWidget(self.sw_btn)\n        sw_row.addWidget(self.sw_lap)\n        sw_row.addWidget(self.sw_rst)\n\n        self.laps_list = QListWidget()\n        s_lay.addSpacing(12)\n        s_lay.addWidget(self.sw_lbl)\n        s_lay.addLayout(sw_row)\n        s_lay.addWidget(self.laps_list, 1)\n\n        # --- Tab 3: Timer ---\n        w_tmr = QWidget()\n        t_lay = QVBoxLayout(w_tmr)\n        t_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        t_lay.setSpacing(14)\n        self.tmr_sec = 60\n        self.tmr_run = False\n        self.tmr_lbl = QLabel("01:00")\n        self.tmr_lbl.setFont(QFont("Monospace", 38, QFont.Weight.Bold))\n        self.tmr_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n\n        adj_row = QHBoxLayout()\n        for label, delta in (("-1m", -60), ("-10s", -10), ("+10s", 10), ("+1m", 60), ("+5m", 300)):\n            b = QPushButton(label)\n            b.setFixedHeight(36)\n            b.setStyleSheet("background:rgba(255,255,255,0.16);border-radius:10px;font-weight:bold;")\n            b.clicked.connect(lambda _, d=delta: self.adj_timer(d))\n            adj_row.addWidget(b)\n\n        tmr_row = QHBoxLayout()\n        self.tmr_btn = QPushButton(self.t["start"])\n        self.tmr_rst = QPushButton(self.t["reset"])\n        self.tmr_btn.setFixedHeight(46)\n        self.tmr_rst.setFixedHeight(46)\n        self.tmr_btn.setStyleSheet("background:#18bfa5;color:#071514;border-radius:14px;font-weight:bold;padding:0 18px;")\n        self.tmr_rst.setStyleSheet("background:rgba(255,255,255,0.18);border-radius:14px;font-weight:bold;padding:0 18px;")\n        self.tmr_btn.clicked.connect(self.toggle_timer)\n        self.tmr_rst.clicked.connect(self.reset_timer)\n        tmr_row.addWidget(self.tmr_btn)\n        tmr_row.addWidget(self.tmr_rst)\n\n        t_lay.addWidget(self.tmr_lbl)\n        t_lay.addLayout(adj_row)\n        t_lay.addLayout(tmr_row)\n\n        tabs.addTab(w_clk, self.t["tab_clock"])\n        tabs.addTab(w_sw, self.t["tab_sw"])\n        tabs.addTab(w_tmr, self.t["tab_tmr"])\n        lay.addWidget(tabs, 1)\n\n        self._tick_counter = 0\n        self.timer = QTimer(self)\n        self.timer.timeout.connect(self.on_tick)\n        self.timer.start(100)\n        self._refresh_clock()\n\n    def _refresh_clock(self):\n        lt = time.localtime()\n        self.clk_lbl.setText(time.strftime("%H:%M:%S", lt))\n        d_name = self.t["days"][lt.tm_wday]\n        m_name = self.t["months"][lt.tm_mon - 1]\n        self.date_lbl.setText(f"{d_name}, {lt.tm_mday} {m_name} {lt.tm_year}")\n\n    def toggle_sw(self):\n        self.sw_run = not self.sw_run\n        self.sw_btn.setText(self.t["pause"] if self.sw_run else self.t["start"])\n\n    def add_lap(self):\n        if self.sw_ms > 0:\n            self.laps_list.insertItem(0, f"#{self.laps_list.count() + 1}  {self.sw_lbl.text()}")\n\n    def reset_sw(self):\n        self.sw_run = False\n        self.sw_ms = 0\n        self.sw_btn.setText(self.t["start"])\n        self.sw_lbl.setText("00:00.0")\n        self.laps_list.clear()\n\n    def adj_timer(self, delta):\n        self.tmr_sec = max(0, self.tmr_sec + delta)\n        m, s = divmod(self.tmr_sec, 60)\n        self.tmr_lbl.setText(f"{m:02d}:{s:02d}")\n\n    def toggle_timer(self):\n        if self.tmr_sec <= 0:\n            self.tmr_sec = 60\n        self.tmr_run = not self.tmr_run\n        self.tmr_btn.setText(self.t["pause"] if self.tmr_run else self.t["start"])\n\n    def reset_timer(self):\n        self.tmr_run = False\n        self.tmr_sec = 60\n        self.tmr_btn.setText(self.t["start"])\n        self.tmr_lbl.setText("01:00")\n\n    def is_background_active(self) -> bool:\n        return bool(self.sw_run or self.tmr_run)\n\n    def on_tick(self):\n        self._tick_counter += 1\n        if self.sw_run:\n            self.sw_ms += 100\n            sec = self.sw_ms // 1000\n            m, s = divmod(sec, 60)\n            d = (self.sw_ms % 1000) // 100\n            self.sw_lbl.setText(f"{m:02d}:{s:02d}.{d}")\n        if self._tick_counter % 10 == 0:\n            self._refresh_clock()\n            if self.tmr_run:\n                if self.tmr_sec > 0:\n                    self.tmr_sec -= 1\n                m, s = divmod(self.tmr_sec, 60)\n                self.tmr_lbl.setText(f"{m:02d}:{s:02d}")\n                if self.tmr_sec == 0:\n                    self.tmr_run = False\n                    self.tmr_btn.setText(self.t["start"])\n                    if hasattr(self.api, "toast"):\n                        self.api.toast("Clock", self.t["done"])\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <circle cx="64" cy="64" r="34" stroke="#cccccc" stroke-width="10"/>\n  <line x1="64" y1="64" x2="64" y2="42" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="64" y1="64" x2="82" y2="72" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n</svg>'}, {'key': 'files', 'name': 'Файлы', 'titles': {'ru': 'Файлы', 'uk': 'Файли', 'en': 'Files'}, 'code': 'import shutil\nfrom pathlib import Path\nfrom PyQt6.QtCore import Qt\nfrom PyQt6.QtGui import QFont, QPixmap\nfrom PyQt6.QtWidgets import (\n    QHBoxLayout, QInputDialog, QLabel, QListWidget, QPlainTextEdit,\n    QPushButton, QStackedWidget, QVBoxLayout, QWidget,\n)\n\nT_FILES = {\n    "ru": {\n        "up": "< Наверх",\n        "new_dir": "+ Папка",\n        "new_file": "+ Файл",\n        "del": "Удалить",\n        "save": "Сохранить",\n        "back": "Назад",\n        "dir_q": "Имя папки:",\n        "file_q": "Имя файла:",\n        "saved": "Сохранено!",\n        "err": "Ошибка: ",\n        "welcome": "Добро пожаловать в YFS (Yuri File System)!\\nВсе ваши файлы в безопасности внутри песочницы yuriui_data/YFS.",\n    },\n    "uk": {\n        "up": "< Вгору",\n        "new_dir": "+ Папка",\n        "new_file": "+ Файл",\n        "del": "Видалити",\n        "save": "Зберегти",\n        "back": "Назад",\n        "dir_q": "Назва папки:",\n        "file_q": "Назва файлу:",\n        "saved": "Збережено!",\n        "err": "Помилка: ",\n        "welcome": "Ласкаво просимо до YFS (Yuri File System)!\\nУсі ваші файли у безпеці всередині пісочниці yuriui_data/YFS.",\n    },\n    "en": {\n        "up": "< Up",\n        "new_dir": "+ Folder",\n        "new_file": "+ File",\n        "del": "Delete",\n        "save": "Save",\n        "back": "Back",\n        "dir_q": "Folder name:",\n        "file_q": "File name:",\n        "saved": "Saved!",\n        "err": "Error: ",\n        "welcome": "Welcome to YFS (Yuri File System)!\\nAll your files live safely inside yuriui_data/YFS.",\n    },\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        self.api = yuri_api\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_FILES.get(lang, T_FILES["ru"])\n\n        if hasattr(yuri_api, "get_yfs_dir"):\n            self.yfs_root = Path(yuri_api.get_yfs_dir()).resolve()\n        else:\n            dd = Path(yuri_api.get_data_dir()) if hasattr(yuri_api, "get_data_dir") else (Path.cwd() / "yuriui_data")\n            self.yfs_root = (dd / "YFS").resolve()\n        self._init_yfs()\n        self.cur_dir = self.yfs_root\n        self.editing_file = None\n\n        root_lay = QVBoxLayout(self)\n        root_lay.setContentsMargins(12, 10, 12, 10)\n        self.stack = QStackedWidget()\n        root_lay.addWidget(self.stack, 1)\n\n        # Page 0: File Browser\n        p0 = QWidget()\n        lay = QVBoxLayout(p0)\n        lay.setContentsMargins(0, 0, 0, 0)\n        lay.setSpacing(8)\n\n        top = QHBoxLayout()\n        btn_up = QPushButton(self.t["up"])\n        btn_up.setFixedHeight(34)\n        btn_up.setStyleSheet("background:#4c66f5;color:#fff;border-radius:10px;padding:0 10px;font-weight:bold;")\n        btn_up.clicked.connect(self.go_up)\n        self.path_lbl = QLabel("/")\n        self.path_lbl.setFont(QFont("Monospace", 11, QFont.Weight.Bold))\n        self.path_lbl.setStyleSheet("color:#38e2c7;")\n        top.addWidget(btn_up)\n        top.addWidget(self.path_lbl, 1)\n        lay.addLayout(top)\n\n        bar = QHBoxLayout()\n        b_nd = QPushButton(self.t["new_dir"])\n        b_nf = QPushButton(self.t["new_file"])\n        b_dl = QPushButton(self.t["del"])\n        for b, bg in ((b_nd, "rgba(255,255,255,0.16)"), (b_nf, "#18bfa5"), (b_dl, "#e0315a")):\n            b.setFixedHeight(32)\n            fg = "#071514" if bg == "#18bfa5" else "#fff"\n            b.setStyleSheet(f"background:{bg};color:{fg};border-radius:10px;padding:0 10px;font-weight:bold;font-size:11px;")\n        b_nd.clicked.connect(self.mk_dir)\n        b_nf.clicked.connect(self.mk_file)\n        b_dl.clicked.connect(self.del_selected)\n        bar.addWidget(b_nd)\n        bar.addWidget(b_nf)\n        bar.addStretch()\n        bar.addWidget(b_dl)\n        lay.addLayout(bar)\n\n        self.list_w = QListWidget()\n        self.list_w.setStyleSheet("background:rgba(255,255,255,0.08);border-radius:14px;padding:6px;")\n        self.list_w.itemDoubleClicked.connect(self.open_item)\n        lay.addWidget(self.list_w, 1)\n        self.stack.addWidget(p0)\n\n        # Page 1: File Viewer / Text Editor\n        p1 = QWidget()\n        e_lay = QVBoxLayout(p1)\n        e_lay.setContentsMargins(0, 0, 0, 0)\n        e_lay.setSpacing(8)\n        etop = QHBoxLayout()\n        b_back = QPushButton(self.t["back"])\n        b_back.setFixedHeight(34)\n        b_back.setStyleSheet("background:rgba(255,255,255,0.16);color:#fff;border-radius:10px;padding:0 12px;font-weight:bold;")\n        b_back.clicked.connect(lambda: self.stack.setCurrentIndex(0))\n        self.edit_lbl = QLabel("")\n        self.edit_lbl.setFont(QFont("Monospace", 11, QFont.Weight.Bold))\n        self.b_save = QPushButton(self.t["save"])\n        self.b_save.setFixedHeight(34)\n        self.b_save.setStyleSheet("background:#18bfa5;color:#071514;border-radius:10px;padding:0 12px;font-weight:bold;")\n        self.b_save.clicked.connect(self.save_file)\n        etop.addWidget(b_back)\n        etop.addWidget(self.edit_lbl, 1)\n        etop.addWidget(self.b_save)\n        e_lay.addLayout(etop)\n\n        self.editor = QPlainTextEdit()\n        self.editor.setStyleSheet("background:rgba(255,255,255,0.08);border-radius:14px;padding:10px;color:#fff;")\n        self.img_prev = QLabel()\n        self.img_prev.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        e_lay.addWidget(self.editor, 1)\n        e_lay.addWidget(self.img_prev, 1)\n        self.stack.addWidget(p1)\n\n        self.refresh()\n\n    def _init_yfs(self):\n        self.yfs_root.mkdir(parents=True, exist_ok=True)\n        for sub in ("Documents", "Downloads", "Music", "Pictures", "System"):\n            (self.yfs_root / sub).mkdir(exist_ok=True)\n        readme = self.yfs_root / "Readme.txt"\n        if not readme.exists():\n            readme.write_text(self.t["welcome"], encoding="utf-8")\n\n    def _virt_path(self, p: Path) -> str:\n        try:\n            rel = p.resolve().relative_to(self.yfs_root)\n            s = "/" + str(rel).replace("\\\\", "/")\n            return "/" if s == "/." else s\n        except Exception:\n            return "/"\n\n    def refresh(self):\n        self.path_lbl.setText("YFS:" + self._virt_path(self.cur_dir))\n        self.list_w.clear()\n        self._entries = []\n        try:\n            entries = sorted(self.cur_dir.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))\n            for p in entries:\n                self._entries.append(p)\n                if p.is_dir():\n                    self.list_w.addItem(f"[DIR]  {p.name}")\n                else:\n                    sz = p.stat().st_size\n                    sz_s = f"{sz} B" if sz < 1024 else f"{sz // 1024} KB"\n                    self.list_w.addItem(f"[FILE] {p.name} ({sz_s})")\n        except Exception as exc:\n            self.list_w.addItem(self.t["err"] + str(exc))\n\n    def go_up(self):\n        if self.cur_dir.resolve() != self.yfs_root:\n            parent = self.cur_dir.parent.resolve()\n            if self.yfs_root in parent.parents or parent == self.yfs_root:\n                self.cur_dir = parent\n                self.refresh()\n\n    def mk_dir(self):\n        name, ok = QInputDialog.getText(self, self.t["new_dir"], self.t["dir_q"])\n        if ok and name.strip():\n            clean = Path(name.strip()).name\n            if clean and clean not in (".", ".."):\n                (self.cur_dir / clean).mkdir(exist_ok=True)\n                self.refresh()\n\n    def mk_file(self):\n        name, ok = QInputDialog.getText(self, self.t["new_file"], self.t["file_q"])\n        if ok and name.strip():\n            clean = Path(name.strip()).name\n            if clean and clean not in (".", ".."):\n                fp = self.cur_dir / clean\n                if not fp.exists():\n                    fp.write_text("", encoding="utf-8")\n                self.refresh()\n\n    def del_selected(self):\n        row = self.list_w.currentRow()\n        if 0 <= row < len(self._entries):\n            target = self._entries[row]\n            try:\n                if target.is_dir():\n                    shutil.rmtree(target)\n                else:\n                    target.unlink()\n                self.refresh()\n            except Exception as exc:\n                if hasattr(self.api, "toast"):\n                    self.api.toast("YFS", self.t["err"] + str(exc))\n\n    def open_item(self, item):\n        row = self.list_w.row(item)\n        if not (0 <= row < len(self._entries)):\n            return\n        target = self._entries[row]\n        if target.is_dir():\n            self.cur_dir = target.resolve()\n            self.refresh()\n            return\n        self.editing_file = target\n        self.edit_lbl.setText(target.name)\n        suf = target.suffix.lower()\n        if suf in (".png", ".jpg", ".jpeg", ".bmp", ".webp"):\n            self.editor.hide()\n            self.b_save.hide()\n            self.img_prev.show()\n            pm = QPixmap(str(target))\n            self.img_prev.setPixmap(pm.scaled(340, 420, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))\n        else:\n            self.img_prev.hide()\n            self.editor.show()\n            self.b_save.show()\n            try:\n                self.editor.setPlainText(target.read_text(encoding="utf-8", errors="replace"))\n            except Exception as exc:\n                self.editor.setPlainText(self.t["err"] + str(exc))\n        self.stack.setCurrentIndex(1)\n\n    def save_file(self):\n        if self.editing_file is not None:\n            try:\n                self.editing_file.write_text(self.editor.toPlainText(), encoding="utf-8")\n                if hasattr(self.api, "toast"):\n                    self.api.toast("YFS", self.t["saved"])\n            except Exception as exc:\n                if hasattr(self.api, "toast"):\n                    self.api.toast("YFS", self.t["err"] + str(exc))\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <path d="M26 42 H54 L64 52 H102 V96 H26 Z" stroke="#cccccc" stroke-width="10" stroke-linejoin="round" fill="none"/>\n</svg>'}]
+BASE_SYSTEM_APPS = [{'key': 'notes', 'name': 'Заметки', 'titles': {'ru': 'Заметки', 'uk': 'Нотатки', 'en': 'Notes'}, 'code': 'import json\nfrom pathlib import Path\nfrom PyQt6.QtCore import Qt\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import (\n    QHBoxLayout, QLabel, QLineEdit, QListWidget, QPlainTextEdit,\n    QPushButton, QVBoxLayout, QWidget,\n)\n\nT_NOTES = {\n    "ru": {\n        "title": "Заметки", "new": "+ Новая", "del": "Удалить",\n        "search": "Поиск заметок...", "hdr": "Заголовок", "body": "Текст заметки...",\n        "untitled": "Без названия", "first_t": "Первая заметка", "first_b": "Привет из YuriUI Notes!",\n        "new_t": "Новая заметка",\n    },\n    "uk": {\n        "title": "Нотатки", "new": "+ Нова", "del": "Видалити",\n        "search": "Пошук нотаток...", "hdr": "Заголовок", "body": "Текст нотатки...",\n        "untitled": "Без назви", "first_t": "Перша нотатка", "first_b": "Привіт з YuriUI Notes!",\n        "new_t": "Нова нотатка",\n    },\n    "en": {\n        "title": "Notes", "new": "+ New", "del": "Delete",\n        "search": "Search notes...", "hdr": "Title", "body": "Note text...",\n        "untitled": "Untitled", "first_t": "First Note", "first_b": "Hello from YuriUI Notes!",\n        "new_t": "New Note",\n    },\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        self.api = yuri_api\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_NOTES.get(lang, T_NOTES["ru"])\n        data_dir = yuri_api.get_data_dir() if hasattr(yuri_api, "get_data_dir") else (Path.cwd() / "yuriui_data")\n        self.notes_file = Path(data_dir) / "notes_app.json"\n        self.notes = self._load()\n        self.cur_idx = -1\n\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(16, 16, 16, 16)\n        lay.setSpacing(10)\n\n        top = QHBoxLayout()\n        hdr = QLabel(self.t["title"])\n        hdr.setFont(QFont("Sans", 16, QFont.Weight.Bold))\n        btn_new = QPushButton(self.t["new"])\n        btn_del = QPushButton(self.t["del"])\n        btn_new.setStyleSheet("background:#18bfa5;color:#071514;border-radius:12px;padding:8px 14px;font-weight:bold;")\n        btn_del.setStyleSheet("background:#e0315a;color:#fff;border-radius:12px;padding:8px 14px;font-weight:bold;")\n        btn_new.clicked.connect(self.new_note)\n        btn_del.clicked.connect(self.del_note)\n        top.addWidget(hdr)\n        top.addStretch()\n        top.addWidget(btn_new)\n        top.addWidget(btn_del)\n        lay.addLayout(top)\n\n        self.search_in = QLineEdit()\n        self.search_in.setPlaceholderText(self.t["search"])\n        self.search_in.textChanged.connect(self.refresh_list)\n        lay.addWidget(self.search_in)\n\n        self.list_w = QListWidget()\n        self.list_w.setFixedHeight(140)\n        self.list_w.currentRowChanged.connect(self.select_note)\n        lay.addWidget(self.list_w)\n\n        self.title_in = QLineEdit()\n        self.title_in.setPlaceholderText(self.t["hdr"])\n        self.title_in.textChanged.connect(self.save_current)\n        lay.addWidget(self.title_in)\n\n        self.body_in = QPlainTextEdit()\n        self.body_in.setPlaceholderText(self.t["body"])\n        self.body_in.textChanged.connect(self.save_current)\n        lay.addWidget(self.body_in, 1)\n\n        self.refresh_list()\n        if self.notes:\n            self.list_w.setCurrentRow(0)\n\n    def _load(self):\n        if self.notes_file.exists():\n            try:\n                return json.loads(self.notes_file.read_text(encoding="utf-8"))\n            except Exception:\n                pass\n        return [{"title": self.t["first_t"], "body": self.t["first_b"]}]\n\n    def _persist(self):\n        self.notes_file.parent.mkdir(parents=True, exist_ok=True)\n        self.notes_file.write_text(json.dumps(self.notes, ensure_ascii=False, indent=2), encoding="utf-8")\n\n    def refresh_list(self):\n        q = self.search_in.text().strip().lower()\n        self.list_w.blockSignals(True)\n        self.list_w.clear()\n        self._filtered_indices = []\n        for i, n in enumerate(self.notes):\n            if not q or q in n["title"].lower() or q in n["body"].lower():\n                self._filtered_indices.append(i)\n                self.list_w.addItem(n["title"] or self.t["untitled"])\n        self.list_w.blockSignals(False)\n\n    def select_note(self, row):\n        if 0 <= row < len(self._filtered_indices):\n            self.cur_idx = self._filtered_indices[row]\n            n = self.notes[self.cur_idx]\n            self.title_in.blockSignals(True)\n            self.body_in.blockSignals(True)\n            self.title_in.setText(n["title"])\n            self.body_in.setPlainText(n["body"])\n            self.title_in.blockSignals(False)\n            self.body_in.blockSignals(False)\n\n    def save_current(self):\n        if 0 <= self.cur_idx < len(self.notes):\n            self.notes[self.cur_idx] = {"title": self.title_in.text(), "body": self.body_in.toPlainText()}\n            self._persist()\n            cur_row = self.list_w.currentRow()\n            if cur_row >= 0:\n                self.list_w.item(cur_row).setText(self.title_in.text() or self.t["untitled"])\n\n    def new_note(self):\n        self.notes.insert(0, {"title": self.t["new_t"], "body": ""})\n        self._persist()\n        self.refresh_list()\n        self.list_w.setCurrentRow(0)\n\n    def del_note(self):\n        if 0 <= self.cur_idx < len(self.notes):\n            self.notes.pop(self.cur_idx)\n            self.cur_idx = -1\n            self._persist()\n            self.refresh_list()\n            if self.notes:\n                self.list_w.setCurrentRow(0)\n            else:\n                self.title_in.clear()\n                self.body_in.clear()\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <rect x="30" y="26" width="68" height="76" rx="10" stroke="#cccccc" stroke-width="10"/>\n  <line x1="44" y1="48" x2="84" y2="48" stroke="#cccccc" stroke-width="8" stroke-linecap="round"/>\n  <line x1="44" y1="68" x2="84" y2="68" stroke="#cccccc" stroke-width="8" stroke-linecap="round"/>\n  <line x1="44" y1="88" x2="68" y2="88" stroke="#cccccc" stroke-width="8" stroke-linecap="round"/>\n</svg>'}, {'key': 'calc', 'name': 'Калькулятор', 'titles': {'ru': 'Калькулятор', 'uk': 'Калькулятор', 'en': 'Calculator'}, 'code': 'from PyQt6.QtCore import Qt\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import QGridLayout, QLabel, QPushButton, QVBoxLayout, QWidget\n\nT_CALC = {\n    "ru": {"err": "Ошибка"},\n    "uk": {"err": "Помилка"},\n    "en": {"err": "Error"},\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_CALC.get(lang, T_CALC["ru"])\n        self.expr = ""\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(16, 16, 16, 16)\n        lay.setSpacing(10)\n\n        self.hist = QLabel("")\n        self.hist.setAlignment(Qt.AlignmentFlag.AlignRight)\n        self.hist.setStyleSheet("font-size:13px;opacity:0.7;")\n        lay.addWidget(self.hist)\n\n        self.disp = QLabel("0")\n        self.disp.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)\n        self.disp.setFont(QFont("Sans", 30, QFont.Weight.Bold))\n        self.disp.setFixedHeight(86)\n        self.disp.setStyleSheet("background:rgba(255,255,255,0.08);border-radius:18px;padding:0 16px;")\n        lay.addWidget(self.disp)\n\n        grid = QGridLayout()\n        grid.setSpacing(8)\n        rows = [\n            ["C", "(", ")", "/"],\n            ["7", "8", "9", "*"],\n            ["4", "5", "6", "-"],\n            ["1", "2", "3", "+"],\n            ["0", ".", "DEL", "="],\n        ]\n        for r, row in enumerate(rows):\n            for c, ch in enumerate(row):\n                btn = QPushButton(ch)\n                btn.setFixedHeight(60)\n                btn.setFont(QFont("Sans", 16, QFont.Weight.Bold))\n                if ch in ("/", "*", "-", "+"):\n                    btn.setStyleSheet("background:#4c66f5;color:#fff;border-radius:16px;")\n                elif ch == "=":\n                    btn.setStyleSheet("background:#18bfa5;color:#071514;border-radius:16px;")\n                elif ch in ("C", "DEL"):\n                    btn.setStyleSheet("background:#e0315a;color:#fff;border-radius:16px;")\n                else:\n                    btn.setStyleSheet("background:rgba(255,255,255,0.14);border-radius:16px;")\n                btn.clicked.connect(lambda _, key=ch: self.press(key))\n                grid.addWidget(btn, r, c)\n        lay.addLayout(grid, 1)\n\n    def press(self, key):\n        if key == "C":\n            self.expr = ""\n            self.hist.setText("")\n            self.disp.setText("0")\n        elif key == "DEL":\n            self.expr = self.expr[:-1]\n            self.disp.setText(self.expr or "0")\n        elif key == "=":\n            try:\n                allowed = set("0123456789+-*/.() ")\n                if not self.expr or not set(self.expr) <= allowed:\n                    raise ValueError("bad")\n                res = str(round(eval(self.expr, {"__builtins__": None}, {}), 8)).rstrip("0").rstrip(".")\n                self.hist.setText(self.expr + " =")\n                self.expr = res\n                self.disp.setText(res)\n            except Exception:\n                self.disp.setText(self.t["err"])\n                self.expr = ""\n        else:\n            self.expr += key\n            self.disp.setText(self.expr)\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <line x1="34" y1="44" x2="56" y2="44" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="45" y1="33" x2="45" y2="55" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="72" y1="44" x2="94" y2="44" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="36" y1="76" x2="92" y2="76" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="36" y1="94" x2="92" y2="94" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n</svg>'}, {'key': 'browser', 'name': 'Браузер', 'titles': {'ru': 'Браузер', 'uk': 'Браузер', 'en': 'Browser'}, 'code': 'from PyQt6.QtCore import QUrl\nfrom PyQt6.QtWebEngineWidgets import QWebEngineView\nfrom PyQt6.QtWidgets import QHBoxLayout, QLineEdit, QPushButton, QVBoxLayout, QWidget\n\nT_BR = {\n    "ru": {"go": "Перейти", "ph": "Введите адрес или запрос..."},\n    "uk": {"go": "Перейти", "ph": "Введіть адресу або запит..."},\n    "en": {"go": "Go", "ph": "Enter URL or search..."},\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        t = T_BR.get(lang, T_BR["ru"])\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(6, 6, 6, 6)\n        lay.setSpacing(6)\n\n        bar = QHBoxLayout()\n        b_back = QPushButton("<")\n        b_fwd = QPushButton(">")\n        b_rel = QPushButton("R")\n        self.url_in = QLineEdit("https://www.google.com")\n        self.url_in.setPlaceholderText(t["ph"])\n        b_go = QPushButton(t["go"])\n        for b in (b_back, b_fwd, b_rel):\n            b.setFixedSize(36, 36)\n            b.setStyleSheet("background:rgba(255,255,255,0.18);border-radius:10px;font-weight:bold;")\n        b_go.setFixedHeight(36)\n        b_go.setStyleSheet("background:#4c66f5;color:#fff;border-radius:10px;padding:0 10px;font-weight:bold;")\n        self.url_in.setFixedHeight(36)\n        self.url_in.setStyleSheet("background:rgba(255,255,255,0.12);border-radius:10px;padding:0 10px;")\n\n        bar.addWidget(b_back)\n        bar.addWidget(b_fwd)\n        bar.addWidget(b_rel)\n        bar.addWidget(self.url_in, 1)\n        bar.addWidget(b_go)\n        lay.addLayout(bar)\n\n        self.web = QWebEngineView()\n        self.web.urlChanged.connect(lambda u: self.url_in.setText(u.toString()))\n        b_back.clicked.connect(self.web.back)\n        b_fwd.clicked.connect(self.web.forward)\n        b_rel.clicked.connect(self.web.reload)\n        b_go.clicked.connect(self.navigate)\n        self.url_in.returnPressed.connect(self.navigate)\n\n        lay.addWidget(self.web, 1)\n        self.web.setUrl(QUrl("https://www.google.com"))\n\n    def navigate(self):\n        raw = self.url_in.text().strip()\n        if not raw:\n            return\n        if "://" not in raw:\n            if "." in raw and " " not in raw:\n                raw = "https://" + raw\n            else:\n                raw = "https://www.google.com/search?q=" + raw.replace(" ", "+")\n        self.web.setUrl(QUrl(raw))\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <circle cx="64" cy="64" r="34" stroke="#cccccc" stroke-width="10"/>\n  <ellipse cx="64" cy="64" rx="16" ry="34" stroke="#cccccc" stroke-width="8"/>\n  <line x1="30" y1="64" x2="98" y2="64" stroke="#cccccc" stroke-width="8"/>\n</svg>'}, {'key': 'clock', 'name': 'Часы', 'titles': {'ru': 'Часы', 'uk': 'Годинник', 'en': 'Clock'}, 'code': 'import time\nfrom PyQt6.QtCore import Qt, QTimer\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import (\n    QHBoxLayout, QLabel, QListWidget, QPushButton, QTabWidget, QVBoxLayout, QWidget,\n)\n\nT_CLOCK = {\n    "ru": {\n        "tab_clock": "Час", "tab_sw": "Секундомер", "tab_tmr": "Таймер",\n        "start": "Старт", "pause": "Пауза", "reset": "Сброс", "lap": "Круг",\n        "done": "Таймер: Время вышло!",\n        "days": ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],\n        "months": ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"],\n    },\n    "uk": {\n        "tab_clock": "Час", "tab_sw": "Секундомір", "tab_tmr": "Таймер",\n        "start": "Старт", "pause": "Пауза", "reset": "Скинути", "lap": "Коло",\n        "done": "Таймер: Час вийшов!",\n        "days": ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"],\n        "months": ["січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру"],\n    },\n    "en": {\n        "tab_clock": "Time", "tab_sw": "Stopwatch", "tab_tmr": "Timer",\n        "start": "Start", "pause": "Pause", "reset": "Reset", "lap": "Lap",\n        "done": "Timer: Time is up!",\n        "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],\n        "months": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],\n    },\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        self.api = yuri_api\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_CLOCK.get(lang, T_CLOCK["ru"])\n\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(14, 14, 14, 14)\n\n        tabs = QTabWidget()\n        tabs.setStyleSheet(\n            "QTabBar::tab { padding: 8px 14px; border-radius: 12px; font-weight: bold; margin-right: 6px; background: rgba(255,255,255,0.12); }"\n            "QTabBar::tab:selected { background: #4c66f5; color: #fff; }"\n            "QTabWidget::pane { border: none; }"\n        )\n\n        # --- Tab 1: Clock ---\n        w_clk = QWidget()\n        c_lay = QVBoxLayout(w_clk)\n        c_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        c_lay.setSpacing(10)\n        self.clk_lbl = QLabel("00:00:00")\n        self.clk_lbl.setFont(QFont("Monospace", 38, QFont.Weight.Bold))\n        self.clk_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        self.date_lbl = QLabel("")\n        self.date_lbl.setFont(QFont("Sans", 15))\n        self.date_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        self.date_lbl.setStyleSheet("opacity: 0.78;")\n        c_lay.addWidget(self.clk_lbl)\n        c_lay.addWidget(self.date_lbl)\n\n        # --- Tab 2: Stopwatch ---\n        w_sw = QWidget()\n        s_lay = QVBoxLayout(w_sw)\n        s_lay.setSpacing(12)\n        self.sw_ms = 0\n        self.sw_run = False\n        self.sw_lbl = QLabel("00:00.0")\n        self.sw_lbl.setFont(QFont("Monospace", 34, QFont.Weight.Bold))\n        self.sw_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n\n        sw_row = QHBoxLayout()\n        self.sw_btn = QPushButton(self.t["start"])\n        self.sw_lap = QPushButton(self.t["lap"])\n        self.sw_rst = QPushButton(self.t["reset"])\n        for b, bg in ((self.sw_btn, "#4c66f5"), (self.sw_lap, "#18bfa5"), (self.sw_rst, "rgba(255,255,255,0.18)")):\n            b.setFixedHeight(44)\n            fg = "#071514" if bg == "#18bfa5" else "#fff"\n            b.setStyleSheet(f"background:{bg};color:{fg};border-radius:14px;font-weight:bold;padding:0 12px;")\n        self.sw_btn.clicked.connect(self.toggle_sw)\n        self.sw_lap.clicked.connect(self.add_lap)\n        self.sw_rst.clicked.connect(self.reset_sw)\n        sw_row.addWidget(self.sw_btn)\n        sw_row.addWidget(self.sw_lap)\n        sw_row.addWidget(self.sw_rst)\n\n        self.laps_list = QListWidget()\n        s_lay.addSpacing(12)\n        s_lay.addWidget(self.sw_lbl)\n        s_lay.addLayout(sw_row)\n        s_lay.addWidget(self.laps_list, 1)\n\n        # --- Tab 3: Timer ---\n        w_tmr = QWidget()\n        t_lay = QVBoxLayout(w_tmr)\n        t_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        t_lay.setSpacing(14)\n        self.tmr_sec = 60\n        self.tmr_run = False\n        self.tmr_lbl = QLabel("01:00")\n        self.tmr_lbl.setFont(QFont("Monospace", 38, QFont.Weight.Bold))\n        self.tmr_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n\n        adj_row = QHBoxLayout()\n        for label, delta in (("-1m", -60), ("-10s", -10), ("+10s", 10), ("+1m", 60), ("+5m", 300)):\n            b = QPushButton(label)\n            b.setFixedHeight(36)\n            b.setStyleSheet("background:rgba(255,255,255,0.16);border-radius:10px;font-weight:bold;")\n            b.clicked.connect(lambda _, d=delta: self.adj_timer(d))\n            adj_row.addWidget(b)\n\n        tmr_row = QHBoxLayout()\n        self.tmr_btn = QPushButton(self.t["start"])\n        self.tmr_rst = QPushButton(self.t["reset"])\n        self.tmr_btn.setFixedHeight(46)\n        self.tmr_rst.setFixedHeight(46)\n        self.tmr_btn.setStyleSheet("background:#18bfa5;color:#071514;border-radius:14px;font-weight:bold;padding:0 18px;")\n        self.tmr_rst.setStyleSheet("background:rgba(255,255,255,0.18);border-radius:14px;font-weight:bold;padding:0 18px;")\n        self.tmr_btn.clicked.connect(self.toggle_timer)\n        self.tmr_rst.clicked.connect(self.reset_timer)\n        tmr_row.addWidget(self.tmr_btn)\n        tmr_row.addWidget(self.tmr_rst)\n\n        t_lay.addWidget(self.tmr_lbl)\n        t_lay.addLayout(adj_row)\n        t_lay.addLayout(tmr_row)\n\n        tabs.addTab(w_clk, self.t["tab_clock"])\n        tabs.addTab(w_sw, self.t["tab_sw"])\n        tabs.addTab(w_tmr, self.t["tab_tmr"])\n        lay.addWidget(tabs, 1)\n\n        self._tick_counter = 0\n        self.timer = QTimer(self)\n        self.timer.timeout.connect(self.on_tick)\n        self.timer.start(100)\n        self._refresh_clock()\n\n    def _refresh_clock(self):\n        lt = time.localtime()\n        self.clk_lbl.setText(time.strftime("%H:%M:%S", lt))\n        d_name = self.t["days"][lt.tm_wday]\n        m_name = self.t["months"][lt.tm_mon - 1]\n        self.date_lbl.setText(f"{d_name}, {lt.tm_mday} {m_name} {lt.tm_year}")\n\n    def toggle_sw(self):\n        self.sw_run = not self.sw_run\n        self.sw_btn.setText(self.t["pause"] if self.sw_run else self.t["start"])\n\n    def add_lap(self):\n        if self.sw_ms > 0:\n            self.laps_list.insertItem(0, f"#{self.laps_list.count() + 1}  {self.sw_lbl.text()}")\n\n    def reset_sw(self):\n        self.sw_run = False\n        self.sw_ms = 0\n        self.sw_btn.setText(self.t["start"])\n        self.sw_lbl.setText("00:00.0")\n        self.laps_list.clear()\n\n    def adj_timer(self, delta):\n        self.tmr_sec = max(0, self.tmr_sec + delta)\n        m, s = divmod(self.tmr_sec, 60)\n        self.tmr_lbl.setText(f"{m:02d}:{s:02d}")\n\n    def toggle_timer(self):\n        if self.tmr_sec <= 0:\n            self.tmr_sec = 60\n        self.tmr_run = not self.tmr_run\n        self.tmr_btn.setText(self.t["pause"] if self.tmr_run else self.t["start"])\n\n    def reset_timer(self):\n        self.tmr_run = False\n        self.tmr_sec = 60\n        self.tmr_btn.setText(self.t["start"])\n        self.tmr_lbl.setText("01:00")\n\n    def is_background_active(self) -> bool:\n        return bool(self.sw_run or self.tmr_run)\n\n    def on_tick(self):\n        self._tick_counter += 1\n        if self.sw_run:\n            self.sw_ms += 100\n            sec = self.sw_ms // 1000\n            m, s = divmod(sec, 60)\n            d = (self.sw_ms % 1000) // 100\n            self.sw_lbl.setText(f"{m:02d}:{s:02d}.{d}")\n        if self._tick_counter % 10 == 0:\n            self._refresh_clock()\n            if self.tmr_run:\n                if self.tmr_sec > 0:\n                    self.tmr_sec -= 1\n                m, s = divmod(self.tmr_sec, 60)\n                self.tmr_lbl.setText(f"{m:02d}:{s:02d}")\n                if self.tmr_sec == 0:\n                    self.tmr_run = False\n                    self.tmr_btn.setText(self.t["start"])\n                    if hasattr(self.api, "toast"):\n                        self.api.toast("Clock", self.t["done"])\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <circle cx="64" cy="64" r="34" stroke="#cccccc" stroke-width="10"/>\n  <line x1="64" y1="64" x2="64" y2="42" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="64" y1="64" x2="82" y2="72" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n</svg>'}, {'key': 'files', 'name': 'Файлы', 'titles': {'ru': 'Файлы', 'uk': 'Файли', 'en': 'Files'}, 'code': 'import shutil\nfrom pathlib import Path\nfrom PyQt6.QtCore import Qt\nfrom PyQt6.QtGui import QFont, QPixmap\nfrom PyQt6.QtWidgets import (\n    QHBoxLayout, QLabel, QLineEdit, QListWidget, QPlainTextEdit,\n    QPushButton, QStackedWidget, QVBoxLayout, QWidget,\n)\n\nT_FILES = {\n    "ru": {\n        "up": "< Наверх",\n        "new_dir": "+ Папка",\n        "new_file": "+ Файл",\n        "del": "Удалить",\n        "save": "Сохранить",\n        "back": "Назад",\n        "dir_q": "Имя папки:",\n        "file_q": "Имя файла:",\n        "saved": "Сохранено!",\n        "err": "Ошибка: ",\n        "welcome": "Добро пожаловать в YFS (Yuri File System)!\\nВсе ваши файлы в безопасности внутри песочницы yuriui_data/YFS.",\n    },\n    "uk": {\n        "up": "< Вгору",\n        "new_dir": "+ Папка",\n        "new_file": "+ Файл",\n        "del": "Видалити",\n        "save": "Зберегти",\n        "back": "Назад",\n        "dir_q": "Назва папки:",\n        "file_q": "Назва файлу:",\n        "saved": "Збережено!",\n        "err": "Помилка: ",\n        "welcome": "Ласкаво просимо до YFS (Yuri File System)!\\nУсі ваші файли у безпеці всередині пісочниці yuriui_data/YFS.",\n    },\n    "en": {\n        "up": "< Up",\n        "new_dir": "+ Folder",\n        "new_file": "+ File",\n        "del": "Delete",\n        "save": "Save",\n        "back": "Back",\n        "dir_q": "Folder name:",\n        "file_q": "File name:",\n        "saved": "Saved!",\n        "err": "Error: ",\n        "welcome": "Welcome to YFS (Yuri File System)!\\nAll your files live safely inside yuriui_data/YFS.",\n    },\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        self.api = yuri_api\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_FILES.get(lang, T_FILES["ru"])\n\n        if hasattr(yuri_api, "get_yfs_dir"):\n            self.yfs_root = Path(yuri_api.get_yfs_dir()).resolve()\n        else:\n            dd = Path(yuri_api.get_data_dir()) if hasattr(yuri_api, "get_data_dir") else (Path.cwd() / "yuriui_data")\n            self.yfs_root = (dd / "YFS").resolve()\n        self._init_yfs()\n        self.cur_dir = self.yfs_root\n        self.editing_file = None\n\n        root_lay = QVBoxLayout(self)\n        root_lay.setContentsMargins(12, 10, 12, 10)\n        self.stack = QStackedWidget()\n        root_lay.addWidget(self.stack, 1)\n\n        # Page 0: File Browser\n        p0 = QWidget()\n        lay = QVBoxLayout(p0)\n        lay.setContentsMargins(0, 0, 0, 0)\n        lay.setSpacing(8)\n\n        top = QHBoxLayout()\n        btn_up = QPushButton(self.t["up"])\n        btn_up.setFixedHeight(34)\n        btn_up.setStyleSheet("background:#4c66f5;color:#fff;border-radius:10px;padding:0 10px;font-weight:bold;")\n        btn_up.clicked.connect(self.go_up)\n        self.path_lbl = QLabel("/")\n        self.path_lbl.setFont(QFont("Monospace", 11, QFont.Weight.Bold))\n        self.path_lbl.setStyleSheet("color:#38e2c7;")\n        top.addWidget(btn_up)\n        top.addWidget(self.path_lbl, 1)\n        lay.addLayout(top)\n\n        bar = QHBoxLayout()\n        b_nd = QPushButton(self.t["new_dir"])\n        b_nf = QPushButton(self.t["new_file"])\n        b_dl = QPushButton(self.t["del"])\n        for b, bg in ((b_nd, "rgba(255,255,255,0.16)"), (b_nf, "#18bfa5"), (b_dl, "#e0315a")):\n            b.setFixedHeight(32)\n            fg = "#071514" if bg == "#18bfa5" else "#fff"\n            b.setStyleSheet(f"background:{bg};color:{fg};border-radius:10px;padding:0 10px;font-weight:bold;font-size:11px;")\n        b_nd.clicked.connect(self.mk_dir)\n        b_nf.clicked.connect(self.mk_file)\n        b_dl.clicked.connect(self.del_selected)\n        bar.addWidget(b_nd)\n        bar.addWidget(b_nf)\n        bar.addStretch()\n        bar.addWidget(b_dl)\n        lay.addLayout(bar)\n\n        self.inline_row = QWidget()\n        ir_lay = QHBoxLayout(self.inline_row)\n        ir_lay.setContentsMargins(0, 0, 0, 0)\n        ir_lay.setSpacing(6)\n        self.inline_in = QLineEdit()\n        self.inline_in.setFixedHeight(32)\n        self.inline_in.setStyleSheet("background:rgba(255,255,255,0.14);color:#fff;border-radius:10px;padding:0 10px;")\n        self.inline_in.returnPressed.connect(self._confirm_inline)\n        b_ir_ok = QPushButton("OK")\n        b_ir_no = QPushButton("x")\n        b_ir_ok.setFixedSize(46, 32)\n        b_ir_no.setFixedSize(32, 32)\n        b_ir_ok.setStyleSheet("background:#18bfa5;color:#071514;border-radius:10px;font-weight:bold;")\n        b_ir_no.setStyleSheet("background:rgba(255,255,255,0.16);color:#fff;border-radius:10px;font-weight:bold;")\n        b_ir_ok.clicked.connect(self._confirm_inline)\n        b_ir_no.clicked.connect(lambda: self.inline_row.hide())\n        ir_lay.addWidget(self.inline_in, 1)\n        ir_lay.addWidget(b_ir_ok)\n        ir_lay.addWidget(b_ir_no)\n        self.inline_row.hide()\n        self._inline_mode = ""\n        lay.addWidget(self.inline_row)\n\n        self.list_w = QListWidget()\n        self.list_w.setStyleSheet("background:rgba(255,255,255,0.08);border-radius:14px;padding:6px;")\n        self.list_w.itemDoubleClicked.connect(self.open_item)\n        lay.addWidget(self.list_w, 1)\n        self.stack.addWidget(p0)\n\n        # Page 1: File Viewer / Text Editor\n        p1 = QWidget()\n        e_lay = QVBoxLayout(p1)\n        e_lay.setContentsMargins(0, 0, 0, 0)\n        e_lay.setSpacing(8)\n        etop = QHBoxLayout()\n        b_back = QPushButton(self.t["back"])\n        b_back.setFixedHeight(34)\n        b_back.setStyleSheet("background:rgba(255,255,255,0.16);color:#fff;border-radius:10px;padding:0 12px;font-weight:bold;")\n        b_back.clicked.connect(lambda: self.stack.setCurrentIndex(0))\n        self.edit_lbl = QLabel("")\n        self.edit_lbl.setFont(QFont("Monospace", 11, QFont.Weight.Bold))\n        self.b_save = QPushButton(self.t["save"])\n        self.b_save.setFixedHeight(34)\n        self.b_save.setStyleSheet("background:#18bfa5;color:#071514;border-radius:10px;padding:0 12px;font-weight:bold;")\n        self.b_save.clicked.connect(self.save_file)\n        etop.addWidget(b_back)\n        etop.addWidget(self.edit_lbl, 1)\n        etop.addWidget(self.b_save)\n        e_lay.addLayout(etop)\n\n        self.editor = QPlainTextEdit()\n        self.editor.setStyleSheet("background:rgba(255,255,255,0.08);border-radius:14px;padding:10px;color:#fff;")\n        self.img_prev = QLabel()\n        self.img_prev.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        e_lay.addWidget(self.editor, 1)\n        e_lay.addWidget(self.img_prev, 1)\n        self.stack.addWidget(p1)\n\n        self.refresh()\n\n    def _init_yfs(self):\n        self.yfs_root.mkdir(parents=True, exist_ok=True)\n        for sub in ("Documents", "Downloads", "Music", "Pictures", "System"):\n            (self.yfs_root / sub).mkdir(exist_ok=True)\n        readme = self.yfs_root / "Readme.txt"\n        if not readme.exists():\n            readme.write_text(self.t["welcome"], encoding="utf-8")\n\n    def _virt_path(self, p: Path) -> str:\n        try:\n            rel = p.resolve().relative_to(self.yfs_root)\n            s = "/" + str(rel).replace("\\\\", "/")\n            return "/" if s == "/." else s\n        except Exception:\n            return "/"\n\n    def refresh(self):\n        self.path_lbl.setText("YFS:" + self._virt_path(self.cur_dir))\n        self.list_w.clear()\n        self._entries = []\n        try:\n            entries = sorted(self.cur_dir.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))\n            for p in entries:\n                self._entries.append(p)\n                if p.is_dir():\n                    self.list_w.addItem(f"[DIR]  {p.name}")\n                else:\n                    sz = p.stat().st_size\n                    sz_s = f"{sz} B" if sz < 1024 else f"{sz // 1024} KB"\n                    self.list_w.addItem(f"[FILE] {p.name} ({sz_s})")\n        except Exception as exc:\n            self.list_w.addItem(self.t["err"] + str(exc))\n\n    def go_up(self):\n        if self.cur_dir.resolve() != self.yfs_root:\n            parent = self.cur_dir.parent.resolve()\n            if self.yfs_root in parent.parents or parent == self.yfs_root:\n                self.cur_dir = parent\n                self.refresh()\n\n    def mk_dir(self):\n        self._inline_mode = "dir"\n        self.inline_in.clear()\n        self.inline_in.setPlaceholderText(self.t["dir_q"])\n        self.inline_row.show()\n        self.inline_in.setFocus()\n\n    def mk_file(self):\n        self._inline_mode = "file"\n        self.inline_in.clear()\n        self.inline_in.setPlaceholderText(self.t["file_q"])\n        self.inline_row.show()\n        self.inline_in.setFocus()\n\n    def _confirm_inline(self):\n        name = self.inline_in.text().strip()\n        self.inline_row.hide()\n        if not name:\n            return\n        clean = Path(name).name\n        if not clean or clean in (".", ".."):\n            return\n        if self._inline_mode == "dir":\n            (self.cur_dir / clean).mkdir(exist_ok=True)\n        elif self._inline_mode == "file":\n            fp = self.cur_dir / clean\n            if not fp.exists():\n                fp.write_text("", encoding="utf-8")\n        self.refresh()\n\n    def del_selected(self):\n        row = self.list_w.currentRow()\n        if 0 <= row < len(self._entries):\n            target = self._entries[row]\n            try:\n                if target.is_dir():\n                    shutil.rmtree(target)\n                else:\n                    target.unlink()\n                self.refresh()\n            except Exception as exc:\n                if hasattr(self.api, "toast"):\n                    self.api.toast("YFS", self.t["err"] + str(exc))\n\n    def open_item(self, item):\n        row = self.list_w.row(item)\n        if not (0 <= row < len(self._entries)):\n            return\n        target = self._entries[row]\n        if target.is_dir():\n            self.cur_dir = target.resolve()\n            self.refresh()\n            return\n        self.editing_file = target\n        self.edit_lbl.setText(target.name)\n        suf = target.suffix.lower()\n        if suf in (".png", ".jpg", ".jpeg", ".bmp", ".webp"):\n            self.editor.hide()\n            self.b_save.hide()\n            self.img_prev.show()\n            pm = QPixmap(str(target))\n            self.img_prev.setPixmap(pm.scaled(340, 420, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))\n        else:\n            self.img_prev.hide()\n            self.editor.show()\n            self.b_save.show()\n            try:\n                self.editor.setPlainText(target.read_text(encoding="utf-8", errors="replace"))\n            except Exception as exc:\n                self.editor.setPlainText(self.t["err"] + str(exc))\n        self.stack.setCurrentIndex(1)\n\n    def save_file(self):\n        if self.editing_file is not None:\n            try:\n                self.editing_file.write_text(self.editor.toPlainText(), encoding="utf-8")\n                if hasattr(self.api, "toast"):\n                    self.api.toast("YFS", self.t["saved"])\n            except Exception as exc:\n                if hasattr(self.api, "toast"):\n                    self.api.toast("YFS", self.t["err"] + str(exc))\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <path d="M26 42 H54 L64 52 H102 V96 H26 Z" stroke="#cccccc" stroke-width="10" stroke-linejoin="round" fill="none"/>\n</svg>'}]
 
 STORE_APP_I18N = {
     "YP Catcher": {
@@ -2062,6 +2062,45 @@ class YuriUIWindow(QMainWindow):
         self.app_view.hide()
         self.build_app_view()
 
+        # Unified In-OS Modal Dialog Overlay (replaces all external QDialog / QMessageBox / QFileDialog)
+        self.modal_overlay = QWidget(self.canvas)
+        self.modal_overlay.setGeometry(0, 0, self.W, self.H)
+        self.modal_overlay.setStyleSheet("background: rgba(6, 8, 16, 0.62);")
+        self.modal_overlay.hide()
+        self.modal_opacity = QGraphicsOpacityEffect(self.modal_overlay)
+        self.modal_overlay.setGraphicsEffect(self.modal_opacity)
+        self.modal_overlay.mousePressEvent = lambda e: self.close_system_modal()
+
+        self.modal_card = QFrame(self.modal_overlay)
+        self.modal_card.setStyleSheet(
+            "background: rgba(22, 27, 42, 0.96); border-radius: 22px; "
+            "border: 1px solid rgba(255, 255, 255, 0.22);"
+        )
+        self.modal_card.mousePressEvent = lambda e: e.accept()
+        mc_lay = QVBoxLayout(self.modal_card)
+        mc_lay.setContentsMargins(16, 14, 16, 14)
+        mc_lay.setSpacing(10)
+
+        m_top = QHBoxLayout()
+        self.modal_title_lbl = QLabel("")
+        self.modal_title_lbl.setFont(QFont("Sans", 15, QFont.Weight.Bold))
+        self.modal_title_lbl.setStyleSheet("color: #fff; background: transparent; border: none;")
+        m_close = QPushButton("x")
+        m_close.setFixedSize(26, 26)
+        m_close.setCursor(Qt.CursorShape.PointingHandCursor)
+        m_close.setStyleSheet("background: rgba(255,255,255,0.16); color: #fff; border-radius: 13px; font-weight: bold; border: none;")
+        m_close.clicked.connect(self.close_system_modal)
+        m_top.addWidget(self.modal_title_lbl, 1)
+        m_top.addWidget(m_close)
+        mc_lay.addLayout(m_top)
+
+        self.modal_body = QWidget()
+        self.modal_body.setStyleSheet("background: transparent; border: none;")
+        self.modal_body_lay = QVBoxLayout(self.modal_body)
+        self.modal_body_lay.setContentsMargins(0, 0, 0, 0)
+        self.modal_body_lay.setSpacing(8)
+        mc_lay.addWidget(self.modal_body)
+
         # Blurred Control Center Overlay (full screen blur + tiles animating from Battery Icon)
         self.cc_overlay = BlurredControlCenter(self.canvas)
         self.cc_overlay.setGeometry(0, 0, self.W, self.H)
@@ -2516,44 +2555,106 @@ class YuriUIWindow(QMainWindow):
             c_lay.addWidget(act_btn)
             self.store_list_layout.addWidget(card)
 
+    def close_system_modal(self):
+        if not self.modal_overlay.isVisible():
+            return
+        if hasattr(self, "osk"):
+            self.osk.hide()
+        anim = QPropertyAnimation(self.modal_opacity, b"opacity", self)
+        anim.setDuration(180)
+        anim.setStartValue(1.0)
+        anim.setEndValue(0.0)
+        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        def done():
+            self.modal_overlay.hide()
+            if anim in self.active_anims:
+                self.active_anims.remove(anim)
+        self.active_anims.append(anim)
+        anim.finished.connect(done)
+        anim.start()
+
+    def show_system_modal(self, title: str, builder_fn):
+        while self.modal_body_lay.count():
+            it = self.modal_body_lay.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+            elif it.layout():
+                while it.layout().count():
+                    sub = it.layout().takeAt(0)
+                    if sub.widget():
+                        sub.widget().deleteLater()
+        self.modal_title_lbl.setText(title)
+        builder_fn(self.modal_body_lay)
+
+        mw = min(350, self.W - 36)
+        self.modal_card.setFixedWidth(mw)
+        self.modal_card.adjustSize()
+        mh = min(self.H - 120, max(160, self.modal_card.sizeHint().height()))
+        self.modal_card.setFixedHeight(mh)
+        tx = (self.W - mw) // 2
+        ty = max(54, (self.H - mh) // 2 - 20)
+
+        self.modal_opacity.setOpacity(0.0)
+        self.modal_overlay.show()
+        self.modal_overlay.raise_()
+        self.status_bar.raise_()
+        self.gesture_pill.raise_()
+
+        self.modal_card.setGeometry(tx, ty + 28, mw, mh)
+        a_op = QPropertyAnimation(self.modal_opacity, b"opacity", self)
+        a_op.setDuration(220)
+        a_op.setStartValue(0.0)
+        a_op.setEndValue(1.0)
+        a_op.setEasingCurve(QEasingCurve.Type.OutCubic)
+        a_pos = QPropertyAnimation(self.modal_card, b"pos", self)
+        a_pos.setDuration(280)
+        a_pos.setStartValue(QPoint(tx, ty + 28))
+        a_pos.setEndValue(QPoint(tx, ty))
+        sc = QEasingCurve(QEasingCurve.Type.OutBack)
+        sc.setOvershoot(0.35)
+        a_pos.setEasingCurve(sc)
+        self.active_anims.extend([a_op, a_pos])
+        a_op.finished.connect(lambda: self.active_anims.remove(a_op) if a_op in self.active_anims else None)
+        a_pos.finished.connect(lambda: self.active_anims.remove(a_pos) if a_pos in self.active_anims else None)
+        a_op.start()
+        a_pos.start()
+
     def show_store_details(self, item: dict):
         installed_map = {a["name"]: a for a in self.state.get("apps", [])}
         is_inst = item["name"] in installed_map
         loc_name, loc_desc = self.display_store_item(item)
-        dlg = QDialog(self)
-        dlg.setWindowTitle(loc_name)
-        dlg.setFixedWidth(360)
-        lay = QVBoxLayout(dlg)
-        lay.setSpacing(10)
-
-        t_lbl = QLabel(loc_name)
-        t_lbl.setFont(QFont("Sans", 15, QFont.Weight.Bold))
-        st_lbl = QLabel(self.tr("store_status_inst") if is_inst else self.tr("store_status_not"))
-        d_lbl = QLabel(loc_desc or self.tr("store_no_desc"))
-        d_lbl.setWordWrap(True)
-        u_lbl = QLabel(self.tr("store_pkg", url=item.get("url", "")))
-        u_lbl.setWordWrap(True)
-        u_lbl.setStyleSheet("font-size: 11px; opacity: 0.75;")
-
-        lay.addWidget(t_lbl)
-        lay.addWidget(st_lbl)
-        lay.addWidget(d_lbl)
-        lay.addWidget(u_lbl)
-
-        row = QHBoxLayout()
-        if is_inst:
-            b_open = QPushButton(self.tr("store_open"))
-            b_open.clicked.connect(lambda: (dlg.accept(), self.launch_app(installed_map[item["name"]], self.dock_store_btn)))
-            b_re = QPushButton(self.tr("store_reinstall"))
-            b_re.clicked.connect(lambda: (dlg.accept(), self.install_from_github(item["url"], item["name"])))
-            row.addWidget(b_open)
-            row.addWidget(b_re)
-        else:
-            b_inst = QPushButton(self.tr("store_install"))
-            b_inst.clicked.connect(lambda: (dlg.accept(), self.install_from_github(item["url"], item["name"])))
-            row.addWidget(b_inst)
-        lay.addLayout(row)
-        dlg.exec()
+        def build(lay):
+            st_lbl = QLabel(self.tr("store_status_inst") if is_inst else self.tr("store_status_not"))
+            st_lbl.setStyleSheet("color: #38e2c7; font-size: 12px; font-weight: bold;")
+            d_lbl = QLabel(loc_desc or self.tr("store_no_desc"))
+            d_lbl.setWordWrap(True)
+            d_lbl.setStyleSheet("color: #f3f6ff; font-size: 13px;")
+            u_lbl = QLabel(self.tr("store_pkg", url=item.get("url", "")))
+            u_lbl.setWordWrap(True)
+            u_lbl.setStyleSheet("color: #9aa8cc; font-size: 10px;")
+            lay.addWidget(st_lbl)
+            lay.addWidget(d_lbl)
+            lay.addWidget(u_lbl)
+            row = QHBoxLayout()
+            if is_inst:
+                b_open = QPushButton(self.tr("store_open"))
+                b_open.setFixedHeight(38)
+                b_open.setStyleSheet("background:#4c66f5;color:#fff;border-radius:12px;font-weight:bold;")
+                b_open.clicked.connect(lambda: (self.close_system_modal(), self.launch_app(installed_map[item["name"]], self.dock_store_btn)))
+                b_re = QPushButton(self.tr("store_reinstall"))
+                b_re.setFixedHeight(38)
+                b_re.setStyleSheet("background:rgba(255,255,255,0.16);color:#fff;border-radius:12px;font-weight:bold;")
+                b_re.clicked.connect(lambda: (self.close_system_modal(), self.install_from_github(item["url"], item["name"], str(item.get("version", "")))))
+                row.addWidget(b_open, 1)
+                row.addWidget(b_re, 1)
+            else:
+                b_inst = QPushButton(self.tr("store_install"))
+                b_inst.setFixedHeight(38)
+                b_inst.setStyleSheet("background:#18bfa5;color:#071514;border-radius:12px;font-weight:bold;")
+                b_inst.clicked.connect(lambda: (self.close_system_modal(), self.install_from_github(item["url"], item["name"], str(item.get("version", "")))))
+                row.addWidget(b_inst, 1)
+            lay.addLayout(row)
+        self.show_system_modal(loc_name, build)
 
     def install_from_github(self, url: str, name: str, version: str = ""):
         self._pending_pkg_version = version
@@ -2681,7 +2782,17 @@ class YuriUIWindow(QMainWindow):
         self.refresh_wallet()
         msg = self.tr("ac_msg", reason=self.tr(reason_key))
         self.show_toast(self.tr("ac_title"), msg)
-        QMessageBox.warning(self, self.tr("ac_title"), msg)
+        def _build_ac(lay):
+            lbl = QLabel(msg)
+            lbl.setWordWrap(True)
+            lbl.setStyleSheet('color: #ff6b8b; font-size: 13px; font-weight: bold;')
+            b_ok = QPushButton('OK')
+            b_ok.setFixedHeight(38)
+            b_ok.setStyleSheet('background: #e0315a; color: #fff; border-radius: 12px; font-weight: bold;')
+            b_ok.clicked.connect(self.close_system_modal)
+            lay.addWidget(lbl)
+            lay.addWidget(b_ok)
+        self.show_system_modal(self.tr('ac_title'), _build_ac)
 
     def _check_anticheat_startup(self):
         rk = str(self.state.get("anticheat_reason", "")).strip()
@@ -2690,7 +2801,17 @@ class YuriUIWindow(QMainWindow):
             save_state(self.state)
             msg = self.tr("ac_msg", reason=self.tr(rk))
             self.show_toast(self.tr("ac_title"), msg)
-            QMessageBox.warning(self, self.tr("ac_title"), msg)
+            def _build_ac(lay):
+                lbl = QLabel(msg)
+                lbl.setWordWrap(True)
+                lbl.setStyleSheet('color: #ff6b8b; font-size: 13px; font-weight: bold;')
+                b_ok = QPushButton('OK')
+                b_ok.setFixedHeight(38)
+                b_ok.setStyleSheet('background: #e0315a; color: #fff; border-radius: 12px; font-weight: bold;')
+                b_ok.clicked.connect(self.close_system_modal)
+                lay.addWidget(lbl)
+                lay.addWidget(b_ok)
+            self.show_system_modal(self.tr('ac_title'), _build_ac)
 
     def record_wallet_tx(self, delta: int, title: str):
         if int(delta) > MAX_VALID_TX_DELTA or _scan_fake_records():
@@ -2710,124 +2831,88 @@ class YuriUIWindow(QMainWindow):
         self.refresh_wallet()
 
     def wallet_topup_dialog(self):
-        dlg = QDialog(self)
-        dlg.setWindowTitle(self.tr("wal_topup"))
-        dlg.setFixedWidth(330)
-        lay = QVBoxLayout(dlg)
-        lay.setSpacing(10)
-        lbl = QLabel(self.tr("wal_enter_amt"))
-        amt_in = QLineEdit("100")
-        amt_in.setFixedHeight(36)
-        quick = QHBoxLayout()
-        for q in (50, 100, 500):
-            qb = QPushButton(f"+{q}")
-            qb.setFixedHeight(32)
-            qb.clicked.connect(lambda _, v=q: amt_in.setText(str(v)))
-            quick.addWidget(qb)
-        lay.addWidget(lbl)
-        lay.addWidget(amt_in)
-        lay.addLayout(quick)
-        row = QHBoxLayout()
-        b_ok = QPushButton(self.tr("wal_ok"))
-        b_no = QPushButton(self.tr("wal_cancel"))
-        b_ok.setStyleSheet("background:#18bfa5;color:#071514;border-radius:10px;padding:6px 12px;font-weight:bold;")
-        b_no.clicked.connect(dlg.reject)
-        def do_ok():
-            try:
-                v = int(float(amt_in.text().strip()))
-            except Exception:
-                v = 0
-            if v <= 0:
-                self.show_toast("YuriPay", self.tr("wal_bad_amt"))
-                return
-            self.record_wallet_tx(v, self.tr("wal_topup"))
-            self.show_toast("YuriPay", self.tr("wal_topup_ok", amt=v))
-            dlg.accept()
-        b_ok.clicked.connect(do_ok)
-        row.addWidget(b_no)
-        row.addWidget(b_ok)
-        lay.addLayout(row)
-        dlg.exec()
+        self.show_toast("YuriPay", self.tr("wal_promo"))
 
     def wallet_transfer_dialog(self):
-        dlg = QDialog(self)
-        dlg.setWindowTitle(self.tr("wal_send"))
-        dlg.setFixedWidth(340)
-        lay = QVBoxLayout(dlg)
-        lay.setSpacing(8)
-        to_in = QLineEdit()
-        to_in.setPlaceholderText(self.tr("wal_enter_to"))
-        amt_in = QLineEdit("50")
-        amt_in.setPlaceholderText(self.tr("wal_enter_amt"))
-        note_in = QLineEdit()
-        note_in.setPlaceholderText(self.tr("wal_enter_note"))
-        lay.addWidget(QLabel(self.tr("wal_enter_to")))
-        lay.addWidget(to_in)
-        lay.addWidget(QLabel(self.tr("wal_enter_amt")))
-        lay.addWidget(amt_in)
-        lay.addWidget(note_in)
-        row = QHBoxLayout()
-        b_ok = QPushButton(self.tr("wal_ok"))
-        b_no = QPushButton(self.tr("wal_cancel"))
-        b_ok.setStyleSheet("background:#4c66f5;color:#fff;border-radius:10px;padding:6px 12px;font-weight:bold;")
-        b_no.clicked.connect(dlg.reject)
-        def do_send():
-            target = to_in.text().strip() or "000 000"
-            try:
-                v = int(float(amt_in.text().strip()))
-            except Exception:
-                v = 0
-            if v <= 0:
-                self.show_toast("YuriPay", self.tr("wal_bad_amt"))
-                return
-            if v > int(self.state.get("balance", 0)):
-                self.show_toast("YuriPay", self.tr("wal_no_funds"))
-                return
-            note = note_in.text().strip()
-            label = f"-> {target}" + (f" ({note})" if note else "")
-            self.record_wallet_tx(-v, label)
-            self.show_toast("YuriPay", self.tr("wal_sent_ok", amt=v, to=target))
-            dlg.accept()
-        b_ok.clicked.connect(do_send)
-        row.addWidget(b_no)
-        row.addWidget(b_ok)
-        lay.addLayout(row)
-        dlg.exec()
+        def build(lay):
+            to_in = QLineEdit()
+            to_in.setPlaceholderText(self.tr("wal_enter_to"))
+            amt_in = QLineEdit("50")
+            amt_in.setPlaceholderText(self.tr("wal_enter_amt"))
+            note_in = QLineEdit()
+            note_in.setPlaceholderText(self.tr("wal_enter_note"))
+            for inp in (to_in, amt_in, note_in):
+                inp.setFixedHeight(36)
+                inp.setStyleSheet("background:rgba(255,255,255,0.12);color:#fff;border-radius:10px;padding:0 10px;")
+            lay.addWidget(to_in)
+            lay.addWidget(amt_in)
+            lay.addWidget(note_in)
+            row = QHBoxLayout()
+            b_ok = QPushButton(self.tr("wal_ok"))
+            b_no = QPushButton(self.tr("wal_cancel"))
+            b_ok.setFixedHeight(38)
+            b_no.setFixedHeight(38)
+            b_ok.setStyleSheet("background:#4c66f5;color:#fff;border-radius:12px;font-weight:bold;")
+            b_no.setStyleSheet("background:rgba(255,255,255,0.14);color:#fff;border-radius:12px;font-weight:bold;")
+            b_no.clicked.connect(self.close_system_modal)
+            def do_send():
+                target = to_in.text().strip() or "000 000"
+                try:
+                    v = int(float(amt_in.text().strip()))
+                except Exception:
+                    v = 0
+                if v <= 0:
+                    self.show_toast("YuriPay", self.tr("wal_bad_amt"))
+                    return
+                if v > int(self.state.get("balance", 0)):
+                    self.show_toast("YuriPay", self.tr("wal_no_funds"))
+                    return
+                note = note_in.text().strip()
+                label = f"-> {target}" + (f" ({note})" if note else "")
+                self.record_wallet_tx(-v, label)
+                self.show_toast("YuriPay", self.tr("wal_sent_ok", amt=v, to=target))
+                self.close_system_modal()
+            b_ok.clicked.connect(do_send)
+            row.addWidget(b_no, 1)
+            row.addWidget(b_ok, 1)
+            lay.addLayout(row)
+        self.show_system_modal(self.tr("wal_send"), build)
 
     def wallet_promo_dialog(self):
-        dlg = QDialog(self)
-        dlg.setWindowTitle(self.tr("wal_promo"))
-        dlg.setFixedWidth(330)
-        lay = QVBoxLayout(dlg)
-        lay.setSpacing(10)
-        p_in = QLineEdit()
-        p_in.setPlaceholderText(self.tr("wal_enter_promo"))
-        lay.addWidget(p_in)
-        row = QHBoxLayout()
-        b_ok = QPushButton(self.tr("wal_ok"))
-        b_no = QPushButton(self.tr("wal_cancel"))
-        b_ok.setStyleSheet("background:#4c66f5;color:#fff;border-radius:10px;padding:6px 12px;font-weight:bold;")
-        b_no.clicked.connect(dlg.reject)
         promos = {"YURIUI": 100, "VIP": 250, "BONUS": 50}
-        def do_promo():
-            code_txt = p_in.text().strip().upper()
-            if code_txt not in promos:
-                self.show_toast("YuriPay", self.tr("wal_promo_bad"))
-                return
-            used = self.state.setdefault("used_promos", [])
-            if code_txt in used:
-                self.show_toast("YuriPay", self.tr("wal_promo_used"))
-                return
-            amt = promos[code_txt]
-            used.append(code_txt)
-            self.record_wallet_tx(amt, f"Promo: {code_txt}")
-            self.show_toast("YuriPay", self.tr("wal_promo_ok", code=code_txt, amt=amt))
-            dlg.accept()
-        b_ok.clicked.connect(do_promo)
-        row.addWidget(b_no)
-        row.addWidget(b_ok)
-        lay.addLayout(row)
-        dlg.exec()
+        def build(lay):
+            p_in = QLineEdit()
+            p_in.setPlaceholderText(self.tr("wal_enter_promo"))
+            p_in.setFixedHeight(38)
+            p_in.setStyleSheet("background:rgba(255,255,255,0.12);color:#fff;border-radius:10px;padding:0 10px;")
+            lay.addWidget(p_in)
+            row = QHBoxLayout()
+            b_ok = QPushButton(self.tr("wal_ok"))
+            b_no = QPushButton(self.tr("wal_cancel"))
+            b_ok.setFixedHeight(38)
+            b_no.setFixedHeight(38)
+            b_ok.setStyleSheet("background:#18bfa5;color:#071514;border-radius:12px;font-weight:bold;")
+            b_no.setStyleSheet("background:rgba(255,255,255,0.14);color:#fff;border-radius:12px;font-weight:bold;")
+            b_no.clicked.connect(self.close_system_modal)
+            def do_promo():
+                code_txt = p_in.text().strip().upper()
+                if code_txt not in promos:
+                    self.show_toast("YuriPay", self.tr("wal_promo_bad"))
+                    return
+                used = self.state.setdefault("used_promos", [])
+                if code_txt in used:
+                    self.show_toast("YuriPay", self.tr("wal_promo_used"))
+                    return
+                amt = promos[code_txt]
+                used.append(code_txt)
+                self.record_wallet_tx(amt, f"Promo: {code_txt}")
+                self.show_toast("YuriPay", self.tr("wal_promo_ok", code=code_txt, amt=amt))
+                self.close_system_modal()
+            b_ok.clicked.connect(do_promo)
+            row.addWidget(b_no, 1)
+            row.addWidget(b_ok, 1)
+            lay.addLayout(row)
+        self.show_system_modal(self.tr("wal_promo"), build)
 
     def wallet_claim_daily(self):
         today = time.strftime("%Y-%m-%d")
@@ -4630,15 +4715,38 @@ class YuriUIWindow(QMainWindow):
         self.update_clock()
 
     def pick_wallpaper(self):
-        fp, _ = QFileDialog.getOpenFileName(
-            self, self.tr("wp_pick"), str(Path.home()),
-            "Images (*.png *.jpg *.jpeg *.webp *.bmp)",
-        )
-        if fp:
-            self.state["custom_wallpaper"] = fp
-            save_state(self.state)
-            self.canvas.set_custom_wallpaper(fp)
-            self.show_toast("YuriUI", self.tr("wp_set_ok"))
+        exts = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+        found = []
+        for folder in (DATA_DIR / "YFS" / "Pictures", Path.home() / "Pictures", Path.home() / "Downloads"):
+            if folder.exists():
+                for p in sorted(folder.iterdir()):
+                    if p.is_file() and p.suffix.lower() in exts:
+                        found.append(p)
+        def build(lay):
+            lw = QListWidget()
+            lw.setFixedHeight(200)
+            lw.setStyleSheet("background:rgba(255,255,255,0.08);color:#fff;border-radius:12px;padding:4px;")
+            for fp in found[:40]:
+                lw.addItem(f"{fp.name}  ({fp.parent.name})")
+            if not found:
+                lw.addItem("YFS/Pictures | ~/Pictures | ~/Downloads (empty)")
+            lay.addWidget(lw)
+            def apply_sel():
+                row = lw.currentRow()
+                if 0 <= row < len(found):
+                    sel = str(found[row])
+                    self.state["custom_wallpaper"] = sel
+                    save_state(self.state)
+                    self.canvas.set_custom_wallpaper(sel)
+                    self.show_toast("YuriUI", self.tr("wp_set_ok"))
+                    self.close_system_modal()
+            lw.itemDoubleClicked.connect(lambda _: apply_sel())
+            b_set = QPushButton(self.tr("wp_pick"))
+            b_set.setFixedHeight(38)
+            b_set.setStyleSheet("background:#4c66f5;color:#fff;border-radius:12px;font-weight:bold;")
+            b_set.clicked.connect(apply_sel)
+            lay.addWidget(b_set)
+        self.show_system_modal(self.tr("wp_pick"), build)
 
     def reset_wallpaper(self):
         self.state["custom_wallpaper"] = ""
