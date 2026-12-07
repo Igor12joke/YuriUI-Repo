@@ -1,5 +1,5 @@
 {
-  "version": "3.2.55",
-  "changelog": "Фикс порядка инициализации app_views в _refresh_cc_styles",
+  "version": "3.2.56",
+  "changelog": "Убрано дублирование часов в Центре сообщений, добавлены SVG-иконки для Настроек/Кошелька/Магазина и пружинная физика Шторки и всей ОС",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }

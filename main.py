@@ -63,7 +63,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.55"
+YURIUI_VERSION = "3.2.56"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -475,6 +475,26 @@ I18N = {
 }
 
 
+
+DOCK_APP_SVGS = {
+    "settings": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <rect x="0" y="0" width="128" height="128" rx="28" fill="#1b2234"/>
+  <circle cx="64" cy="64" r="20" stroke="#e2e8f0" stroke-width="10"/>
+  <path d="M64 22 V34 M64 94 V106 M22 64 H34 M94 64 H106 M34 34 L43 43 M85 85 L94 94 M94 34 L85 43 M43 85 L34 94" stroke="#6c8cff" stroke-width="10" stroke-linecap="round"/>
+</svg>""",
+    "wallet": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <rect x="0" y="0" width="128" height="128" rx="28" fill="#16292d"/>
+  <rect x="22" y="34" width="84" height="60" rx="14" stroke="#38e2c7" stroke-width="9"/>
+  <line x1="22" y1="52" x2="106" y2="52" stroke="#38e2c7" stroke-width="9"/>
+  <rect x="68" y="66" width="26" height="14" rx="7" fill="#f8fafc"/>
+</svg>""",
+    "store": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <rect x="0" y="0" width="128" height="128" rx="28" fill="#231c38"/>
+  <path d="M28 48 H100 L94 100 H34 Z" stroke="#a78bfa" stroke-width="9" stroke-linejoin="round"/>
+  <path d="M46 48 V38 A18 18 0 0 1 82 38 V48" stroke="#38e2c7" stroke-width="9" stroke-linecap="round"/>
+  <path d="M52 68 L64 82 L76 68" stroke="#f8fafc" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>""",
+}
 
 WALLET_SKINS = [
     ("Genshin Impact", """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 210">
@@ -2348,17 +2368,23 @@ class YuriUIWindow(QMainWindow):
         d_lay.setContentsMargins(24, 10, 24, 10)
         d_lay.setSpacing(18)
 
-        b_set = QPushButton("Set")
-        b_wal = QPushButton("Pay")
-        b_store = QPushButton("App")
+        b_set = QPushButton()
+        b_wal = QPushButton()
+        b_store = QPushButton()
         self.dock_set_btn = b_set
         self.dock_wal_btn = b_wal
         self.dock_store_btn = b_store
-        for b in (b_set, b_wal, b_store):
+        ICONS_DIR.mkdir(parents=True, exist_ok=True)
+        for b, dkey in ((b_set, "settings"), (b_wal, "wallet"), (b_store, "store")):
             b.setFixedSize(58, 58)
-            b.setFont(QFont("Sans", 13, QFont.Weight.Bold))
             b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setStyleSheet("background: rgba(255,255,255,0.35); color: #18181c; border-radius: 18px; border: none;")
+            b.setStyleSheet("background: rgba(255,255,255,0.22); border-radius: 18px; border: 1px solid rgba(255,255,255,0.28);")
+            ic_p = ICONS_DIR / f"dock_{dkey}.svg"
+            ic_p.write_text(DOCK_APP_SVGS[dkey], encoding="utf-8")
+            b.setIcon(QIcon(str(ic_p)))
+            b.setIconSize(QSize(46, 46))
+            b.pressed.connect(lambda btn=b: btn.setIconSize(QSize(40, 40)))
+            b.released.connect(lambda btn=b: btn.setIconSize(QSize(46, 46)))
 
         b_set.clicked.connect(lambda: self.animate_to_view("settings", b_set))
         b_wal.clicked.connect(lambda: self.animate_to_view("wallet", b_wal))
@@ -3498,12 +3524,6 @@ class YuriUIWindow(QMainWindow):
         p_lay.setContentsMargins(10, 12, 10, 10)
         p_lay.setSpacing(12)
 
-        self.nc_clock_hdr = QLabel(time.strftime("%H:%M"))
-        self.nc_clock_hdr.setFont(QFont("Sans", 34, QFont.Weight.Bold))
-        self.nc_clock_hdr.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.nc_clock_hdr.setStyleSheet("color: #fff; background: transparent;")
-        p_lay.addWidget(self.nc_clock_hdr)
-
         top = QHBoxLayout()
         self.nc_title_lbl = QLabel("Уведомления")
         self.nc_title_lbl.setFont(QFont("Sans", 16, QFont.Weight.Bold))
@@ -3562,8 +3582,6 @@ class YuriUIWindow(QMainWindow):
             empty.setStyleSheet("color: rgba(255,255,255,0.72); font-size: 13px; padding: 28px 0; background: transparent;")
             self.nc_list_lay.addWidget(empty)
             return
-        if hasattr(self, "nc_clock_hdr"):
-            self.nc_clock_hdr.setText(time.strftime("%H:%M"))
         for idx, item in enumerate(self.notifications):
             card = QFrame()
             card.setStyleSheet("background: rgba(16,20,32,0.72); border-radius: 18px; border: 1px solid rgba(255,255,255,0.16);")
@@ -3611,22 +3629,25 @@ class YuriUIWindow(QMainWindow):
         self.status_bar.raise_()
         self.gesture_pill.raise_()
 
-        origin = self._clock_origin_rect()
-        self.nc_panel.setGeometry(origin)
+        tr = self.nc_target_rect
+        start_rect = QRect(tr.x(), -40, tr.width(), tr.height())
+        self.nc_panel.setGeometry(start_rect)
         grp = QParallelAnimationGroup(self)
 
         fade = QPropertyAnimation(self.nc_opacity, b"opacity")
-        fade.setDuration(300)
+        fade.setDuration(260)
         fade.setStartValue(0.0)
         fade.setEndValue(1.0)
-        fade.setEasingCurve(QEasingCurve.Type.OutCirc)
+        fade.setEasingCurve(QEasingCurve.Type.OutCubic)
         grp.addAnimation(fade)
 
         anim = QPropertyAnimation(self.nc_panel, b"geometry")
-        anim.setDuration(400)
-        anim.setStartValue(origin)
-        anim.setEndValue(self.nc_target_rect)
-        anim.setEasingCurve(QEasingCurve.Type.OutCirc)
+        anim.setDuration(380)
+        anim.setStartValue(start_rect)
+        anim.setEndValue(tr)
+        nc_curve = QEasingCurve(QEasingCurve.Type.OutBack)
+        nc_curve.setOvershoot(0.28)
+        anim.setEasingCurve(nc_curve)
         grp.addAnimation(anim)
 
         self.active_anims.append(grp)
@@ -3637,21 +3658,22 @@ class YuriUIWindow(QMainWindow):
         if not self.nc_open:
             return
         self.nc_open = False
-        origin = self._clock_origin_rect()
+        tr = self.nc_target_rect
+        end_rect = QRect(tr.x(), -60, tr.width(), tr.height())
         grp = QParallelAnimationGroup(self)
 
         fade = QPropertyAnimation(self.nc_opacity, b"opacity")
-        fade.setDuration(240)
+        fade.setDuration(230)
         fade.setStartValue(1.0)
         fade.setEndValue(0.0)
-        fade.setEasingCurve(QEasingCurve.Type.OutCirc)
+        fade.setEasingCurve(QEasingCurve.Type.OutCubic)
         grp.addAnimation(fade)
 
         anim = QPropertyAnimation(self.nc_panel, b"geometry")
-        anim.setDuration(260)
+        anim.setDuration(250)
         anim.setStartValue(self.nc_panel.geometry())
-        anim.setEndValue(origin)
-        anim.setEasingCurve(QEasingCurve.Type.OutCirc)
+        anim.setEndValue(end_rect)
+        anim.setEasingCurve(QEasingCurve.Type.OutQuint)
         grp.addAnimation(anim)
 
         def done():
@@ -3854,13 +3876,15 @@ class YuriUIWindow(QMainWindow):
         fade.setEasingCurve(QEasingCurve.Type.OutCirc)
         grp.addAnimation(fade)
 
-        for btn, target_rect in self.cc_tiles:
+        for tidx, (btn, target_rect) in enumerate(self.cc_tiles):
             btn.setGeometry(origin)
             a = QPropertyAnimation(btn, b"geometry")
-            a.setDuration(420)
+            a.setDuration(330 + tidx * 26)
             a.setStartValue(origin)
             a.setEndValue(target_rect)
-            a.setEasingCurve(QEasingCurve.Type.OutCirc)
+            cc_curve = QEasingCurve(QEasingCurve.Type.OutBack)
+            cc_curve.setOvershoot(0.42)
+            a.setEasingCurve(cc_curve)
             grp.addAnimation(a)
 
         self.active_anims.append(grp)
@@ -3881,12 +3905,12 @@ class YuriUIWindow(QMainWindow):
         fade.setEasingCurve(QEasingCurve.Type.OutCirc)
         grp.addAnimation(fade)
 
-        for btn, _ in self.cc_tiles:
+        for tidx, (btn, _) in enumerate(self.cc_tiles):
             a = QPropertyAnimation(btn, b"geometry")
-            a.setDuration(280)
+            a.setDuration(220 + tidx * 14)
             a.setStartValue(btn.geometry())
             a.setEndValue(origin)
-            a.setEasingCurve(QEasingCurve.Type.OutCirc)
+            a.setEasingCurve(QEasingCurve.Type.OutQuint)
             grp.addAnimation(a)
 
         def done():
@@ -4077,10 +4101,10 @@ class YuriUIWindow(QMainWindow):
 
         dist_ratio = min(1.0, max(0.35, (end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
         anim = QPropertyAnimation(target, b"geometry", self)
-        anim.setDuration(int(500 * dist_ratio))
+        anim.setDuration(int(440 * dist_ratio))
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
-        anim.setEasingCurve(QEasingCurve.Type.OutExpo)
+        anim.setEasingCurve(QEasingCurve.Type.OutQuint)
 
         def on_open_done():
             if self.view_tokens.get(view_name, 0) != token:
