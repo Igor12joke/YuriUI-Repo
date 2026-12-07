@@ -64,7 +64,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.68"
+YURIUI_VERSION = "3.2.69"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -132,6 +132,7 @@ I18N = {
         "set_about": "Про систему",
         "set_langs": "Языки",
         "set_apps": "Программы",
+        "set_display": "Дисплей",
         "set_cc": "Центр управления",
         "set_lock": "Экран блокировки",
         "about_ver": "Версия OS: {ver}",
@@ -266,6 +267,7 @@ I18N = {
         "set_about": "Про систему",
         "set_langs": "Мови",
         "set_apps": "Програми",
+        "set_display": "Дисплей",
         "set_cc": "Центр керування",
         "set_lock": "Екран блокування",
         "about_ver": "Версія OS: {ver}",
@@ -400,6 +402,7 @@ I18N = {
         "set_about": "About",
         "set_langs": "Languages",
         "set_apps": "Apps",
+        "set_display": "Display",
         "set_cc": "Control Center",
         "set_lock": "Lock Screen",
         "about_ver": "OS Version: {ver}",
@@ -2369,7 +2372,7 @@ class YuriUIWindow(QMainWindow):
 
         # Settings Home & Subpages
         self.set_home_hdr.setText(self.tr("set_title"))
-        menu_keys = ["set_about", "set_langs", "set_apps", "set_cc", "set_lock"]
+        menu_keys = ["set_about", "set_langs", "set_apps", "set_display", "set_cc", "set_lock"]
         for btn, k in zip(self.set_menu_btns, menu_keys):
             btn.setText(f"  {self.tr(k)}")
         for b_back in self.set_back_btns:
@@ -3044,8 +3047,9 @@ class YuriUIWindow(QMainWindow):
             (1, "set_about"),
             (2, "set_langs"),
             (3, "set_apps"),
-            (4, "set_cc"),
-            (5, "set_lock"),
+            (4, "set_display"),
+            (5, "set_cc"),
+            (6, "set_lock"),
         ]
         for idx, key in menu_items:
             row_btn = QPushButton(f"  {key}")
@@ -3149,36 +3153,31 @@ class YuriUIWindow(QMainWindow):
         a_lay.addWidget(scroll_set, 1)
         self.settings_stack.addWidget(p_apps)
 
-        # === Page 4: Control Center & Display ===
-        p_cc, cc_lay = self._make_settings_subpage("set_cc")
+        # === Page 4: Display (Wallpaper, Theme, Glass Style) ===
+        p_disp, disp_lay = self._make_settings_subpage("set_display")
         self.btn_wp_pick = QPushButton(self.tr("wp_pick"))
-        self.btn_wp_pick.setFixedHeight(42)
+        self.btn_wp_pick.setFixedHeight(44)
+        self.btn_wp_pick.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_wp_pick.setStyleSheet("background: #4c66f5; color: #fff; border-radius: 14px; font-weight: bold;")
         self.btn_wp_pick.clicked.connect(self.pick_wallpaper)
         self.btn_wp_reset = QPushButton(self.tr("wp_reset"))
-        self.btn_wp_reset.setFixedHeight(40)
+        self.btn_wp_reset.setFixedHeight(42)
+        self.btn_wp_reset.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_wp_reset.setStyleSheet("background: rgba(255,255,255,0.14); border-radius: 14px; font-weight: bold;")
         self.btn_wp_reset.clicked.connect(self.reset_wallpaper)
-        cc_lay.addWidget(self.btn_wp_pick)
-        cc_lay.addWidget(self.btn_wp_reset)
+        disp_lay.addWidget(self.btn_wp_pick)
+        disp_lay.addWidget(self.btn_wp_reset)
 
         self.btn_theme = QPushButton("")
         self.btn_theme.setFixedHeight(52)
         self.btn_theme.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_theme.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 18px; font-weight: bold;")
         self.btn_theme.clicked.connect(self.toggle_theme)
-        cc_lay.addWidget(self.btn_theme)
-
-        self.btn_clock = QPushButton("")
-        self.btn_clock.setFixedHeight(52)
-        self.btn_clock.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_clock.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 18px; font-weight: bold;")
-        self.btn_clock.clicked.connect(self.toggle_clock)
-        cc_lay.addWidget(self.btn_clock)
+        disp_lay.addWidget(self.btn_theme)
 
         glass_lbl = QLabel("Glass Style")
         glass_lbl.setStyleSheet("font-size: 13px; font-weight: bold; opacity: 0.85; background: transparent; padding-top: 6px;")
-        cc_lay.addWidget(glass_lbl)
+        disp_lay.addWidget(glass_lbl)
 
         glass_row = QHBoxLayout()
         glass_row.setSpacing(6)
@@ -3190,7 +3189,33 @@ class YuriUIWindow(QMainWindow):
             gb.clicked.connect(lambda _, m=gm_key: self.set_glass_mode(m))
             glass_row.addWidget(gb, 1)
             self.glass_mode_btns[gm_key] = gb
-        cc_lay.addLayout(glass_row)
+        disp_lay.addLayout(glass_row)
+        disp_lay.addStretch()
+        self.settings_stack.addWidget(p_disp)
+
+        # === Page 5: Control Center ===
+        p_cc, cc_lay = self._make_settings_subpage("set_cc")
+        self.btn_clock = QPushButton("")
+        self.btn_clock.setFixedHeight(52)
+        self.btn_clock.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_clock.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 18px; font-weight: bold;")
+        self.btn_clock.clicked.connect(self.toggle_clock)
+        cc_lay.addWidget(self.btn_clock)
+
+        for lbl_txt, fn in (("Wi-Fi", self.toggle_wifi), ("Bluetooth", self.toggle_bt), ("Do Not Disturb", self.toggle_dnd)):
+            qb = QPushButton(lbl_txt)
+            qb.setFixedHeight(48)
+            qb.setCursor(Qt.CursorShape.PointingHandCursor)
+            qb.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 16px; font-weight: bold;")
+            qb.clicked.connect(fn)
+            cc_lay.addWidget(qb)
+
+        b_open_cc = QPushButton("Open Control Center")
+        b_open_cc.setFixedHeight(48)
+        b_open_cc.setCursor(Qt.CursorShape.PointingHandCursor)
+        b_open_cc.setStyleSheet("background: #18bfa5; color: #071514; border-radius: 16px; font-weight: bold;")
+        b_open_cc.clicked.connect(self.open_cc)
+        cc_lay.addWidget(b_open_cc)
         cc_lay.addStretch()
         self.settings_stack.addWidget(p_cc)
 
