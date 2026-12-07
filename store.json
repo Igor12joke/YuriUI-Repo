@@ -97,8 +97,8 @@
   },
   {
     "name": "Yandere 3D",
-    "desc": "3D хоррор-стелс от 1-го лица (в духе Saiko no Sutoka) +15 YP за побег",
+    "desc": "2-этажная школа в 3D (поворот 90°), кабинеты, лестница, фонарик и +15 YP",
     "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/yandere3d.ypkg",
-    "version": "1.0.0"
+    "version": "1.1.0"
   }
 ]
