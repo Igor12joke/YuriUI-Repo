@@ -1,5 +1,6 @@
 {
-  "version": "3.2.65",
+  "version": "3.2.67",
   "changelog": "Ремикс интерфейса Файлов (стеклянные карточки YFS), скачивание из Браузера в YFS/Downloads и Музыка только из YFS/Music",
-  "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
+  "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
+  "notes": "Liquid / Frozen / Soft Glass styles with Highlights & Glow across Control Center, Notifications, and Dock + Display switcher."
 }

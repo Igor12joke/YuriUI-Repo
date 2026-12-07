@@ -13,6 +13,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtCore import (
     QRectF,
     QEasingCurve,
@@ -31,7 +32,7 @@ from PyQt6.QtCore import (
     pyqtSignal,
     pyqtSlot,
 )
-from PyQt6.QtGui import QColor, QFont, QIcon, QKeyEvent, QPainter, QPainterPath, QPen, QPixmap
+from PyQt6.QtGui import QColor, QFont, QIcon, QKeyEvent, QPainter, QPainterPath, QLinearGradient, QPen, QPixmap
 try:
     from PyQt6.QtWebChannel import QWebChannel
     from PyQt6.QtWebEngineWidgets import QWebEngineView
@@ -63,7 +64,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.65"
+YURIUI_VERSION = "3.2.67"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1416,40 +1417,83 @@ class BlurredDock(QFrame):
     def __init__(self, canvas: WallpaperCanvas, parent=None):
         super().__init__(parent)
         self.canvas = canvas
+        self.glass_mode = "liquid"
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+
+    def set_glass_mode(self, mode: str):
+        self.glass_mode = mode if mode in ("liquid", "frozen", "soft") else "liquid"
+        self.update()
 
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r_rect = QRectF(self.rect())
         path = QPainterPath()
-        path.addRoundedRect(QRectF(self.rect()), 28.0, 28.0)
+        path.addRoundedRect(r_rect, 28.0, 28.0)
         p.setClipPath(path)
 
         blur_pm = self.canvas.get_blurred_wallpaper()
         origin = self.mapTo(self.canvas, QPoint(0, 0))
         p.drawPixmap(0, 0, blur_pm, origin.x(), origin.y(), self.width(), self.height())
 
-        if self.canvas.dark:
-            p.fillRect(self.rect(), QColor(28, 32, 46, 130))
-        else:
-            p.fillRect(self.rect(), QColor(255, 255, 255, 72))
+        gm = self.glass_mode
+        if gm == "liquid":
+            base_c = QColor(24, 30, 48, 92) if self.canvas.dark else QColor(255, 255, 255, 58)
+            p.fillRect(self.rect(), base_c)
+            # Specular top-to-bottom highlight + subtle bottom bounce glow
+            hl = QLinearGradient(0, 0, 0, self.height())
+            hl.setColorAt(0.0, QColor(255, 255, 255, 105))
+            hl.setColorAt(0.28, QColor(255, 255, 255, 26))
+            hl.setColorAt(0.75, QColor(56, 226, 199, 14))
+            hl.setColorAt(1.0, QColor(255, 255, 255, 42))
+            p.fillRect(self.rect(), hl)
+            rim_color = QColor(255, 255, 255, 145)
+            glow_color = QColor(120, 210, 255, 55)
+        elif gm == "frozen":
+            base_c = QColor(22, 34, 56, 145) if self.canvas.dark else QColor(220, 236, 255, 110)
+            p.fillRect(self.rect(), base_c)
+            hl = QLinearGradient(0, 0, self.width(), self.height())
+            hl.setColorAt(0.0, QColor(230, 244, 255, 78))
+            hl.setColorAt(0.5, QColor(200, 225, 255, 20))
+            hl.setColorAt(1.0, QColor(180, 215, 255, 48))
+            p.fillRect(self.rect(), hl)
+            rim_color = QColor(210, 236, 255, 140)
+            glow_color = QColor(160, 215, 255, 45)
+        else:  # soft
+            base_c = QColor(26, 28, 38, 128) if self.canvas.dark else QColor(255, 255, 255, 82)
+            p.fillRect(self.rect(), base_c)
+            hl = QLinearGradient(0, 0, 0, self.height())
+            hl.setColorAt(0.0, QColor(255, 255, 255, 40))
+            hl.setColorAt(1.0, QColor(255, 255, 255, 10))
+            p.fillRect(self.rect(), hl)
+            rim_color = QColor(255, 255, 255, 72)
+            glow_color = QColor(255, 255, 255, 22)
 
         p.setClipping(False)
-        p.setPen(QPen(QColor(255, 255, 255, 85), 1.2))
-        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.6, 0.6, -0.6, -0.6), 28.0, 28.0)
+        # Outer subtle glow ring
+        p.setPen(QPen(glow_color, 3.0))
+        p.drawRoundedRect(r_rect.adjusted(1.5, 1.5, -1.5, -1.5), 27.0, 27.0)
+        # Crisp glass rim
+        p.setPen(QPen(rim_color, 1.3))
+        p.drawRoundedRect(r_rect.adjusted(0.65, 0.65, -0.65, -0.65), 28.0, 28.0)
 
 
 class BlurredControlCenter(QWidget):
-    """Шторка с реальным блюром фона и иконками, вылетающими из батарейки (Circ Out)."""
+    """Шторка и центр сообщений с Liquid / Frozen / Soft Glass + Highlights & Glow."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.bg_pixmap = None
+        self.glass_mode = "liquid"
+
+    def set_glass_mode(self, mode: str):
+        self.glass_mode = mode if mode in ("liquid", "frozen", "soft") else "liquid"
+        self.update()
 
     def set_blur_snapshot(self, pixmap: QPixmap):
-        # Быстрый качественный блюр через downscale -> smooth upscale
         w, h = pixmap.width(), pixmap.height()
-        small = pixmap.scaled(max(1, w // 18), max(1, h // 18), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        div = 14 if self.glass_mode == "liquid" else (26 if self.glass_mode == "frozen" else 20)
+        small = pixmap.scaled(max(1, w // div), max(1, h // div), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
         self.bg_pixmap = small.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
         self.update()
 
@@ -1458,7 +1502,22 @@ class BlurredControlCenter(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         if self.bg_pixmap:
             p.drawPixmap(0, 0, self.bg_pixmap)
-        p.fillRect(self.rect(), QColor(28, 26, 34, 145))
+        gm = self.glass_mode
+        if gm == "liquid":
+            p.fillRect(self.rect(), QColor(20, 24, 38, 112))
+            glow = QLinearGradient(0, 0, 0, self.height())
+            glow.setColorAt(0.0, QColor(140, 220, 255, 42))
+            glow.setColorAt(0.35, QColor(255, 255, 255, 12))
+            glow.setColorAt(1.0, QColor(56, 226, 199, 24))
+            p.fillRect(self.rect(), glow)
+        elif gm == "frozen":
+            p.fillRect(self.rect(), QColor(18, 28, 46, 148))
+            frost = QLinearGradient(0, 0, self.width(), self.height())
+            frost.setColorAt(0.0, QColor(215, 238, 255, 36))
+            frost.setColorAt(1.0, QColor(165, 205, 255, 18))
+            p.fillRect(self.rect(), frost)
+        else:
+            p.fillRect(self.rect(), QColor(26, 26, 34, 138))
 
 
 class BatteryHandle(QLabel):
@@ -2220,6 +2279,7 @@ class YuriUIWindow(QMainWindow):
         self.apply_theme()
         if hasattr(self, '_refresh_cc_styles'):
             self._refresh_cc_styles()
+        self._apply_glass_mode()
         self.apply_language()
         self.refresh_wallet()
         QTimer.singleShot(900, self._check_anticheat_startup)
@@ -2356,16 +2416,18 @@ class YuriUIWindow(QMainWindow):
         self.refresh_wallet()
         self.refresh_apps_grid()
         self.refresh_settings_apps()
-        self.cc_btn_wifi.setText(self.tr("cc_wifi"))
-        self.cc_btn_bt.setText(self.tr("cc_bt"))
-        self.cc_bright_lbl.setText(self.tr("cc_bright"))
-        self.cc_vol_lbl.setText(self.tr("cc_vol"))
-        self.cc_btn_theme.setText(self.tr("cc_theme"))
-        self.cc_btn_dnd.setText(self.tr("cc_dnd"))
-        self.cc_btn_store.setText(self.tr("cc_store"))
-        self.cc_btn_lock.setText(self.tr("cc_lock"))
-        self.cc_btn_wallet.setText(f"{self.tr('cc_wallet')} ({self.state.get('balance', 0)} YP)")
-        self.cc_btn_settings.setText(self.tr("cc_settings"))
+        self.cc_btn_wifi.setToolTip(self.tr("cc_wifi"))
+        self.cc_btn_bt.setToolTip(self.tr("cc_bt"))
+        if hasattr(self, "cc_bright_sld"):
+            self.cc_bright_sld.setToolTip(self.tr("cc_bright"))
+        if hasattr(self, "cc_vol_sld"):
+            self.cc_vol_sld.setToolTip(self.tr("cc_vol"))
+        self.cc_btn_theme.setToolTip(self.tr("cc_theme"))
+        self.cc_btn_dnd.setToolTip(self.tr("cc_dnd"))
+        self.cc_btn_store.setToolTip(self.tr("cc_store"))
+        self.cc_btn_lock.setToolTip(self.tr("cc_lock"))
+        self.cc_btn_wallet.setToolTip(f"{self.tr('cc_wallet')} ({self.state.get('balance', 0)} YP)")
+        self.cc_btn_settings.setToolTip(self.tr("cc_settings"))
         self.nc_title_lbl.setText(self.tr("nc_title"))
         self.nc_clear_btn.setText(self.tr("nc_clear"))
         self.rec_title_lbl.setText(self.tr("rec_title"))
@@ -2411,6 +2473,7 @@ class YuriUIWindow(QMainWindow):
         lay.addWidget(self.page_dots_host)
 
         dock = BlurredDock(self.canvas)
+        self.dock_widget = dock
         dock.setFixedHeight(84)
         dock.setStyleSheet("background: transparent;")
         d_lay = QHBoxLayout(dock)
@@ -3112,6 +3175,22 @@ class YuriUIWindow(QMainWindow):
         self.btn_clock.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 18px; font-weight: bold;")
         self.btn_clock.clicked.connect(self.toggle_clock)
         cc_lay.addWidget(self.btn_clock)
+
+        glass_lbl = QLabel("Glass Style")
+        glass_lbl.setStyleSheet("font-size: 13px; font-weight: bold; opacity: 0.85; background: transparent; padding-top: 6px;")
+        cc_lay.addWidget(glass_lbl)
+
+        glass_row = QHBoxLayout()
+        glass_row.setSpacing(6)
+        self.glass_mode_btns = {}
+        for gm_key, gm_label in (("liquid", "Liquid Glass"), ("frozen", "Frozen Glass"), ("soft", "Soft Glass")):
+            gb = QPushButton(gm_label)
+            gb.setFixedHeight(44)
+            gb.setCursor(Qt.CursorShape.PointingHandCursor)
+            gb.clicked.connect(lambda _, m=gm_key: self.set_glass_mode(m))
+            glass_row.addWidget(gb, 1)
+            self.glass_mode_btns[gm_key] = gb
+        cc_lay.addLayout(glass_row)
         cc_lay.addStretch()
         self.settings_stack.addWidget(p_cc)
 
@@ -3708,9 +3787,27 @@ class YuriUIWindow(QMainWindow):
             empty.setStyleSheet("color: rgba(255,255,255,0.72); font-size: 13px; padding: 28px 0; background: transparent;")
             self.nc_list_lay.addWidget(empty)
             return
+        gm = self.state.get("glass_mode", "liquid")
+        if gm == "liquid":
+            nc_card_css = (
+                "background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
+                "stop:0 rgba(255,255,255,0.28), stop:0.22 rgba(255,255,255,0.13), stop:1 rgba(18,24,42,0.58));"
+                "border-radius: 20px; border: 1.5px solid rgba(255,255,255,0.44);"
+            )
+        elif gm == "frozen":
+            nc_card_css = (
+                "background: qlineargradient(x1:0,y1:0,x2:1,y2:1,"
+                "stop:0 rgba(215,238,255,0.26), stop:1 rgba(24,38,64,0.68));"
+                "border-radius: 20px; border: 1.5px solid rgba(210,236,255,0.46);"
+            )
+        else:
+            nc_card_css = (
+                "background: rgba(24,28,42,0.62);"
+                "border-radius: 20px; border: 1px solid rgba(255,255,255,0.20);"
+            )
         for idx, item in enumerate(self.notifications):
             card = QFrame()
-            card.setStyleSheet("background: rgba(16,20,32,0.72); border-radius: 18px; border: 1px solid rgba(255,255,255,0.16);")
+            card.setStyleSheet(nc_card_css)
             c_lay = QVBoxLayout(card)
             c_lay.setContentsMargins(12, 10, 12, 10)
             c_lay.setSpacing(4)
@@ -3812,32 +3909,148 @@ class YuriUIWindow(QMainWindow):
         grp.finished.connect(done)
         grp.start()
 
-    def _make_cc_slider_card(self, label_text: str, init_val: int, min_v: int, max_v: int, on_change):
-        card = QFrame(self.cc_overlay)
-        card.setStyleSheet("background: rgba(255,255,255,0.22); border-radius: 24px; border: 1px solid rgba(255,255,255,0.22);")
-        lay = QVBoxLayout(card)
-        lay.setContentsMargins(14, 12, 14, 12)
-        lay.setSpacing(8)
-        top = QHBoxLayout()
-        lbl = QLabel(label_text)
-        lbl.setStyleSheet("color: #fff; font-size: 13px; font-weight: bold; background: transparent; border: none;")
-        val_lbl = QLabel(f"{init_val}%")
-        val_lbl.setStyleSheet("color: #38e2c7; font-size: 13px; font-weight: bold; background: transparent; border: none;")
-        top.addWidget(lbl)
-        top.addStretch()
-        top.addWidget(val_lbl)
-        sld = QSlider(Qt.Orientation.Horizontal)
-        sld.setRange(min_v, max_v)
-        sld.setValue(init_val)
-        sld.setStyleSheet(
-            "QSlider::groove:horizontal { height: 14px; background: rgba(255,255,255,0.18); border-radius: 7px; }"
-            "QSlider::sub-page:horizontal { background: #38e2c7; border-radius: 7px; }"
-            "QSlider::handle:horizontal { width: 18px; height: 18px; margin: -2px 0; background: #ffffff; border-radius: 9px; }"
-        )
-        sld.valueChanged.connect(lambda v: (val_lbl.setText(f"{v}%"), on_change(v)))
-        lay.addLayout(top)
-        lay.addWidget(sld)
-        return card, lbl, sld
+    CC_SVGS = {
+        "wifi": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="19.5" r="1.1" fill="currentColor" stroke="none"/></svg>',
+        "bt": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></svg>',
+        "bright": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>',
+        "vol": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+        "theme": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+        "dnd": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="2" y1="2" x2="22" y2="22"/></svg>',
+        "store": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',
+        "lock": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+        "wallet": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>',
+        "settings": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+        "recents": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="13" height="13" rx="3"/><path d="M4 15V6a2 2 0 0 1 2-2h9"/></svg>',
+    }
+
+    def _cc_svg_pixmap(self, key: str, color: str = "#ffffff", size: int = 26) -> QPixmap:
+        svg_txt = self.CC_SVGS[key].replace("currentColor", color)
+        renderer = QSvgRenderer(svg_txt.encode("utf-8"))
+        pm = QPixmap(size, size)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        renderer.render(p)
+        p.end()
+        return pm
+
+    def _cc_svg_icon(self, key: str, color: str = "#ffffff", size: int = 26) -> QIcon:
+        return QIcon(self._cc_svg_pixmap(key, color, size))
+
+    def _make_cc_capsule_slider(self, svg_key: str, tip: str, init_val: int, min_v: int, max_v: int, fill_hex: str, on_change):
+        host = self
+        class _CapsuleSlider(QWidget):
+            def __init__(self, parent):
+                super().__init__(parent)
+                self._val = max(min_v, min(max_v, int(init_val)))
+                self._dragging = False
+                self.setCursor(Qt.CursorShape.PointingHandCursor)
+                self.setToolTip(tip)
+
+            def value(self) -> int:
+                return self._val
+
+            def setValue(self, v: int):
+                nv = max(min_v, min(max_v, int(v)))
+                if nv != self._val:
+                    self._val = nv
+                    self.update()
+
+            def _update_from_x(self, x: float):
+                w = max(1, self.width())
+                ratio = max(0.0, min(1.0, x / float(w)))
+                nv = int(round(min_v + ratio * (max_v - min_v)))
+                if nv != self._val:
+                    self._val = nv
+                    self.update()
+                    on_change(nv)
+
+            def mousePressEvent(self, e):
+                if e.button() == Qt.MouseButton.LeftButton:
+                    self._dragging = True
+                    self._update_from_x(e.position().x())
+                    e.accept()
+
+            def mouseMoveEvent(self, e):
+                if self._dragging:
+                    self._update_from_x(e.position().x())
+                    e.accept()
+
+            def mouseReleaseEvent(self, e):
+                self._dragging = False
+                e.accept()
+
+            def paintEvent(self, e):
+                w, h = self.width(), self.height()
+                if w < 8 or h < 8:
+                    return
+                gm = host.state.get("glass_mode", "liquid")
+                p = QPainter(self)
+                p.setRenderHint(QPainter.RenderHint.Antialiasing)
+                r = min(22.0, h / 2.0)
+                rect_f = QRectF(0.8, 0.8, w - 1.6, h - 1.6)
+                path = QPainterPath()
+                path.addRoundedRect(rect_f, r, r)
+                p.save()
+                p.setClipPath(path)
+
+                # Track background by glass mode
+                if gm == "liquid":
+                    p.fillRect(0, 0, w, h, QColor(255, 255, 255, 44))
+                elif gm == "frozen":
+                    p.fillRect(0, 0, w, h, QColor(200, 228, 255, 52))
+                else:
+                    p.fillRect(0, 0, w, h, QColor(255, 255, 255, 38))
+
+                # Fill bar with luminous gradient
+                span = max(1, max_v - min_v)
+                ratio = (self._val - min_v) / float(span)
+                fill_w = max(0, int(round(w * ratio)))
+                if fill_w > 0:
+                    fg = QLinearGradient(0, 0, fill_w, 0)
+                    if gm == "liquid":
+                        fg.setColorAt(0.0, QColor(235, 248, 255, 230))
+                        fg.setColorAt(0.82, QColor(255, 255, 255, 245))
+                        fg.setColorAt(1.0, QColor(140, 245, 230, 255))
+                    elif gm == "frozen":
+                        fg.setColorAt(0.0, QColor(215, 236, 255, 225))
+                        fg.setColorAt(1.0, QColor(245, 250, 255, 240))
+                    else:
+                        fg.setColorAt(0.0, QColor(255, 255, 255, 210))
+                        fg.setColorAt(1.0, QColor(255, 255, 255, 225))
+                    p.fillRect(0, 0, fill_w, h, fg)
+
+                # Top specular highlight across capsule
+                hl_alpha = 95 if gm == "liquid" else (58 if gm == "frozen" else 28)
+                hl = QLinearGradient(0, 0, 0, h * 0.55)
+                hl.setColorAt(0.0, QColor(255, 255, 255, hl_alpha))
+                hl.setColorAt(1.0, QColor(255, 255, 255, 0))
+                p.fillRect(0, 0, w, int(h * 0.55), hl)
+
+                # Icon inside left edge (auto-contrast)
+                if w >= 52 and h >= 28:
+                    ic_size = min(24, max(16, h - 22))
+                    ic_x = 16
+                    ic_y = (h - ic_size) // 2
+                    ic_color = "#101624" if fill_w > ic_x + ic_size // 2 else "#ffffff"
+                    pm = host._cc_svg_pixmap(svg_key, ic_color, ic_size)
+                    p.drawPixmap(ic_x, ic_y, pm)
+
+                p.restore()
+                if gm == "liquid":
+                    p.setPen(QPen(QColor(150, 235, 255, 65), 2.8))
+                    p.drawPath(path)
+                    p.setPen(QPen(QColor(255, 255, 255, 135), 1.2))
+                    p.drawPath(path)
+                elif gm == "frozen":
+                    p.setPen(QPen(QColor(210, 238, 255, 130), 1.2))
+                    p.drawPath(path)
+                else:
+                    p.setPen(QPen(QColor(255, 255, 255, 68), 1.0))
+                    p.drawPath(path)
+                p.end()
+
+        return _CapsuleSlider(self.cc_overlay)
 
     def build_control_center(self):
         self.cc_tiles = []
@@ -3847,79 +4060,216 @@ class YuriUIWindow(QMainWindow):
         half_w = (full_w - gap) // 2
         q_w = (full_w - 3 * gap) // 4
 
-        # Row 1: Wi-Fi & Bluetooth
-        self.cc_btn_wifi = QPushButton("Wi-Fi", self.cc_overlay)
-        self.cc_btn_bt = QPushButton("Bluetooth", self.cc_overlay)
+        def _prep_icon_btn(btn: QPushButton, tip: str, icon_sz: int):
+            btn.setText("")
+            btn.setToolTip(tip)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setIconSize(QSize(icon_sz, icon_sz))
+            btn.pressed.connect(lambda b=btn, s=icon_sz: b.setIconSize(QSize(max(16, s - 4), max(16, s - 4))))
+            btn.released.connect(lambda b=btn, s=icon_sz: b.setIconSize(QSize(s, s)))
+
+        # Row 1: Wi-Fi & Bluetooth (pure icon pills)
+        self.cc_btn_wifi = QPushButton("", self.cc_overlay)
+        self.cc_btn_bt = QPushButton("", self.cc_overlay)
+        _prep_icon_btn(self.cc_btn_wifi, "Wi-Fi", 28)
+        _prep_icon_btn(self.cc_btn_bt, "Bluetooth", 28)
         self.cc_btn_wifi.clicked.connect(self.toggle_wifi)
         self.cc_btn_bt.clicked.connect(self.toggle_bt)
-        for b in (self.cc_btn_wifi, self.cc_btn_bt):
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
         self.cc_tiles.append((self.cc_btn_wifi, QRect(pad, 72, half_w, 64)))
         self.cc_tiles.append((self.cc_btn_bt, QRect(pad + half_w + gap, 72, half_w, 64)))
 
-        # Row 2 & 3: Brightness & Volume Sliders
+        # Row 2 & 3: Capsule Brightness & Volume Sliders (no text, inline SVG icons)
         b_val = int(self.state.get("brightness", 100))
         v_val = int(self.state.get("volume", 70))
-        b_card, self.cc_bright_lbl, self.cc_bright_sld = self._make_cc_slider_card("Brightness", b_val, 25, 100, self.set_brightness_val)
-        v_card, self.cc_vol_lbl, self.cc_vol_sld = self._make_cc_slider_card("Volume", v_val, 0, 100, self.set_volume_val)
-        self.cc_tiles.append((b_card, QRect(pad, 148, full_w, 72)))
-        self.cc_tiles.append((v_card, QRect(pad, 230, full_w, 72)))
+        self.cc_bright_sld = self._make_cc_capsule_slider("bright", "Brightness", b_val, 25, 100, "#ffffff", self.set_brightness_val)
+        self.cc_vol_sld = self._make_cc_capsule_slider("vol", "Volume", v_val, 0, 100, "#ffffff", self.set_volume_val)
+        self.cc_tiles.append((self.cc_bright_sld, QRect(pad, 148, full_w, 56)))
+        self.cc_tiles.append((self.cc_vol_sld, QRect(pad, 216, full_w, 56)))
 
-        # Row 4: 4 Quick Actions (Theme, DND, Store, Lock)
-        self.cc_btn_theme = QPushButton("Theme", self.cc_overlay)
-        self.cc_btn_dnd = QPushButton("DND", self.cc_overlay)
-        self.cc_btn_store = QPushButton("Store", self.cc_overlay)
-        self.cc_btn_lock = QPushButton("Lock", self.cc_overlay)
+        # Row 4: 4 Quick Actions (Theme, DND, Store, Lock) - pure icon squircles
+        self.cc_btn_theme = QPushButton("", self.cc_overlay)
+        self.cc_btn_dnd = QPushButton("", self.cc_overlay)
+        self.cc_btn_store = QPushButton("", self.cc_overlay)
+        self.cc_btn_lock = QPushButton("", self.cc_overlay)
+        _prep_icon_btn(self.cc_btn_theme, "Theme", 25)
+        _prep_icon_btn(self.cc_btn_dnd, "Do Not Disturb", 25)
+        _prep_icon_btn(self.cc_btn_store, "YuriStore", 25)
+        _prep_icon_btn(self.cc_btn_lock, "Lock", 25)
         self.cc_btn_theme.clicked.connect(self.toggle_theme)
         self.cc_btn_dnd.clicked.connect(self.toggle_dnd)
         self.cc_btn_store.clicked.connect(lambda: self.animate_to_view("store", self.cc_btn_store, from_cc=True, close_widget=self.dock_store_btn))
         self.cc_btn_lock.clicked.connect(self.lock_screen)
         for idx, b in enumerate((self.cc_btn_theme, self.cc_btn_dnd, self.cc_btn_store, self.cc_btn_lock)):
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
-            self.cc_tiles.append((b, QRect(pad + idx * (q_w + gap), 314, q_w, 68)))
+            self.cc_tiles.append((b, QRect(pad + idx * (q_w + gap), 284, q_w, 66)))
 
-        # Row 5: Wallet & Settings shortcuts
-        self.cc_btn_wallet = QPushButton("Wallet", self.cc_overlay)
-        self.cc_btn_settings = QPushButton("Settings", self.cc_overlay)
+        # Row 5: Wallet & Settings shortcuts (pure icon pills)
+        self.cc_btn_wallet = QPushButton("", self.cc_overlay)
+        self.cc_btn_settings = QPushButton("", self.cc_overlay)
+        _prep_icon_btn(self.cc_btn_wallet, "YuriPay", 26)
+        _prep_icon_btn(self.cc_btn_settings, "Settings", 26)
         self.cc_btn_wallet.clicked.connect(lambda: self.animate_to_view("wallet", self.cc_btn_wallet, from_cc=True, close_widget=self.dock_wal_btn))
         self.cc_btn_settings.clicked.connect(lambda: self.animate_to_view("settings", self.cc_btn_settings, from_cc=True, close_widget=self.dock_set_btn))
-        for b in (self.cc_btn_wallet, self.cc_btn_settings):
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.cc_tiles.append((self.cc_btn_wallet, QRect(pad, 394, half_w, 64)))
-        self.cc_tiles.append((self.cc_btn_settings, QRect(pad + half_w + gap, 394, half_w, 64)))
+        self.cc_tiles.append((self.cc_btn_wallet, QRect(pad, 362, half_w, 64)))
+        self.cc_tiles.append((self.cc_btn_settings, QRect(pad + half_w + gap, 362, half_w, 64)))
 
-        # Row 6: Active Background Apps / Quick Recents Card
-        self.cc_bg_card = QPushButton("YuriOS  |  Recents", self.cc_overlay)
-        self.cc_bg_card.setCursor(Qt.CursorShape.PointingHandCursor)
+        # Row 6: Quick Recents Pill (pure icon, no text)
+        self.cc_bg_card = QPushButton("", self.cc_overlay)
+        _prep_icon_btn(self.cc_bg_card, "Recents", 24)
         self.cc_bg_card.clicked.connect(self.open_recents)
-        self.cc_tiles.append((self.cc_bg_card, QRect(pad, 470, full_w, 56)))
+        self.cc_tiles.append((self.cc_bg_card, QRect(pad, 438, full_w, 54)))
 
         self._refresh_cc_styles()
 
-    def _refresh_cc_styles(self):
-        on_css = "background: #4c66f5; color: #fff; border-radius: 22px; font-weight: bold; font-size: 13px; border: 1px solid rgba(255,255,255,0.28);"
-        teal_css = "background: #18bfa5; color: #071514; border-radius: 22px; font-weight: bold; font-size: 13px; border: 1px solid rgba(255,255,255,0.28);"
-        off_css = "background: rgba(255,255,255,0.22); color: #fff; border-radius: 22px; font-weight: bold; font-size: 13px; border: 1px solid rgba(255,255,255,0.20);"
+    def _glass_tile_styles(self):
+        gm = self.state.get("glass_mode", "liquid")
+        if gm == "liquid":
+            on_css = (
+                "background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
+                "stop:0 rgba(126,154,255,0.95), stop:0.25 rgba(76,102,245,0.92), stop:1 rgba(54,78,220,0.94));"
+                "border-radius: 22px; border: 1.5px solid rgba(255,255,255,0.62);"
+            )
+            teal_css = (
+                "background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
+                "stop:0 rgba(110,248,226,0.96), stop:0.25 rgba(24,191,165,0.92), stop:1 rgba(14,158,136,0.95));"
+                "border-radius: 22px; border: 1.5px solid rgba(255,255,255,0.65);"
+            )
+            off_css = (
+                "background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
+                "stop:0 rgba(255,255,255,0.36), stop:0.22 rgba(255,255,255,0.18), stop:1 rgba(255,255,255,0.12));"
+                "border-radius: 22px; border: 1.5px solid rgba(255,255,255,0.46);"
+            )
+        elif gm == "frozen":
+            on_css = (
+                "background: qlineargradient(x1:0,y1:0,x2:1,y2:1,"
+                "stop:0 rgba(96,126,255,0.90), stop:1 rgba(64,88,218,0.88));"
+                "border-radius: 22px; border: 1.5px solid rgba(215,238,255,0.58);"
+            )
+            teal_css = (
+                "background: qlineargradient(x1:0,y1:0,x2:1,y2:1,"
+                "stop:0 rgba(48,215,190,0.90), stop:1 rgba(18,165,142,0.88));"
+                "border-radius: 22px; border: 1.5px solid rgba(215,238,255,0.58);"
+            )
+            off_css = (
+                "background: qlineargradient(x1:0,y1:0,x2:1,y2:1,"
+                "stop:0 rgba(215,236,255,0.30), stop:1 rgba(180,214,255,0.16));"
+                "border-radius: 22px; border: 1.4px solid rgba(215,238,255,0.48);"
+            )
+        else:
+            on_css = "background: rgba(76,102,245,0.84); border-radius: 22px; border: 1px solid rgba(255,255,255,0.28);"
+            teal_css = "background: rgba(24,191,165,0.84); border-radius: 22px; border: 1px solid rgba(255,255,255,0.30);"
+            off_css = "background: rgba(255,255,255,0.18); border-radius: 22px; border: 1px solid rgba(255,255,255,0.20);"
+        return on_css, teal_css, off_css
 
-        self.cc_btn_wifi.setStyleSheet(on_css if self.state.get("wifi_on", True) else off_css)
-        self.cc_btn_bt.setStyleSheet(on_css if self.state.get("bt_on", False) else off_css)
-        self.cc_btn_theme.setStyleSheet(on_css if self.state.get("dark_theme", False) else off_css)
-        self.cc_btn_dnd.setStyleSheet(teal_css if self.state.get("dnd_on", False) else off_css)
-        for b in (self.cc_btn_store, self.cc_btn_lock, self.cc_btn_wallet, self.cc_btn_settings):
-            b.setStyleSheet(off_css)
-        if hasattr(self, "cc_bg_card"):
-            bg_names = []
-            app_views_map = getattr(self, "app_views", {})
-            for vk, cont in app_views_map.items():
-                if self._is_app_bg_active(cont):
-                    meta = self.app_meta.get(vk, {})
-                    bg_names.append(self.display_app_name(meta.get("info", {"name": vk})))
-            if bg_names:
-                self.cc_bg_card.setText(f"{self.tr('rec_bg')}: {', '.join(bg_names[:2])}")
-                self.cc_bg_card.setStyleSheet("background: rgba(24,191,165,0.28); color: #38e2c7; border-radius: 20px; font-weight: bold; font-size: 12px; border: 1px solid rgba(56,226,199,0.55);")
+    def set_glass_mode(self, mode: str):
+        if mode not in ("liquid", "frozen", "soft"):
+            mode = "liquid"
+        self.state["glass_mode"] = mode
+        save_state(self.state)
+        self._apply_glass_mode()
+
+    def _apply_glass_mode(self):
+        gm = self.state.get("glass_mode", "liquid")
+        if hasattr(self, "dock_widget") and hasattr(self.dock_widget, "set_glass_mode"):
+            self.dock_widget.set_glass_mode(gm)
+        if hasattr(self, "cc_overlay") and hasattr(self.cc_overlay, "set_glass_mode"):
+            self.cc_overlay.set_glass_mode(gm)
+        if hasattr(self, "nc_overlay") and hasattr(self.nc_overlay, "set_glass_mode"):
+            self.nc_overlay.set_glass_mode(gm)
+        if hasattr(self, "toast_banner"):
+            if gm == "liquid":
+                self.toast_banner.setStyleSheet(
+                    "background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
+                    "stop:0 rgba(255,255,255,0.32), stop:0.25 rgba(26,34,54,0.84), stop:1 rgba(16,20,34,0.90));"
+                    "color: #ffffff; border-radius: 22px; padding: 8px 16px;"
+                    "font-size: 13px; font-weight: bold; border: 1.5px solid rgba(150,235,255,0.62);"
+                )
+            elif gm == "frozen":
+                self.toast_banner.setStyleSheet(
+                    "background: qlineargradient(x1:0,y1:0,x2:1,y2:1,"
+                    "stop:0 rgba(200,228,255,0.34), stop:1 rgba(20,32,56,0.88));"
+                    "color: #ffffff; border-radius: 22px; padding: 8px 16px;"
+                    "font-size: 13px; font-weight: bold; border: 1.4px solid rgba(210,236,255,0.55);"
+                )
             else:
-                self.cc_bg_card.setText(f"{self.tr('rec_title')} ({len(app_views_map)})")
-                self.cc_bg_card.setStyleSheet("background: rgba(255,255,255,0.16); color: #fff; border-radius: 20px; font-weight: bold; font-size: 12px; border: 1px solid rgba(255,255,255,0.20);")
+                self.toast_banner.setStyleSheet(
+                    "background: rgba(24,28,42,0.84); color: #ffffff; border-radius: 22px; padding: 8px 16px;"
+                    "font-size: 13px; font-weight: bold; border: 1px solid rgba(255,255,255,0.22);"
+                )
+        if hasattr(self, "nc_clear_btn"):
+            if gm == "liquid":
+                self.nc_clear_btn.setStyleSheet(
+                    "background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(255,255,255,0.34), stop:1 rgba(255,255,255,0.14));"
+                    "color: #fff; border-radius: 14px; padding: 0 14px; font-weight: bold; border: 1.4px solid rgba(255,255,255,0.48);"
+                )
+            elif gm == "frozen":
+                self.nc_clear_btn.setStyleSheet(
+                    "background: rgba(210,234,255,0.24); color: #fff; border-radius: 14px; padding: 0 14px; font-weight: bold; border: 1.3px solid rgba(210,236,255,0.46);"
+                )
+            else:
+                self.nc_clear_btn.setStyleSheet(
+                    "background: rgba(255,255,255,0.18); color: #fff; border-radius: 14px; padding: 0 14px; font-weight: bold; border: 1px solid rgba(255,255,255,0.22);"
+                )
+        if hasattr(self, "glass_mode_btns"):
+            for k, btn in self.glass_mode_btns.items():
+                if k == gm:
+                    btn.setStyleSheet(
+                        "background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #5e78ff, stop:1 #425ae8);"
+                        "color: #ffffff; border-radius: 14px; font-weight: bold; font-size: 12px; border: 1.5px solid rgba(255,255,255,0.55);"
+                    )
+                else:
+                    btn.setStyleSheet(
+                        "background: rgba(255,255,255,0.14); color: #e2e8f0; border-radius: 14px; font-weight: bold; font-size: 12px; border: 1px solid rgba(255,255,255,0.18);"
+                    )
+        if hasattr(self, "cc_btn_wifi"):
+            self._refresh_cc_styles()
+        if hasattr(self, "cc_bright_sld"):
+            self.cc_bright_sld.update()
+        if hasattr(self, "cc_vol_sld"):
+            self.cc_vol_sld.update()
+        if getattr(self, "nc_open", False):
+            self.refresh_notification_center()
+
+    def _refresh_cc_styles(self):
+        on_css, teal_css, off_css = self._glass_tile_styles()
+
+        wifi_on = self.state.get("wifi_on", True)
+        bt_on = self.state.get("bt_on", False)
+        dark_on = self.state.get("dark_theme", False)
+        dnd_on = self.state.get("dnd_on", False)
+
+        self.cc_btn_wifi.setStyleSheet(on_css if wifi_on else off_css)
+        self.cc_btn_wifi.setIcon(self._cc_svg_icon("wifi", "#ffffff", 28))
+
+        self.cc_btn_bt.setStyleSheet(on_css if bt_on else off_css)
+        self.cc_btn_bt.setIcon(self._cc_svg_icon("bt", "#ffffff", 28))
+
+        self.cc_btn_theme.setStyleSheet(on_css if dark_on else off_css)
+        self.cc_btn_theme.setIcon(self._cc_svg_icon("theme", "#ffffff", 25))
+
+        self.cc_btn_dnd.setStyleSheet(teal_css if dnd_on else off_css)
+        self.cc_btn_dnd.setIcon(self._cc_svg_icon("dnd", "#071514" if dnd_on else "#ffffff", 25))
+
+        self.cc_btn_store.setStyleSheet(off_css)
+        self.cc_btn_store.setIcon(self._cc_svg_icon("store", "#ffffff", 25))
+
+        self.cc_btn_lock.setStyleSheet(off_css)
+        self.cc_btn_lock.setIcon(self._cc_svg_icon("lock", "#ffffff", 25))
+
+        self.cc_btn_wallet.setStyleSheet(off_css)
+        self.cc_btn_wallet.setIcon(self._cc_svg_icon("wallet", "#ffffff", 26))
+
+        self.cc_btn_settings.setStyleSheet(off_css)
+        self.cc_btn_settings.setIcon(self._cc_svg_icon("settings", "#ffffff", 26))
+
+        if hasattr(self, "cc_bg_card"):
+            app_views_map = getattr(self, "app_views", {})
+            has_bg = any(self._is_app_bg_active(cont) for cont in app_views_map.values())
+            if has_bg:
+                self.cc_bg_card.setStyleSheet("background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(56,226,199,0.42), stop:1 rgba(24,191,165,0.22)); border-radius: 20px; border: 1.5px solid rgba(110,248,226,0.72);")
+                self.cc_bg_card.setIcon(self._cc_svg_icon("recents", "#38e2c7", 24))
+            else:
+                self.cc_bg_card.setStyleSheet("background: rgba(255,255,255,0.18); border-radius: 20px; border: 1px solid rgba(255,255,255,0.22);")
+                self.cc_bg_card.setIcon(self._cc_svg_icon("recents", "#ffffff", 24))
 
     def toggle_wifi(self):
         nxt = not self.state.get("wifi_on", True)
