@@ -63,7 +63,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.57"
+YURIUI_VERSION = "3.2.58"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -4380,6 +4380,21 @@ class YuriUIWindow(QMainWindow):
                 if k in (Qt.Key.Key_Minus, Qt.Key.Key_Underscore):
                     self.adjust_volume(-10)
                     return True
+                if k == Qt.Key.Key_X or event.text().lower() in ("x", "ч"):
+                    if getattr(self, "lock_open", False):
+                        return False
+                    if getattr(self, "recents_open", False):
+                        self.close_recents()
+                        return True
+                    if getattr(self, "cc_open", False):
+                        self.close_cc()
+                        return True
+                    if getattr(self, "nc_open", False):
+                        self.close_nc()
+                        return True
+                    if self.current_view != "home":
+                        self.gesture_go_home()
+                        return True
         return super().eventFilter(obj, event)
 
     def adjust_volume(self, delta: int):
