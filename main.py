@@ -65,7 +65,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.70"
+YURIUI_VERSION = "3.2.71"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -5093,35 +5093,74 @@ class YuriUIWindow(QMainWindow):
     def pick_wallpaper(self):
         exts = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
         found = []
-        for folder in (DATA_DIR / "YFS" / "Pictures", Path.home() / "Pictures", Path.home() / "Downloads"):
+        builtin_dir = BASE_DIR / "wallpapers"
+        for folder in (builtin_dir, DATA_DIR / "YFS" / "Pictures", Path.home() / "Pictures", Path.home() / "Downloads"):
             if folder.exists():
                 for p in sorted(folder.iterdir()):
                     if p.is_file() and p.suffix.lower() in exts:
                         found.append(p)
         def build(lay):
-            lw = QListWidget()
-            lw.setFixedHeight(200)
-            lw.setStyleSheet("background:rgba(255,255,255,0.08);color:#fff;border-radius:12px;padding:4px;")
-            for fp in found[:40]:
-                lw.addItem(f"{fp.name}  ({fp.parent.name})")
+            sc = QScrollArea()
+            sc.setWidgetResizable(True)
+            sc.setFixedHeight(310)
+            sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            sc.setFrameShape(QFrame.Shape.NoFrame)
+            sc.setStyleSheet("QScrollArea { background: transparent; border: none; }")
+            sc.viewport().setAutoFillBackground(False)
+            sc.viewport().setStyleSheet("background: transparent;")
+            host = QWidget()
+            host.setStyleSheet("background: transparent;")
+            grid = QGridLayout(host)
+            grid.setContentsMargins(2, 2, 2, 2)
+            grid.setSpacing(8)
+            cur_wp = str(self.state.get("custom_wallpaper", ""))
+
+            def apply_wp(path_str: str):
+                self.state["custom_wallpaper"] = path_str
+                save_state(self.state)
+                self.canvas.set_custom_wallpaper(path_str)
+                self.show_toast("YuriUI", self.tr("wp_set_ok"))
+                self.close_system_modal()
+
             if not found:
-                lw.addItem("YFS/Pictures | ~/Pictures | ~/Downloads (empty)")
-            lay.addWidget(lw)
-            def apply_sel():
-                row = lw.currentRow()
-                if 0 <= row < len(found):
-                    sel = str(found[row])
-                    self.state["custom_wallpaper"] = sel
-                    save_state(self.state)
-                    self.canvas.set_custom_wallpaper(sel)
-                    self.show_toast("YuriUI", self.tr("wp_set_ok"))
-                    self.close_system_modal()
-            lw.itemDoubleClicked.connect(lambda _: apply_sel())
-            b_set = QPushButton(self.tr("wp_pick"))
-            b_set.setFixedHeight(38)
-            b_set.setStyleSheet("background:#4c66f5;color:#fff;border-radius:12px;font-weight:bold;")
-            b_set.clicked.connect(apply_sel)
-            lay.addWidget(b_set)
+                em = QLabel("wallpapers/ | YFS/Pictures | ~/Pictures (empty)")
+                em.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                em.setWordWrap(True)
+                em.setStyleSheet("color: rgba(255,255,255,0.65); padding: 28px;")
+                grid.addWidget(em, 0, 0)
+            else:
+                for idx, fp in enumerate(found[:40]):
+                    is_cur = (str(fp) == cur_wp)
+                    card = QFrame()
+                    card.setStyleSheet(
+                        f"background: rgba(255,255,255,0.10); border-radius: 14px;"
+                        f"border: {'2px solid #38e2c7' if is_cur else '1px solid rgba(255,255,255,0.18)'};"
+                    )
+                    cl = QVBoxLayout(card)
+                    cl.setContentsMargins(6, 6, 6, 6)
+                    cl.setSpacing(4)
+                    thumb = QLabel()
+                    thumb.setFixedSize(118, 168)
+                    thumb.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                    pm = QPixmap(str(fp))
+                    if not pm.isNull():
+                        thumb.setPixmap(pm.scaled(118, 168, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation))
+                    thumb.setStyleSheet("border-radius: 10px; background: #111; border: none;")
+                    nice = fp.stem.replace("_", " ").lstrip("0123456789 ")
+                    btn = QPushButton(nice or fp.name)
+                    btn.setFixedHeight(28)
+                    btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                    btn.setStyleSheet(
+                        "background: #18bfa5; color: #071514; border-radius: 8px; font-size: 11px; font-weight: bold; border: none;"
+                        if is_cur else
+                        "background: #4c66f5; color: #fff; border-radius: 8px; font-size: 11px; font-weight: bold; border: none;"
+                    )
+                    btn.clicked.connect(lambda _, ps=str(fp): apply_wp(ps))
+                    cl.addWidget(thumb)
+                    cl.addWidget(btn)
+                    grid.addWidget(card, idx // 2, idx % 2)
+            sc.setWidget(host)
+            lay.addWidget(sc)
         self.show_system_modal(self.tr("wp_pick"), build)
 
     def reset_wallpaper(self):
