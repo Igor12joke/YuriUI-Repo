@@ -63,7 +63,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.61"
+YURIUI_VERSION = "3.2.62"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -2118,6 +2118,7 @@ class YuriUIWindow(QMainWindow):
         self.icon_overlays = {}
         self.app_views = {}
         self.app_meta = {}
+        self.app_previews = {}
         self.recents_open = False
         self.gesture_pill = GesturePill(self.on_pill_start, self.on_pill_move, self.on_pill_end, self.canvas)
         self.gesture_pill.setGeometry(0, self.H - 38, self.W, 38)
@@ -3316,10 +3317,10 @@ class YuriUIWindow(QMainWindow):
 
     def build_recents_view(self):
         self.rec_panel = QFrame(self.recents_overlay)
-        self.rec_panel.setGeometry(16, 48, self.W - 32, self.H - 96)
-        self.rec_panel.setStyleSheet("background: rgba(255,255,255,0.14); border-radius: 26px;")
+        self.rec_panel.setGeometry(12, 44, self.W - 24, self.H - 86)
+        self.rec_panel.setStyleSheet("background: transparent; border: none;")
         lay = QVBoxLayout(self.rec_panel)
-        lay.setContentsMargins(16, 16, 16, 16)
+        lay.setContentsMargins(6, 6, 6, 6)
         lay.setSpacing(10)
 
         top = QHBoxLayout()
@@ -3327,9 +3328,9 @@ class YuriUIWindow(QMainWindow):
         self.rec_title_lbl.setFont(QFont("Sans", 18, QFont.Weight.Bold))
         self.rec_title_lbl.setStyleSheet("color: #fff; background: transparent;")
         self.rec_clear_btn = QPushButton("Закрыть все")
-        self.rec_clear_btn.setFixedHeight(32)
+        self.rec_clear_btn.setFixedHeight(34)
         self.rec_clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.rec_clear_btn.setStyleSheet("background: rgba(224,49,90,0.85); color: #fff; border-radius: 12px; padding: 0 12px; font-weight: bold;")
+        self.rec_clear_btn.setStyleSheet("background: rgba(224,49,90,0.88); color: #fff; border-radius: 17px; padding: 0 14px; font-weight: bold; border: 1px solid rgba(255,255,255,0.22);")
         self.rec_clear_btn.clicked.connect(self.clear_all_recents)
         top.addWidget(self.rec_title_lbl)
         top.addStretch()
@@ -3340,12 +3341,18 @@ class YuriUIWindow(QMainWindow):
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setStyleSheet("background: transparent;")
+        scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
+        scroll.viewport().setAutoFillBackground(False)
+        scroll.viewport().setStyleSheet("background: transparent;")
         host = QWidget()
+        host.setAutoFillBackground(False)
         host.setStyleSheet("background: transparent;")
-        self.rec_list_lay = QVBoxLayout(host)
+        self.rec_list_lay = QGridLayout(host)
+        self.rec_list_lay.setContentsMargins(2, 2, 2, 2)
         self.rec_list_lay.setSpacing(10)
-        self.rec_list_lay.setAlignment(Qt.AlignmentFlag.AlignTop)
+        self.rec_list_lay.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        self.rec_list_lay.setColumnStretch(0, 1)
+        self.rec_list_lay.setColumnStretch(1, 1)
         scroll.setWidget(host)
         lay.addWidget(scroll, 1)
 
@@ -3376,14 +3383,17 @@ class YuriUIWindow(QMainWindow):
                 it.widget().deleteLater()
 
         keys = list(self.app_views.keys())
+        self.rec_title_lbl.setText(f"{self.tr('rec_title')} ({len(keys)})" if keys else self.tr("rec_title"))
         if not keys:
             empty = QLabel(self.tr("rec_empty"))
             empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            empty.setStyleSheet("color: rgba(255,255,255,0.72); font-size: 13px; padding: 36px 0; background: transparent;")
-            self.rec_list_lay.addWidget(empty)
+            empty.setStyleSheet("color: rgba(255,255,255,0.75); font-size: 13px; padding: 48px 0; background: transparent;")
+            self.rec_list_lay.addWidget(empty, 0, 0, 1, 2)
             return
 
-        for vkey in reversed(keys):
+        card_w = max(140, (self.W - 60) // 2)
+        prev_h = int(card_w * 1.15)
+        for idx, vkey in enumerate(reversed(keys)):
             container = self.app_views.get(vkey)
             meta = self.app_meta.get(vkey, {})
             if container is None:
@@ -3393,45 +3403,57 @@ class YuriUIWindow(QMainWindow):
             is_bg = self._is_app_bg_active(container)
 
             card = QFrame()
-            card.setStyleSheet("background: rgba(20,24,36,0.78); border-radius: 18px; border: 1px solid rgba(255,255,255,0.12);")
-            c_lay = QHBoxLayout(card)
-            c_lay.setContentsMargins(12, 10, 12, 10)
-            c_lay.setSpacing(10)
+            card.setFixedWidth(card_w)
+            card.setStyleSheet("background: rgba(18,22,34,0.82); border-radius: 20px; border: 1px solid rgba(255,255,255,0.18);")
+            c_lay = QVBoxLayout(card)
+            c_lay.setContentsMargins(8, 8, 8, 8)
+            c_lay.setSpacing(6)
 
+            hdr = QHBoxLayout()
+            hdr.setSpacing(6)
             ic_lbl = QLabel()
-            ic_lbl.setFixedSize(42, 42)
+            ic_lbl.setFixedSize(24, 24)
             ic_path = app_info.get("icon", "")
             if ic_path and os.path.exists(ic_path):
-                ic_lbl.setPixmap(QIcon(ic_path).pixmap(40, 40))
-            ic_lbl.setStyleSheet("background: rgba(255,255,255,0.10); border-radius: 12px; border: none;")
+                ic_lbl.setPixmap(QIcon(ic_path).pixmap(24, 24))
+            ic_lbl.setStyleSheet("background: transparent; border: none;")
 
-            info_col = QVBoxLayout()
-            info_col.setSpacing(2)
             t_lbl = QLabel(title)
-            t_lbl.setStyleSheet("color: #f3f6ff; font-size: 14px; font-weight: bold; background: transparent; border: none;")
-            info_col.addWidget(t_lbl)
-            if is_bg:
-                bg_lbl = QLabel(self.tr("rec_bg"))
-                bg_lbl.setStyleSheet("color: #38e2c7; font-size: 11px; font-weight: bold; background: transparent; border: none;")
-                info_col.addWidget(bg_lbl)
+            t_lbl.setStyleSheet("color: #f3f6ff; font-size: 12px; font-weight: bold; background: transparent; border: none;")
 
-            b_open = QPushButton(self.tr("rec_open"))
-            b_open.setFixedHeight(34)
-            b_open.setCursor(Qt.CursorShape.PointingHandCursor)
-            b_open.setStyleSheet("background: #4c66f5; color: #fff; border-radius: 10px; padding: 0 12px; font-weight: bold; border: none;")
-            b_open.clicked.connect(lambda _, vk=vkey, ai=app_info, sw=meta.get("btn"): self._open_from_recents(vk, ai, sw))
-
-            b_kill = QPushButton("X")
-            b_kill.setFixedSize(34, 34)
+            b_kill = QPushButton("x")
+            b_kill.setFixedSize(22, 22)
             b_kill.setCursor(Qt.CursorShape.PointingHandCursor)
-            b_kill.setStyleSheet("background: rgba(224,49,90,0.85); color: #fff; border-radius: 10px; font-weight: bold; border: none;")
+            b_kill.setStyleSheet("background: rgba(224,49,90,0.88); color: #fff; border-radius: 11px; font-weight: bold; font-size: 11px; border: none;")
             b_kill.clicked.connect(lambda _, vk=vkey: self.kill_app_instance(vk))
 
-            c_lay.addWidget(ic_lbl)
-            c_lay.addLayout(info_col, 1)
-            c_lay.addWidget(b_open)
-            c_lay.addWidget(b_kill)
-            self.rec_list_lay.addWidget(card)
+            hdr.addWidget(ic_lbl)
+            hdr.addWidget(t_lbl, 1)
+            hdr.addWidget(b_kill)
+            c_lay.addLayout(hdr)
+
+            # Live preview thumbnail button (tap card to resume!)
+            prev_btn = QPushButton()
+            prev_btn.setFixedSize(card_w - 16, prev_h)
+            prev_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            prev_btn.setStyleSheet("background: rgba(12,15,24,0.9); border-radius: 14px; border: 1px solid rgba(255,255,255,0.10);")
+            snap = self.app_previews.get(vkey)
+            if snap is not None and not snap.isNull():
+                prev_btn.setIcon(QIcon(snap))
+                prev_btn.setIconSize(QSize(card_w - 20, prev_h - 4))
+            elif ic_path and os.path.exists(ic_path):
+                prev_btn.setIcon(QIcon(ic_path))
+                prev_btn.setIconSize(QSize(56, 56))
+            prev_btn.clicked.connect(lambda _, vk=vkey, ai=app_info, sw=meta.get("btn"): self._open_from_recents(vk, ai, sw))
+            c_lay.addWidget(prev_btn)
+
+            if is_bg:
+                bg_lbl = QLabel(self.tr("rec_bg"))
+                bg_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                bg_lbl.setStyleSheet("background: rgba(24,191,165,0.22); color: #38e2c7; border-radius: 8px; font-size: 10px; font-weight: bold; padding: 2px 6px; border: none;")
+                c_lay.addWidget(bg_lbl)
+
+            self.rec_list_lay.addWidget(card, idx // 2, idx % 2)
 
     def _open_from_recents(self, vkey: str, app_info: dict, source_widget):
         self.close_recents()
@@ -3448,6 +3470,7 @@ class YuriUIWindow(QMainWindow):
         self._hide_icon_overlay(vkey)
         container = self.app_views.pop(vkey, None)
         self.app_meta.pop(vkey, None)
+        self.app_previews.pop(vkey, None)
         if container is not None:
             wv = getattr(container, "_yuri_webview", None)
             if wv is not None:
@@ -3499,8 +3522,8 @@ class YuriUIWindow(QMainWindow):
         anim.setEasingCurve(QEasingCurve.Type.OutExpo)
         a_slide = QPropertyAnimation(self.rec_panel, b"pos", self)
         a_slide.setDuration(300)
-        a_slide.setStartValue(QPoint(16, 108))
-        a_slide.setEndValue(QPoint(16, 48))
+        a_slide.setStartValue(QPoint(12, 104))
+        a_slide.setEndValue(QPoint(12, 44))
         sc = QEasingCurve(QEasingCurve.Type.OutBack)
         sc.setOvershoot(0.35)
         a_slide.setEasingCurve(sc)
@@ -4265,6 +4288,11 @@ class YuriUIWindow(QMainWindow):
         if cur.layout():
             cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetNoConstraint)
 
+        if vn.startswith("app:") and cur.width() > 120 and cur.height() > 120:
+            try:
+                self.app_previews[vn] = cur.grab()
+            except Exception:
+                pass
         origin = self.view_origins.get(vn, self.last_origin_rect)
         cur_geo = cur.geometry()
         dist_ratio = min(1.0, max(0.22, (cur_geo.height() - origin.height()) / max(1, self.H - origin.height())))
