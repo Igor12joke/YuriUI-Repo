@@ -2,5 +2,5 @@
   "version": "3.2.68",
   "changelog": "Ремикс интерфейса Файлов (стеклянные карточки YFS), скачивание из Браузера в YFS/Downloads и Музыка только из YFS/Music",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "Fix anti-cheat false positive on spending/transfers >500 YP and restore wiped 2734 YP balance."
+  "notes": "Fix anti-cheat false positive on negative spending/transfers."
 }

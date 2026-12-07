@@ -786,18 +786,6 @@ def load_state() -> dict:
                     save_state(st)
                 elif not sig:
                     save_state(st)
-                if not st.get("yp_2734_restored") and int(st.get("balance", 0)) == 0:
-                    hist_titles = [str(x.get("title", "")) for x in st.get("wallet_history", []) if isinstance(x, dict)]
-                    if any("Anti-Cheat" in t for t in hist_titles):
-                        st["balance"] = 2734
-                        st["anticheat_reason"] = ""
-                        st["yp_2734_restored"] = True
-                        st.setdefault("wallet_history", []).insert(0, {
-                            "time": time.strftime("%d.%m %H:%M"),
-                            "delta": 0,
-                            "title": "Balance Recovery (2734 YP)",
-                        })
-                        save_state(st)
                 return st
         except Exception:
             pass
