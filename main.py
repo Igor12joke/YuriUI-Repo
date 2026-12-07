@@ -65,7 +65,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.71"
+YURIUI_VERSION = "3.2.72"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -4605,19 +4605,19 @@ class YuriUIWindow(QMainWindow):
                 self.home_anim = None
             self.home_view.setGraphicsEffect(None)
             a_h_geo = QPropertyAnimation(self.home_view, b"geometry", self)
-            a_h_geo.setDuration(240)
+            a_h_geo.setDuration(260)
             a_h_geo.setStartValue(self.home_view.geometry())
             a_h_geo.setEndValue(QRect(8, 46, self.W - 16, self.H - 80))
-            a_h_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
+            a_h_geo.setEasingCurve(QEasingCurve.Type.InOutCubic)
             self.home_anim = a_h_geo
             a_h_geo.start()
 
-        dist_ratio = min(1.0, max(0.28, (end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
+        dist_ratio = min(1.0, max(0.20, abs(end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
         anim = QPropertyAnimation(target, b"geometry", self)
-        anim.setDuration(max(150, int(350 * dist_ratio)))
+        anim.setDuration(max(135, int(320 * dist_ratio)))
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
-        anim.setEasingCurve(QEasingCurve.Type.OutExpo)
+        anim.setEasingCurve(QEasingCurve.Type.InOutCubic)
 
         def on_open_done():
             if self.view_tokens.get(view_name, 0) != token:
@@ -4763,24 +4763,23 @@ class YuriUIWindow(QMainWindow):
                 pass
         origin = self.view_origins.get(vn, self.last_origin_rect)
         cur_geo = cur.geometry()
-        dist_ratio = min(1.0, max(0.22, (cur_geo.height() - origin.height()) / max(1, self.H - origin.height())))
-        close_curve = QEasingCurve(QEasingCurve.Type.OutBack)
-        close_curve.setOvershoot(overshoot * dist_ratio)
+        dist_ratio = min(1.0, max(0.20, abs(cur_geo.height() - origin.height()) / max(1, self.H - origin.height())))
+        close_curve = QEasingCurve(QEasingCurve.Type.InOutCubic)
         self.home_view.show()
         if self.home_anim is not None:
             self.home_anim.stop()
             self.home_anim = None
         self.home_view.setGraphicsEffect(None)
         a_h_geo = QPropertyAnimation(self.home_view, b"geometry", self)
-        a_h_geo.setDuration(280)
+        a_h_geo.setDuration(max(140, int(290 * dist_ratio)))
         a_h_geo.setStartValue(self.home_view.geometry())
         a_h_geo.setEndValue(QRect(0, 40, self.W, self.H - 68))
-        a_h_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
+        a_h_geo.setEasingCurve(QEasingCurve.Type.InOutCubic)
         self.home_anim = a_h_geo
         a_h_geo.start()
 
         anim = QPropertyAnimation(cur, b"geometry", self)
-        anim.setDuration(max(140, int(320 * dist_ratio)))
+        anim.setDuration(max(130, int(300 * dist_ratio)))
         anim.setStartValue(cur_geo)
         anim.setEndValue(origin)
         anim.setEasingCurve(close_curve)
