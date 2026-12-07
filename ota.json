@@ -1,5 +1,5 @@
 {
-  "version": "3.2.54",
-  "changelog": "Убран серый фон у Центра уведомлений, добавлены часы и удаление по одному, а в Шторке появилась карточка фоновых программ и Недавних",
+  "version": "3.2.55",
+  "changelog": "Фикс порядка инициализации app_views в _refresh_cc_styles",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }

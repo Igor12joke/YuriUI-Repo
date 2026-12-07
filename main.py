@@ -63,7 +63,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.54"
+YURIUI_VERSION = "3.2.55"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -3761,7 +3761,8 @@ class YuriUIWindow(QMainWindow):
             b.setStyleSheet(off_css)
         if hasattr(self, "cc_bg_card"):
             bg_names = []
-            for vk, cont in self.app_views.items():
+            app_views_map = getattr(self, "app_views", {})
+            for vk, cont in app_views_map.items():
                 if self._is_app_bg_active(cont):
                     meta = self.app_meta.get(vk, {})
                     bg_names.append(self.display_app_name(meta.get("info", {"name": vk})))
@@ -3769,7 +3770,7 @@ class YuriUIWindow(QMainWindow):
                 self.cc_bg_card.setText(f"{self.tr('rec_bg')}: {', '.join(bg_names[:2])}")
                 self.cc_bg_card.setStyleSheet("background: rgba(24,191,165,0.28); color: #38e2c7; border-radius: 20px; font-weight: bold; font-size: 12px; border: 1px solid rgba(56,226,199,0.55);")
             else:
-                self.cc_bg_card.setText(f"{self.tr('rec_title')} ({len(self.app_views)})")
+                self.cc_bg_card.setText(f"{self.tr('rec_title')} ({len(app_views_map)})")
                 self.cc_bg_card.setStyleSheet("background: rgba(255,255,255,0.16); color: #fff; border-radius: 20px; font-weight: bold; font-size: 12px; border: 1px solid rgba(255,255,255,0.20);")
 
     def toggle_wifi(self):
