@@ -63,7 +63,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.60"
+YURIUI_VERSION = "3.2.61"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -4026,6 +4026,11 @@ class YuriUIWindow(QMainWindow):
                 self.close_cc()
             if self.nc_open:
                 self.close_nc()
+        target = self._widget_for_key(view_name)
+        if target is None:
+            return
+        catching = bool((self.current_view == view_name or view_name in self.view_anims) and target.isVisible())
+
         # Only stop animation for THIS view_name — other closing views keep animating in parallel!
         self._stop_view_anim(view_name)
         token = self.view_tokens.get(view_name, 0)
@@ -4037,9 +4042,6 @@ class YuriUIWindow(QMainWindow):
             "settings": self.settings_view,
         }
         views.update(self.app_views)
-        target = self._widget_for_key(view_name)
-        if target is None:
-            return
         target.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
 
         # Hide only other views that are NOT currently animating in parallel
@@ -4047,8 +4049,6 @@ class YuriUIWindow(QMainWindow):
             if k not in (view_name, "home") and k not in self.view_anims:
                 v.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
                 v.hide()
-
-        catching = bool((self.current_view == view_name or view_name in self.view_anims) and target.isVisible())
 
         if view_name == "settings" and not catching:
             for i in range(self.settings_stack.count()):
@@ -4266,8 +4266,10 @@ class YuriUIWindow(QMainWindow):
             cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetNoConstraint)
 
         origin = self.view_origins.get(vn, self.last_origin_rect)
+        cur_geo = cur.geometry()
+        dist_ratio = min(1.0, max(0.22, (cur_geo.height() - origin.height()) / max(1, self.H - origin.height())))
         close_curve = QEasingCurve(QEasingCurve.Type.OutBack)
-        close_curve.setOvershoot(overshoot)
+        close_curve.setOvershoot(overshoot * dist_ratio)
         self.home_view.show()
         if self.home_anim is not None:
             self.home_anim.stop()
@@ -4282,8 +4284,8 @@ class YuriUIWindow(QMainWindow):
         a_h_geo.start()
 
         anim = QPropertyAnimation(cur, b"geometry", self)
-        anim.setDuration(320)
-        anim.setStartValue(cur.geometry())
+        anim.setDuration(max(140, int(320 * dist_ratio)))
+        anim.setStartValue(cur_geo)
         anim.setEndValue(origin)
         anim.setEasingCurve(close_curve)
 

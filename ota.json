@@ -1,5 +1,5 @@
 {
-  "version": "3.2.60",
-  "changelog": "Убрана задержка при быстром жонглировании анимациями (без тяжелого GraphicsEffect на рабочем столе + быстрый OutExpo старт)",
+  "version": "3.2.61",
+  "changelog": "Фикс бага при закрытии через 60мс после открытия: проверка catching до остановки анимации + пропорциональная длительность и overshoot возврата",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
