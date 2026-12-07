@@ -63,7 +63,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.58"
+YURIUI_VERSION = "3.2.59"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -3441,7 +3441,7 @@ class YuriUIWindow(QMainWindow):
         ow = self.hidden_origin_widgets.pop(vkey, None)
         if ow is not None:
             try:
-                ow.show()
+                ow.setGraphicsEffect(None)
             except RuntimeError:
                 pass
         self._hide_icon_overlay(vkey)
@@ -4068,7 +4068,9 @@ class YuriUIWindow(QMainWindow):
             ow = self.hidden_origin_widgets.get(view_name)
             if ow is not None:
                 try:
-                    ow.hide()
+                    op_eff = QGraphicsOpacityEffect(ow)
+                    op_eff.setOpacity(0.0)
+                    ow.setGraphicsEffect(op_eff)
                 except RuntimeError:
                     pass
         else:
@@ -4080,10 +4082,9 @@ class YuriUIWindow(QMainWindow):
             self._set_icon_from_widget(view_name, origin_w)
             if origin_w is not None and origin_w in (self.dock_set_btn, self.dock_wal_btn, self.dock_store_btn) or (origin_w is not None and origin_w.parent() is not None and not from_cc):
                 try:
-                    sp_o = origin_w.sizePolicy()
-                    sp_o.setRetainSizeWhenHidden(True)
-                    origin_w.setSizePolicy(sp_o)
-                    origin_w.hide()
+                    op_eff = QGraphicsOpacityEffect(origin_w)
+                    op_eff.setOpacity(0.0)
+                    origin_w.setGraphicsEffect(op_eff)
                     self.hidden_origin_widgets[view_name] = origin_w
                 except RuntimeError:
                     pass
@@ -4304,7 +4305,7 @@ class YuriUIWindow(QMainWindow):
             ow = self.hidden_origin_widgets.pop(vn, None)
             if ow is not None:
                 try:
-                    ow.show()
+                    ow.setGraphicsEffect(None)
                 except RuntimeError:
                     pass
             cur.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
