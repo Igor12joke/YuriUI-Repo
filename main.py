@@ -65,7 +65,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.73"
+YURIUI_VERSION = "3.2.74"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -4763,9 +4763,14 @@ class YuriUIWindow(QMainWindow):
                 pass
         origin = self.view_origins.get(vn, self.last_origin_rect)
         cur_geo = cur.geometry()
+        open_ratio = cur_geo.height() / max(1.0, float(self.H))
+        mid_juggle_close = (0.45 <= open_ratio <= 0.75)
         dist_ratio = min(1.0, max(0.22, (cur_geo.height() - origin.height()) / max(1, self.H - origin.height())))
-        close_curve = QEasingCurve(QEasingCurve.Type.OutBack)
-        close_curve.setOvershoot(overshoot * dist_ratio)
+        if mid_juggle_close:
+            close_curve = QEasingCurve(QEasingCurve.Type.InOutCubic)
+        else:
+            close_curve = QEasingCurve(QEasingCurve.Type.OutBack)
+            close_curve.setOvershoot(overshoot * dist_ratio)
         self.home_view.show()
         if self.home_anim is not None:
             self.home_anim.stop()

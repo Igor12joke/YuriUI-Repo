@@ -1,6 +1,6 @@
 {
-  "version": "3.2.73",
+  "version": "3.2.74",
   "changelog": "Ремикс интерфейса Файлов (стеклянные карточки YFS), скачивание из Браузера в YFS/Downloads и Музыка только из YFS/Music",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "Restore snappy OutExpo/OutBack for normal open/close; apply InOutCubic only when catching a closing app mid-flight."
+  "notes": "Smooth InOutCubic on abrupt close when 45%-75% open and on mid-close catch re-open."
 }
