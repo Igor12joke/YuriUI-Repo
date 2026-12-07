@@ -94,5 +94,11 @@
     "desc": "Генератор надежных паролей с настройкой длины",
     "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/passgen.ypkg",
     "version": "1.0.0"
+  },
+  {
+    "name": "Yandere 3D",
+    "desc": "3D хоррор-стелс от 1-го лица (в духе Saiko no Sutoka) +15 YP за побег",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/yandere3d.ypkg",
+    "version": "1.0.0"
   }
 ]
