@@ -64,7 +64,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.67"
+YURIUI_VERSION = "3.2.68"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -723,7 +723,7 @@ def get_system_specs(base_dir: Path) -> dict:
     }
 
 _YP_SECRET = b"YuriOS_v3_SecureBalance_Key_2026_!#"
-MAX_VALID_TX_DELTA = 500
+MAX_VALID_TX_DELTA = 1000
 RECORD_LIMITS = {
     "snake_best.json": 3000,
     "yp_catcher.json": 5000,
@@ -770,7 +770,7 @@ def load_state() -> dict:
                         cheat_reason = "ac_r_tx"
                 if not cheat_reason:
                     for tx in st.get("wallet_history", []):
-                        if abs(int(tx.get("delta", 0))) > MAX_VALID_TX_DELTA:
+                        if int(tx.get("delta", 0)) > MAX_VALID_TX_DELTA:
                             cheat_reason = "ac_r_tx"
                             break
                 if _scan_fake_records():
@@ -786,6 +786,18 @@ def load_state() -> dict:
                     save_state(st)
                 elif not sig:
                     save_state(st)
+                if not st.get("yp_2734_restored") and int(st.get("balance", 0)) == 0:
+                    hist_titles = [str(x.get("title", "")) for x in st.get("wallet_history", []) if isinstance(x, dict)]
+                    if any("Anti-Cheat" in t for t in hist_titles):
+                        st["balance"] = 2734
+                        st["anticheat_reason"] = ""
+                        st["yp_2734_restored"] = True
+                        st.setdefault("wallet_history", []).insert(0, {
+                            "time": time.strftime("%d.%m %H:%M"),
+                            "delta": 0,
+                            "title": "Balance Recovery (2734 YP)",
+                        })
+                        save_state(st)
                 return st
         except Exception:
             pass
