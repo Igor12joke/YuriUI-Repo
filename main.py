@@ -63,7 +63,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.53"
+YURIUI_VERSION = "3.2.54"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -3493,19 +3493,25 @@ class YuriUIWindow(QMainWindow):
 
     def build_notification_center(self):
         self.nc_panel = QFrame(self.nc_overlay)
-        self.nc_panel.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 26px;")
+        self.nc_panel.setStyleSheet("background: transparent; border: none;")
         p_lay = QVBoxLayout(self.nc_panel)
-        p_lay.setContentsMargins(16, 16, 16, 16)
-        p_lay.setSpacing(10)
+        p_lay.setContentsMargins(10, 12, 10, 10)
+        p_lay.setSpacing(12)
+
+        self.nc_clock_hdr = QLabel(time.strftime("%H:%M"))
+        self.nc_clock_hdr.setFont(QFont("Sans", 34, QFont.Weight.Bold))
+        self.nc_clock_hdr.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.nc_clock_hdr.setStyleSheet("color: #fff; background: transparent;")
+        p_lay.addWidget(self.nc_clock_hdr)
 
         top = QHBoxLayout()
         self.nc_title_lbl = QLabel("Уведомления")
-        self.nc_title_lbl.setFont(QFont("Sans", 17, QFont.Weight.Bold))
+        self.nc_title_lbl.setFont(QFont("Sans", 16, QFont.Weight.Bold))
         self.nc_title_lbl.setStyleSheet("color: #fff; background: transparent;")
         self.nc_clear_btn = QPushButton("Очистить")
         self.nc_clear_btn.setFixedHeight(32)
         self.nc_clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.nc_clear_btn.setStyleSheet("background: rgba(255,255,255,0.22); color: #fff; border-radius: 12px; padding: 0 12px; font-weight: bold;")
+        self.nc_clear_btn.setStyleSheet("background: rgba(255,255,255,0.20); color: #fff; border-radius: 14px; padding: 0 14px; font-weight: bold; border: 1px solid rgba(255,255,255,0.25);")
         self.nc_clear_btn.clicked.connect(self.clear_notifications)
         top.addWidget(self.nc_title_lbl)
         top.addStretch()
@@ -3516,17 +3522,28 @@ class YuriUIWindow(QMainWindow):
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setStyleSheet("background: transparent;")
+        scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
+        scroll.viewport().setAutoFillBackground(False)
+        scroll.viewport().setStyleSheet("background: transparent;")
         list_w = QWidget()
+        list_w.setAutoFillBackground(False)
         list_w.setStyleSheet("background: transparent;")
         self.nc_list_lay = QVBoxLayout(list_w)
+        self.nc_list_lay.setContentsMargins(0, 0, 0, 0)
         self.nc_list_lay.setSpacing(8)
         self.nc_list_lay.setAlignment(Qt.AlignmentFlag.AlignTop)
         scroll.setWidget(list_w)
         p_lay.addWidget(scroll, 1)
 
-        self.nc_target_rect = QRect(18, 56, self.W - 36, self.H - 120)
+        self.nc_target_rect = QRect(12, 46, self.W - 24, self.H - 96)
         self.nc_panel.setGeometry(self.nc_target_rect)
+
+    def dismiss_notification(self, idx: int):
+        if 0 <= idx < len(self.notifications):
+            self.notifications.pop(idx)
+            self.state["notifications_history"] = self.notifications
+            save_state(self.state)
+            self.refresh_notification_center()
 
     def clear_notifications(self):
         self.notifications.clear()
@@ -3545,23 +3562,31 @@ class YuriUIWindow(QMainWindow):
             empty.setStyleSheet("color: rgba(255,255,255,0.72); font-size: 13px; padding: 28px 0; background: transparent;")
             self.nc_list_lay.addWidget(empty)
             return
-        for item in self.notifications:
+        if hasattr(self, "nc_clock_hdr"):
+            self.nc_clock_hdr.setText(time.strftime("%H:%M"))
+        for idx, item in enumerate(self.notifications):
             card = QFrame()
-            card.setStyleSheet("background: rgba(20,24,36,0.68); border-radius: 16px;")
+            card.setStyleSheet("background: rgba(16,20,32,0.72); border-radius: 18px; border: 1px solid rgba(255,255,255,0.16);")
             c_lay = QVBoxLayout(card)
             c_lay.setContentsMargins(12, 10, 12, 10)
             c_lay.setSpacing(4)
             hdr = QHBoxLayout()
             s_lbl = QLabel(item["sender"])
-            s_lbl.setStyleSheet("color: #38e2c7; font-size: 12px; font-weight: bold; background: transparent;")
+            s_lbl.setStyleSheet("color: #38e2c7; font-size: 12px; font-weight: bold; background: transparent; border: none;")
             t_lbl = QLabel(item["time"])
-            t_lbl.setStyleSheet("color: rgba(255,255,255,0.65); font-size: 11px; background: transparent;")
+            t_lbl.setStyleSheet("color: rgba(255,255,255,0.62); font-size: 11px; background: transparent; border: none;")
+            b_x = QPushButton("x")
+            b_x.setFixedSize(20, 20)
+            b_x.setCursor(Qt.CursorShape.PointingHandCursor)
+            b_x.setStyleSheet("background: rgba(255,255,255,0.14); color: #fff; border-radius: 10px; font-size: 11px; font-weight: bold; border: none;")
+            b_x.clicked.connect(lambda _, ni=idx: self.dismiss_notification(ni))
             hdr.addWidget(s_lbl)
             hdr.addStretch()
             hdr.addWidget(t_lbl)
+            hdr.addWidget(b_x)
             b_lbl = QLabel(item["text"])
             b_lbl.setWordWrap(True)
-            b_lbl.setStyleSheet("color: #f3f6ff; font-size: 13px; background: transparent;")
+            b_lbl.setStyleSheet("color: #f3f6ff; font-size: 12px; background: transparent; border: none;")
             c_lay.addLayout(hdr)
             c_lay.addWidget(b_lbl)
             self.nc_list_lay.addWidget(card)
@@ -3715,6 +3740,12 @@ class YuriUIWindow(QMainWindow):
         self.cc_tiles.append((self.cc_btn_wallet, QRect(pad, 394, half_w, 64)))
         self.cc_tiles.append((self.cc_btn_settings, QRect(pad + half_w + gap, 394, half_w, 64)))
 
+        # Row 6: Active Background Apps / Quick Recents Card
+        self.cc_bg_card = QPushButton("YuriOS  |  Recents", self.cc_overlay)
+        self.cc_bg_card.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.cc_bg_card.clicked.connect(self.open_recents)
+        self.cc_tiles.append((self.cc_bg_card, QRect(pad, 470, full_w, 56)))
+
         self._refresh_cc_styles()
 
     def _refresh_cc_styles(self):
@@ -3728,6 +3759,18 @@ class YuriUIWindow(QMainWindow):
         self.cc_btn_dnd.setStyleSheet(teal_css if self.state.get("dnd_on", False) else off_css)
         for b in (self.cc_btn_store, self.cc_btn_lock, self.cc_btn_wallet, self.cc_btn_settings):
             b.setStyleSheet(off_css)
+        if hasattr(self, "cc_bg_card"):
+            bg_names = []
+            for vk, cont in self.app_views.items():
+                if self._is_app_bg_active(cont):
+                    meta = self.app_meta.get(vk, {})
+                    bg_names.append(self.display_app_name(meta.get("info", {"name": vk})))
+            if bg_names:
+                self.cc_bg_card.setText(f"{self.tr('rec_bg')}: {', '.join(bg_names[:2])}")
+                self.cc_bg_card.setStyleSheet("background: rgba(24,191,165,0.28); color: #38e2c7; border-radius: 20px; font-weight: bold; font-size: 12px; border: 1px solid rgba(56,226,199,0.55);")
+            else:
+                self.cc_bg_card.setText(f"{self.tr('rec_title')} ({len(self.app_views)})")
+                self.cc_bg_card.setStyleSheet("background: rgba(255,255,255,0.16); color: #fff; border-radius: 20px; font-weight: bold; font-size: 12px; border: 1px solid rgba(255,255,255,0.20);")
 
     def toggle_wifi(self):
         nxt = not self.state.get("wifi_on", True)
@@ -3789,6 +3832,7 @@ class YuriUIWindow(QMainWindow):
         if hasattr(self, 'osk'):
             self.osk.hide()
         self.cc_open = True
+        self._refresh_cc_styles()
         # Снимаем кадр экрана для блюра перед показом шторки
         self.cc_overlay.hide()
         snap = self.canvas.grab()
