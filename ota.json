@@ -1,5 +1,5 @@
 {
-  "version": "3.2.50",
-  "changelog": "Опциональный WebEngine, чистый closeEvent для потоков, реальный Wi-Fi/BT через nmcli/bluetoothctl и детект обновлений в YuriStore",
+  "version": "3.2.51",
+  "changelog": "Свои обои (фото с диска), инфо-виджет на лаунчере, сохраняемая история уведомлений и версии в YuriStore",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }

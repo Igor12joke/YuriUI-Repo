@@ -41,6 +41,7 @@ except ImportError:
 from PyQt6.QtWidgets import (
     QApplication,
     QDialog,
+    QFileDialog,
     QFrame,
     QGraphicsOpacityEffect,
     QGridLayout,
@@ -62,7 +63,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.50"
+YURIUI_VERSION = "3.2.51"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -103,6 +104,10 @@ I18N = {
         "store_tap_details": "Нажми на имя для подробностей",
         "store_open": "Открыть",
         "store_update": "Обновить",
+        "wp_pick": "Выбрать обои...",
+        "wp_reset": "Сбросить обои",
+        "wp_set_ok": "Обои обновлены!",
+        "wp_rst_ok": "Стандартные обои восстановлены",
         "store_install": "Установить",
         "store_reinstall": "Переустановить",
         "store_status_inst": "Статус: Установлено",
@@ -233,6 +238,10 @@ I18N = {
         "store_tap_details": "Натисни на назву для деталей",
         "store_open": "Відкрити",
         "store_update": "Оновити",
+        "wp_pick": "Обрати шпалери...",
+        "wp_reset": "Скинути шпалери",
+        "wp_set_ok": "Шпалери оновлено!",
+        "wp_rst_ok": "Стандартні шпалери відновлено",
         "store_install": "Встановити",
         "store_reinstall": "Перевстановити",
         "store_status_inst": "Статус: Встановлено",
@@ -363,6 +372,10 @@ I18N = {
         "store_tap_details": "Tap name for details",
         "store_open": "Open",
         "store_update": "Update",
+        "wp_pick": "Choose Wallpaper...",
+        "wp_reset": "Reset Wallpaper",
+        "wp_set_ok": "Wallpaper updated!",
+        "wp_rst_ok": "Default wallpaper restored",
         "store_install": "Install",
         "store_reinstall": "Reinstall",
         "store_status_inst": "Status: Installed",
@@ -1125,6 +1138,8 @@ class WallpaperCanvas(QWidget):
         super().__init__(parent)
         self.dark = False
         self._star_angle = 0.0
+        self._custom_wp_path = ""
+        self._custom_wp_pm = None
 
     def get_star_angle(self) -> float:
         return self._star_angle
@@ -1135,6 +1150,16 @@ class WallpaperCanvas(QWidget):
         self.update()
 
     starAngle = pyqtProperty(float, get_star_angle, set_star_angle)
+
+    def set_custom_wallpaper(self, path: str):
+        self._custom_wp_path = str(path or "").strip()
+        self._custom_wp_pm = None
+        if self._custom_wp_path and os.path.exists(self._custom_wp_path):
+            pm = QPixmap(self._custom_wp_path)
+            if not pm.isNull():
+                self._custom_wp_pm = pm
+        self._blur_cache = None
+        self.update()
 
     def set_dark(self, dark: bool):
         self.dark = dark
@@ -1160,6 +1185,12 @@ class WallpaperCanvas(QWidget):
 
     def _paint_bg(self, p: QPainter, w: int, h: int):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if getattr(self, "_custom_wp_pm", None) is not None and not self._custom_wp_pm.isNull():
+            scaled = self._custom_wp_pm.scaled(w, h, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
+            sx = max(0, (scaled.width() - w) // 2)
+            sy = max(0, (scaled.height() - h) // 2)
+            p.drawPixmap(0, 0, scaled, sx, sy, w, h)
+            return
 
         if self.dark:
             p.fillRect(0, 0, w, h, QColor("#1c1d22"))
@@ -1944,7 +1975,7 @@ class YuriUIWindow(QMainWindow):
         self.active_anims = []
         self.cc_open = False
         self.nc_open = False
-        self.notifications = []
+        self.notifications = list(self.state.get('notifications_history', []))[:25]
         self.current_view = "home"
         self.closing_view = ""
         self.current_app_id = ""
@@ -2210,7 +2241,9 @@ class YuriUIWindow(QMainWindow):
             f"{self.tr('clock_prefix')}: " + (self.tr("clock_24") if self.state.get("clock_24h", True) else self.tr("clock_12"))
         )
         theme_val = self.tr("theme_dark") if self.state.get("dark_theme", False) else self.tr("theme_light")
-        self.btn_theme.setText(f"{self.tr('theme_prefix')}: {theme_val}")
+        self.btn_set_cc_theme.setText(self.tr("set_theme"))
+        self.btn_wp_pick.setText(self.tr("wp_pick"))
+        self.btn_wp_reset.setText(self.tr("wp_reset"))
         self.btn_rerun_setup.setText(self.tr("rerun_setup"))
 
         lk_on = self.state.get("lock_screen_enabled", True)
@@ -2267,6 +2300,20 @@ class YuriUIWindow(QMainWindow):
         lay = QVBoxLayout(self.home_view)
         lay.setContentsMargins(10, 6, 10, 6)
         lay.setSpacing(6)
+
+        self.home_widget = QFrame()
+        self.home_widget.setFixedHeight(32)
+        self.home_widget.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 14px; border: 1px solid rgba(255,255,255,0.22);")
+        hw_lay = QHBoxLayout(self.home_widget)
+        hw_lay.setContentsMargins(12, 0, 12, 0)
+        self.home_widget_lbl = QLabel(time.strftime("%a, %d.%m  |  %H:%M"))
+        self.home_widget_lbl.setStyleSheet("color: #fff; font-size: 12px; font-weight: bold; background: transparent; border: none;")
+        self.home_widget_bal = QLabel(f"{self.state.get('balance', 0)} YP")
+        self.home_widget_bal.setStyleSheet("color: #38e2c7; font-size: 12px; font-weight: bold; background: transparent; border: none;")
+        hw_lay.addWidget(self.home_widget_lbl)
+        hw_lay.addStretch()
+        hw_lay.addWidget(self.home_widget_bal)
+        lay.addWidget(self.home_widget)
 
         self.apps_pager = LauncherPager(on_page_changed=self._update_page_dots)
         lay.addWidget(self.apps_pager, 1)
@@ -2903,6 +2950,17 @@ class YuriUIWindow(QMainWindow):
 
         # === Page 4: Control Center & Display ===
         p_cc, cc_lay = self._make_settings_subpage("set_cc")
+        self.btn_wp_pick = QPushButton(self.tr("wp_pick"))
+        self.btn_wp_pick.setFixedHeight(42)
+        self.btn_wp_pick.setStyleSheet("background: #4c66f5; color: #fff; border-radius: 14px; font-weight: bold;")
+        self.btn_wp_pick.clicked.connect(self.pick_wallpaper)
+        self.btn_wp_reset = QPushButton(self.tr("wp_reset"))
+        self.btn_wp_reset.setFixedHeight(40)
+        self.btn_wp_reset.setStyleSheet("background: rgba(255,255,255,0.14); border-radius: 14px; font-weight: bold;")
+        self.btn_wp_reset.clicked.connect(self.reset_wallpaper)
+        cc_lay.addWidget(self.btn_wp_pick)
+        cc_lay.addWidget(self.btn_wp_reset)
+
         self.btn_theme = QPushButton("")
         self.btn_theme.setFixedHeight(52)
         self.btn_theme.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -3449,6 +3507,8 @@ class YuriUIWindow(QMainWindow):
 
     def clear_notifications(self):
         self.notifications.clear()
+        self.state['notifications_history'] = []
+        save_state(self.state)
         self.refresh_notification_center()
 
     def refresh_notification_center(self):
@@ -4103,6 +4163,10 @@ class YuriUIWindow(QMainWindow):
     def show_toast(self, sender: str, text: str):
         self.notifications.insert(0, {"sender": sender, "text": text, "time": time.strftime("%H:%M")})
         self.notifications = self.notifications[:25]
+        self.state["notifications_history"] = self.notifications
+        save_state(self.state)
+        if getattr(self, "nc_open", False):
+            self.refresh_notification_center()
         if self.nc_open:
             self.refresh_notification_center()
         if self.state.get("dnd_on", False):
@@ -4359,6 +4423,23 @@ class YuriUIWindow(QMainWindow):
         save_state(self.state)
         self.update_clock()
 
+    def pick_wallpaper(self):
+        fp, _ = QFileDialog.getOpenFileName(
+            self, self.tr("wp_pick"), str(Path.home()),
+            "Images (*.png *.jpg *.jpeg *.webp *.bmp)",
+        )
+        if fp:
+            self.state["custom_wallpaper"] = fp
+            save_state(self.state)
+            self.canvas.set_custom_wallpaper(fp)
+            self.show_toast("YuriUI", self.tr("wp_set_ok"))
+
+    def reset_wallpaper(self):
+        self.state["custom_wallpaper"] = ""
+        save_state(self.state)
+        self.canvas.set_custom_wallpaper("")
+        self.show_toast("YuriUI", self.tr("wp_rst_ok"))
+
     def toggle_theme(self):
         self.state["dark_theme"] = not self.state.get("dark_theme", False)
         save_state(self.state)
@@ -4382,6 +4463,8 @@ class YuriUIWindow(QMainWindow):
 
     def refresh_wallet(self):
         self.wallet_bal_lbl.setText(self.tr("wallet_balance", bal=self.state["balance"]))
+        if hasattr(self, 'home_widget_bal'):
+            self.home_widget_bal.setText(f"{self.state['balance']} YP")
         self.wallet_id_lbl.setText(self.tr("wal_id", wid=self.state.get("wallet_id", "000 000")))
         self.wallet_copy_btn.setText(self.tr("wal_copy"))
         self.wal_btn_topup.setText(self.tr("wal_topup"))
