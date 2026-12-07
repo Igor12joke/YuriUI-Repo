@@ -63,7 +63,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.59"
+YURIUI_VERSION = "3.2.60"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -2110,6 +2110,7 @@ class YuriUIWindow(QMainWindow):
         # Bottom Gesture Pill
         self.view_anim = None
         self.view_anims = {}
+        self.home_anim = None
         self.view_tokens = {}
         self.view_origins = {}
         self.hidden_origin_widgets = {}
@@ -4107,31 +4108,25 @@ class YuriUIWindow(QMainWindow):
         self.gesture_pill.raise_()
         self.toast_banner.raise_()
 
-        if not catching and view_name != "home" and self.home_view.isVisible():
-            h_op = QGraphicsOpacityEffect(self.home_view)
-            self.home_view.setGraphicsEffect(h_op)
-            a_h_op = QPropertyAnimation(h_op, b"opacity", self)
-            a_h_op.setDuration(280)
-            a_h_op.setStartValue(1.0)
-            a_h_op.setEndValue(0.55)
-            a_h_op.setEasingCurve(QEasingCurve.Type.OutCubic)
+        if view_name != "home" and self.home_view.isVisible():
+            if self.home_anim is not None:
+                self.home_anim.stop()
+                self.home_anim = None
+            self.home_view.setGraphicsEffect(None)
             a_h_geo = QPropertyAnimation(self.home_view, b"geometry", self)
-            a_h_geo.setDuration(280)
-            a_h_geo.setStartValue(QRect(0, 40, self.W, self.H - 68))
-            a_h_geo.setEndValue(QRect(12, 50, self.W - 24, self.H - 88))
+            a_h_geo.setDuration(240)
+            a_h_geo.setStartValue(self.home_view.geometry())
+            a_h_geo.setEndValue(QRect(8, 46, self.W - 16, self.H - 80))
             a_h_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
-            self.active_anims.extend([a_h_op, a_h_geo])
-            a_h_op.finished.connect(lambda: self.active_anims.remove(a_h_op) if a_h_op in self.active_anims else None)
-            a_h_geo.finished.connect(lambda: self.active_anims.remove(a_h_geo) if a_h_geo in self.active_anims else None)
-            a_h_op.start()
+            self.home_anim = a_h_geo
             a_h_geo.start()
 
-        dist_ratio = min(1.0, max(0.35, (end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
+        dist_ratio = min(1.0, max(0.28, (end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
         anim = QPropertyAnimation(target, b"geometry", self)
-        anim.setDuration(int(440 * dist_ratio))
+        anim.setDuration(max(150, int(350 * dist_ratio)))
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
-        anim.setEasingCurve(QEasingCurve.Type.OutQuint)
+        anim.setEasingCurve(QEasingCurve.Type.OutExpo)
 
         def on_open_done():
             if self.view_tokens.get(view_name, 0) != token:
@@ -4274,26 +4269,20 @@ class YuriUIWindow(QMainWindow):
         close_curve = QEasingCurve(QEasingCurve.Type.OutBack)
         close_curve.setOvershoot(overshoot)
         self.home_view.show()
-        h_op = QGraphicsOpacityEffect(self.home_view)
-        self.home_view.setGraphicsEffect(h_op)
-        a_h_op = QPropertyAnimation(h_op, b"opacity", self)
-        a_h_op.setDuration(320)
-        a_h_op.setStartValue(0.55)
-        a_h_op.setEndValue(1.0)
-        a_h_op.setEasingCurve(QEasingCurve.Type.OutCubic)
+        if self.home_anim is not None:
+            self.home_anim.stop()
+            self.home_anim = None
+        self.home_view.setGraphicsEffect(None)
         a_h_geo = QPropertyAnimation(self.home_view, b"geometry", self)
-        a_h_geo.setDuration(320)
-        a_h_geo.setStartValue(QRect(12, 50, self.W - 24, self.H - 88))
+        a_h_geo.setDuration(280)
+        a_h_geo.setStartValue(self.home_view.geometry())
         a_h_geo.setEndValue(QRect(0, 40, self.W, self.H - 68))
         a_h_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self.active_anims.extend([a_h_op, a_h_geo])
-        a_h_op.finished.connect(lambda: self.active_anims.remove(a_h_op) if a_h_op in self.active_anims else None)
-        a_h_geo.finished.connect(lambda: (self.home_view.setGraphicsEffect(None), self.active_anims.remove(a_h_geo) if a_h_geo in self.active_anims else None))
-        a_h_op.start()
+        self.home_anim = a_h_geo
         a_h_geo.start()
 
         anim = QPropertyAnimation(cur, b"geometry", self)
-        anim.setDuration(360)
+        anim.setDuration(320)
         anim.setStartValue(cur.geometry())
         anim.setEndValue(origin)
         anim.setEasingCurve(close_curve)

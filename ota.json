@@ -1,5 +1,5 @@
 {
-  "version": "3.2.59",
-  "changelog": "Невидимая во время анимации иконка остается кликабельной (opacity 0.0), чтобы перехватывать закрытие окна на лету",
+  "version": "3.2.60",
+  "changelog": "Убрана задержка при быстром жонглировании анимациями (без тяжелого GraphicsEffect на рабочем столе + быстрый OutExpo старт)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py"
 }
