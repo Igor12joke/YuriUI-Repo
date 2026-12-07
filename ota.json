@@ -1,6 +1,6 @@
 {
-  "version": "3.2.75",
+  "version": "3.2.76",
   "changelog": "Ремикс интерфейса Файлов (стеклянные карточки YFS), скачивание из Браузера в YFS/Downloads и Музыка только из YFS/Music",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "Added Home Screen settings (Icon Size 50/100/150%, Animation Speed 1X/2X/3X, App Rows 4X5/4X6/5X6), rounded installed app windows (16px), and reduced screen corner radius."
+  "notes": "Cleanly disconnect & stop active window animations on open/close interruption and guard home_view reset."
 }

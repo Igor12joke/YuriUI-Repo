@@ -65,7 +65,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.75"
+YURIUI_VERSION = "3.2.76"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -4597,6 +4597,14 @@ class YuriUIWindow(QMainWindow):
             a = self.view_anims.pop(vn, None)
             if a is not None:
                 try:
+                    a.valueChanged.disconnect()
+                except Exception:
+                    pass
+                try:
+                    a.finished.disconnect()
+                except Exception:
+                    pass
+                try:
                     a.stop()
                 except Exception:
                     pass
@@ -4896,9 +4904,10 @@ class YuriUIWindow(QMainWindow):
             if self.closing_view == vn:
                 self.closing_view = ""
                 self.closing_app_id = ""
-            self.home_view.setGeometry(0, 40, self.W, self.H - 68)
-            self.home_view.setGraphicsEffect(None)
-            self.home_view.show()
+            if self.current_view == "home":
+                self.home_view.setGeometry(0, 40, self.W, self.H - 68)
+                self.home_view.setGraphicsEffect(None)
+                self.home_view.show()
             if self.view_anims.get(vn) is anim:
                 self.view_anims.pop(vn, None)
 
