@@ -63,7 +63,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.51"
+YURIUI_VERSION = "3.2.52"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -2241,7 +2241,7 @@ class YuriUIWindow(QMainWindow):
             f"{self.tr('clock_prefix')}: " + (self.tr("clock_24") if self.state.get("clock_24h", True) else self.tr("clock_12"))
         )
         theme_val = self.tr("theme_dark") if self.state.get("dark_theme", False) else self.tr("theme_light")
-        self.btn_set_cc_theme.setText(self.tr("set_theme"))
+        self.btn_theme.setText(f"{self.tr('theme_prefix')}: {theme_val}")
         self.btn_wp_pick.setText(self.tr("wp_pick"))
         self.btn_wp_reset.setText(self.tr("wp_reset"))
         self.btn_rerun_setup.setText(self.tr("rerun_setup"))
