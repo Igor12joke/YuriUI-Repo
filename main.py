@@ -67,7 +67,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.86"
+YURIUI_VERSION = "3.2.87"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -2625,6 +2625,7 @@ class YuriUIWindow(QMainWindow):
             self.build_store_view()
             self._built_views.add("store")
             self.apply_language()
+            self.apply_theme()
         elif view_name == "settings":
             self.build_settings_view()
             self._built_views.add("settings")
@@ -5649,7 +5650,8 @@ class YuriUIWindow(QMainWindow):
         self.clock_lbl.setStyleSheet(f"color: {fg}; background: transparent;")
         if hasattr(self, "wallet_bal_lbl"):
             self.wallet_bal_lbl.setStyleSheet(f"color: {fg}; background: transparent;")
-        self.store_status_lbl.setStyleSheet(f"color: {fg}; font-size: 12px; background: transparent;")
+        if hasattr(self, "store_status_lbl"):
+            self.store_status_lbl.setStyleSheet(f"color: {fg}; font-size: 12px; background: transparent;")
 
     def refresh_wallet(self):
         if 'wallet' not in getattr(self, '_built_views', set()):

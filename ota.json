@@ -1,6 +1,6 @@
 {
-  "version": "3.2.86",
+  "version": "3.2.87",
   "changelog": "Ремикс интерфейса Файлов (стеклянные карточки YFS), скачивание из Браузера в YFS/Downloads и Музыка только из YFS/Music",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "Fix lazy-init AttributeError on startup (btn_theme and wallet_bal_lbl)."
+  "notes": "Guard store_status_lbl in apply_theme() for lazy-init store view."
 }
