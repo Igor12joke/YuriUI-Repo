@@ -1920,14 +1920,19 @@ class OnScreenKeyboard(QFrame):
 
 
 class _IridescentAboutBg(QWidget):
-    """Subtle, tasteful shimmering aurora background for the About tab (active only when visible)."""
+    """Full-bleed shimmering aurora background for Settings (overlaps status bar & gesture pill, active only when visible)."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._phase = 0.0
+        self._dark = True
         self._tmr = QTimer(self)
         self._tmr.setInterval(45)
         self._tmr.timeout.connect(self._tick)
+
+    def set_dark(self, dark: bool):
+        self._dark = bool(dark)
+        self.update()
 
     def _tick(self):
         self._phase = (self._phase + 0.035) % (2.0 * math.pi)
@@ -1949,29 +1954,33 @@ class _IridescentAboutBg(QWidget):
             return
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        clip = QPainterPath()
-        clip.addRoundedRect(0.0, 0.0, float(w), float(h), 24.0, 24.0)
-        p.setClipPath(clip)
 
         base_grad = QLinearGradient(0, 0, w, h)
-        base_grad.setColorAt(0.0, QColor(18, 22, 40, 175))
-        base_grad.setColorAt(0.5, QColor(22, 28, 52, 165))
-        base_grad.setColorAt(1.0, QColor(14, 24, 42, 180))
+        if self._dark:
+            base_grad.setColorAt(0.0, QColor(16, 20, 36))
+            base_grad.setColorAt(0.5, QColor(20, 26, 48))
+            base_grad.setColorAt(1.0, QColor(14, 22, 38))
+            blobs = [
+                (0.30 + 0.18 * math.sin(self._phase), 0.22 + 0.12 * math.cos(self._phase * 0.9), max(w, h) * 0.58, QColor(99, 102, 241, 52)),
+                (0.72 + 0.16 * math.cos(self._phase * 0.8), 0.48 + 0.16 * math.sin(self._phase * 1.1), max(w, h) * 0.52, QColor(56, 226, 199, 42)),
+                (0.42 + 0.20 * math.sin(self._phase * 1.2 + 1.4), 0.80 + 0.10 * math.cos(self._phase), max(w, h) * 0.50, QColor(168, 85, 247, 38)),
+            ]
+        else:
+            base_grad.setColorAt(0.0, QColor(218, 226, 244))
+            base_grad.setColorAt(0.5, QColor(228, 234, 248))
+            base_grad.setColorAt(1.0, QColor(214, 228, 242))
+            blobs = [
+                (0.30 + 0.18 * math.sin(self._phase), 0.22 + 0.12 * math.cos(self._phase * 0.9), max(w, h) * 0.58, QColor(99, 102, 241, 46)),
+                (0.72 + 0.16 * math.cos(self._phase * 0.8), 0.48 + 0.16 * math.sin(self._phase * 1.1), max(w, h) * 0.52, QColor(20, 184, 166, 38)),
+                (0.42 + 0.20 * math.sin(self._phase * 1.2 + 1.4), 0.80 + 0.10 * math.cos(self._phase), max(w, h) * 0.50, QColor(168, 85, 247, 34)),
+            ]
         p.fillRect(0, 0, w, h, base_grad)
-
-        t = self._phase
-        blobs = [
-            (0.32 + 0.18 * math.sin(t), 0.24 + 0.12 * math.cos(t * 0.9), max(w, h) * 0.55, QColor(99, 102, 241, 48)),
-            (0.70 + 0.16 * math.cos(t * 0.8), 0.45 + 0.16 * math.sin(t * 1.1), max(w, h) * 0.50, QColor(56, 226, 199, 38)),
-            (0.45 + 0.20 * math.sin(t * 1.2 + 1.4), 0.78 + 0.10 * math.cos(t), max(w, h) * 0.48, QColor(168, 85, 247, 34)),
-        ]
         for bx, by, rad, col in blobs:
             rg = QRadialGradient(w * bx, h * by, rad)
             rg.setColorAt(0.0, col)
             rg.setColorAt(1.0, QColor(col.red(), col.green(), col.blue(), 0))
             p.fillRect(0, 0, w, h, rg)
         p.end()
-
 
 class _FrostedPinButton(QPushButton):
     def __init__(self, text: str, overlay, parent=None):
@@ -3503,6 +3512,11 @@ class YuriUIWindow(QMainWindow):
         return page, p_lay
 
     def build_settings_view(self):
+        self.settings_aurora_bg = _IridescentAboutBg(self.settings_view)
+        self.settings_aurora_bg.setGeometry(0, 0, self.W, self.H)
+        self.settings_aurora_bg.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.settings_aurora_bg.set_dark(self.state.get("dark_theme", False))
+        self.settings_aurora_bg.lower()
         lay = QVBoxLayout(self.settings_view)
         lay.setContentsMargins(18, 48, 18, 42)
         lay.setSpacing(10)
@@ -3552,12 +3566,7 @@ class YuriUIWindow(QMainWindow):
         self.settings_stack.addWidget(home_page)
 
         # === Page 1: About (150x100 YuriUI Plaque -> Page 8 OTA + 5 Spec Cards) ===
-        p_about, ab_outer = self._make_settings_subpage("set_about")
-        ab_bg = _IridescentAboutBg(p_about)
-        ab_lay = QVBoxLayout(ab_bg)
-        ab_lay.setContentsMargins(12, 12, 12, 12)
-        ab_lay.setSpacing(10)
-        ab_outer.addWidget(ab_bg, 1)
+        p_about, ab_lay = self._make_settings_subpage("set_about")
         ab_lay.addSpacing(6)
 
         self.about_yuri_plaque = QPushButton()
@@ -6117,6 +6126,8 @@ class YuriUIWindow(QMainWindow):
         self.canvas.set_dark(dark)
         if hasattr(self, 'home_view'):
             self.home_view.update()
+        if hasattr(self, 'settings_aurora_bg'):
+            self.settings_aurora_bg.set_dark(dark)
         fg = "#f3f6ff" if dark else "#1b1c20"
         panel_bg = "#141824" if dark else "#dfe4ef"
         for panel in (self.wallet_view, self.store_view, self.settings_view):
