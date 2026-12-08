@@ -3523,6 +3523,7 @@ class YuriUIWindow(QMainWindow):
         lay.setSpacing(10)
 
         self.settings_stack = QStackedWidget()
+        self.settings_stack.setStyleSheet("QStackedWidget { background: transparent; border: none; }")
         self.settings_stack.layout().setStackingMode(QStackedLayout.StackingMode.StackAll)
         self._set_slide_grp = None
         self._set_slide_token = 0
@@ -3568,6 +3569,7 @@ class YuriUIWindow(QMainWindow):
 
         # === Page 1: About (150x100 YuriUI Plaque -> Page 8 OTA + 5 Spec Cards) ===
         p_about, ab_lay = self._make_settings_subpage("set_about")
+        p_about.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         ab_lay.addSpacing(6)
 
         self.about_yuri_plaque = QPushButton()
