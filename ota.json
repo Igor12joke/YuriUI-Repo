@@ -2,5 +2,5 @@
   "version": "3.2.78",
   "changelog": "Ремикс интерфейса Файлов (стеклянные карточки YFS), скачивание из Браузера в YFS/Downloads и Музыка только из YFS/Music",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "Custom BezierSpline open curve (0.16, 0.0, 0.16, 1.0) for slight initial acceleration into smooth open."
+  "notes": "Final animation curves: OutExpo open, OutBack fullscreen close, InOutCubic mid-flight juggle & catch."
 }

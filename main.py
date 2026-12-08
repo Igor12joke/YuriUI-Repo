@@ -4715,12 +4715,7 @@ class YuriUIWindow(QMainWindow):
         anim.setDuration(self._anim_dur(max(150, int((310 if catching else 350) * dist_ratio))))
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
-        if catching:
-            anim.setEasingCurve(QEasingCurve.Type.InOutCubic)
-        else:
-            open_curve = QEasingCurve(QEasingCurve.Type.BezierSpline)
-            open_curve.addCubicBezierSegment(QPointF(0.16, 0.0), QPointF(0.16, 1.0), QPointF(1.0, 1.0))
-            anim.setEasingCurve(open_curve)
+        anim.setEasingCurve(QEasingCurve.Type.InOutCubic if catching else QEasingCurve.Type.OutExpo)
 
         def on_open_done():
             if self.view_tokens.get(view_name, 0) != token:
