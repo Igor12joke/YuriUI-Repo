@@ -3517,6 +3517,7 @@ class YuriUIWindow(QMainWindow):
         self.settings_aurora_bg.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.settings_aurora_bg.set_dark(self.state.get("dark_theme", False))
         self.settings_aurora_bg.lower()
+        self.settings_aurora_bg.hide()
         lay = QVBoxLayout(self.settings_view)
         lay.setContentsMargins(18, 48, 18, 42)
         lay.setSpacing(10)
@@ -3913,6 +3914,9 @@ class YuriUIWindow(QMainWindow):
                 pass
             self._set_slide_grp = None
 
+        if hasattr(self, "settings_aurora_bg") and target_idx == 1:
+            self.settings_aurora_bg.show()
+            self.settings_aurora_bg.lower()
         cur_w = self.settings_stack.widget(cur_idx)
         nxt_w = self.settings_stack.widget(target_idx)
         w = self.settings_stack.width() or (self.W - 36)
@@ -3981,6 +3985,8 @@ class YuriUIWindow(QMainWindow):
             nxt_w.move(0, 0)
             self.settings_stack.setCurrentIndex(target_idx)
             nxt_w.show()
+            if hasattr(self, "settings_aurora_bg") and target_idx != 1:
+                self.settings_aurora_bg.hide()
 
         self._set_slide_grp = grp
         grp.finished.connect(done)
@@ -5396,6 +5402,8 @@ class YuriUIWindow(QMainWindow):
                 wi.move(0, 0)
                 wi.setVisible(i == 0)
             self.settings_stack.setCurrentIndex(0)
+            if hasattr(self, "settings_aurora_bg"):
+                self.settings_aurora_bg.hide()
             QTimer.singleShot(10, self.refresh_settings_apps)
         if not catching and view_name == "store":
             if self.last_store_items:
