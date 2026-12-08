@@ -1,6 +1,6 @@
 {
-  "version": "3.2.82",
+  "version": "3.2.84",
   "changelog": "Ремикс интерфейса Файлов (стеклянные карточки YFS), скачивание из Браузера в YFS/Downloads и Музыка только из YFS/Music",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "RAM diet: remove unused startup Chromium WebEngine, lazy-load WebEngine, pre-scale wallpapers, and release animation/blur pixmaps."
+  "notes": "Memory-capped Chromium flags (~100-140MB), 8MB HTTP cache cap, clean WebEngine unload, and 35MB Lite Browser mode."
 }
