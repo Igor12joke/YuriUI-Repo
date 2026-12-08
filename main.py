@@ -67,7 +67,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.87"
+YURIUI_VERSION = "3.2.88"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -4181,7 +4181,7 @@ class YuriUIWindow(QMainWindow):
         grp = QParallelAnimationGroup(self)
 
         fade = QPropertyAnimation(self.nc_opacity, b"opacity")
-        fade.setDuration(260)
+        fade.setDuration(self._anim_dur(210))
         fade.setStartValue(0.0)
         fade.setEndValue(1.0)
         fade.setEasingCurve(QEasingCurve.Type.OutCubic)
@@ -4670,7 +4670,7 @@ class YuriUIWindow(QMainWindow):
         grp = QParallelAnimationGroup(self)
 
         fade = QPropertyAnimation(self.cc_opacity, b"opacity")
-        fade.setDuration(320)
+        fade.setDuration(self._anim_dur(250))
         fade.setStartValue(0.0)
         fade.setEndValue(1.0)
         fade.setEasingCurve(QEasingCurve.Type.OutCirc)
@@ -4679,7 +4679,7 @@ class YuriUIWindow(QMainWindow):
         for tidx, (btn, target_rect) in enumerate(self.cc_tiles):
             btn.setGeometry(origin)
             a = QPropertyAnimation(btn, b"geometry")
-            a.setDuration(330 + tidx * 26)
+            a.setDuration(self._anim_dur(250 + tidx * 18))
             a.setStartValue(origin)
             a.setEndValue(target_rect)
             cc_curve = QEasingCurve(QEasingCurve.Type.OutBack)
@@ -4699,7 +4699,7 @@ class YuriUIWindow(QMainWindow):
         grp = QParallelAnimationGroup(self)
 
         fade = QPropertyAnimation(self.cc_opacity, b"opacity")
-        fade.setDuration(260)
+        fade.setDuration(self._anim_dur(210))
         fade.setStartValue(1.0)
         fade.setEndValue(0.0)
         fade.setEasingCurve(QEasingCurve.Type.OutCirc)
@@ -4707,7 +4707,7 @@ class YuriUIWindow(QMainWindow):
 
         for tidx, (btn, _) in enumerate(self.cc_tiles):
             a = QPropertyAnimation(btn, b"geometry")
-            a.setDuration(220 + tidx * 14)
+            a.setDuration(self._anim_dur(180 + tidx * 12))
             a.setStartValue(btn.geometry())
             a.setEndValue(origin)
             a.setEasingCurve(QEasingCurve.Type.OutQuint)
@@ -4802,8 +4802,8 @@ class YuriUIWindow(QMainWindow):
 
     def _anim_dur(self, base_ms: int) -> int:
         spd = int(self.state.get("anim_speed", 1))
-        mult = 1.0 if spd <= 1 else (1.45 if spd == 2 else 1.95)
-        return max(60, int(round(base_ms * mult)))
+        mult = 1.0 if spd <= 1 else (1.45 if spd == 2 else 2.15)
+        return max(55, int(round(base_ms * mult)))
 
     def _refresh_home_settings_btns(self):
         on_css = "background: #4c66f5; color: #ffffff; border-radius: 14px; font-weight: bold; font-size: 12px; border: 1.5px solid rgba(255,255,255,0.55);"
@@ -4996,14 +4996,19 @@ class YuriUIWindow(QMainWindow):
             self.current_app_id = app_id
         end_geo = QRect(0, 0, self.W, self.H)
 
-        # Prepare offscreen snapshot once so zero child layouts resize during animation
-        if card.app_pm.isNull() or not catching:
+        # Reuse cached preview on resume when available; grab offscreen only if missing
+        cached_pm = self.app_previews.get(view_name) if view_name.startswith("app:") else None
+        if cached_pm is not None and not cached_pm.isNull():
+            card.app_pm = cached_pm
+        elif card.app_pm.isNull() or not catching:
             target.setGeometry(end_geo)
             target.ensurePolished()
             if target.layout():
                 target.layout().activate()
             try:
                 card.app_pm = target.grab()
+                if view_name.startswith("app:") and not card.app_pm.isNull():
+                    self.app_previews[view_name] = card.app_pm
             except Exception:
                 card.app_pm = QPixmap()
         pm_ic = self.view_icons.get(view_name)
@@ -5019,17 +5024,17 @@ class YuriUIWindow(QMainWindow):
         self.toast_banner.raise_()
 
         dist_ratio = min(1.0, max(0.24, abs(end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
-        open_dur = self._anim_dur(max(150, int((310 if catching else 380) * dist_ratio)))
+        open_dur = self._anim_dur(max(130, int((250 if catching else 295) * dist_ratio)))
 
         if view_name != "home" and self.home_view.isVisible():
             if self.home_anim is not None:
                 self.home_anim.stop()
                 self.home_anim = None
             self.home_view.setGraphicsEffect(None)
-            a_h_geo = QPropertyAnimation(self.home_view, b"geometry", self)
+            a_h_geo = QPropertyAnimation(self.home_view, b"pos", self)
             a_h_geo.setDuration(open_dur)
-            a_h_geo.setStartValue(self.home_view.geometry())
-            a_h_geo.setEndValue(QRect(8, 46, self.W - 16, self.H - 80))
+            a_h_geo.setStartValue(self.home_view.pos())
+            a_h_geo.setEndValue(QPoint(0, 52))
             a_h_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
             self.home_anim = a_h_geo
             a_h_geo.start()
@@ -5199,7 +5204,7 @@ class YuriUIWindow(QMainWindow):
         open_ratio = cur_geo.height() / max(1.0, float(self.H))
         mid_juggle_close = (0.45 <= open_ratio <= 0.75)
         dist_ratio = min(1.0, max(0.22, (cur_geo.height() - origin.height()) / max(1, self.H - origin.height())))
-        close_dur = self._anim_dur(max(140, int(320 * dist_ratio)))
+        close_dur = self._anim_dur(max(125, int(265 * dist_ratio)))
 
         if mid_juggle_close:
             close_curve = QEasingCurve(QEasingCurve.Type.InOutCubic)
@@ -5247,10 +5252,10 @@ class YuriUIWindow(QMainWindow):
             self.home_anim.stop()
             self.home_anim = None
         self.home_view.setGraphicsEffect(None)
-        a_h_geo = QPropertyAnimation(self.home_view, b"geometry", self)
+        a_h_geo = QPropertyAnimation(self.home_view, b"pos", self)
         a_h_geo.setDuration(close_dur)
-        a_h_geo.setStartValue(self.home_view.geometry())
-        a_h_geo.setEndValue(QRect(0, 40, self.W, self.H - 68))
+        a_h_geo.setStartValue(self.home_view.pos())
+        a_h_geo.setEndValue(QPoint(0, 40))
         a_h_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.home_anim = a_h_geo
         a_h_geo.start()

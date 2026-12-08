@@ -1,6 +1,6 @@
 {
-  "version": "3.2.87",
+  "version": "3.2.88",
   "changelog": "Ремикс интерфейса Файлов (стеклянные карточки YFS), скачивание из Браузера в YFS/Downloads и Музыка только из YFS/Music",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "Guard store_status_lbl in apply_theme() for lazy-init store view."
+  "notes": "Optimize 1X & 2X animations: eliminate LauncherPager relayout on open/close, reuse cached snapshots, and unify CC durations."
 }
