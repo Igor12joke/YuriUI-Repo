@@ -100,5 +100,11 @@
     "desc": "2-этажная школа в 3D (поворот 90°), кабинеты, лестница, фонарик и +15 YP",
     "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/yandere3d.ypkg",
     "version": "1.1.0"
+  },
+  {
+    "name": "QEMU",
+    "desc": "Headless QEMU виртуальная машина (x86_64 / ARM64) с VNC-экраном, тачпадом и клавиатурой",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/qemu.ypkg",
+    "version": "1.0.0"
   }
 ]
