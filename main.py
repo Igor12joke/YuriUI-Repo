@@ -67,7 +67,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.85"
+YURIUI_VERSION = "3.2.86"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -2489,7 +2489,6 @@ class YuriUIWindow(QMainWindow):
         self.timer.start(1000)
         self.update_clock()
 
-        self.btn_theme.setText("")
         self.setup_view = QFrame(self.canvas)
         self.setup_view.setGeometry(0, 0, self.W, self.H)
         self.build_setup_view()
@@ -2620,6 +2619,8 @@ class YuriUIWindow(QMainWindow):
             self.build_wallet_view()
             self._built_views.add("wallet")
             self.apply_language()
+            self.refresh_wallet()
+            self.apply_theme()
         elif view_name == "store":
             self.build_store_view()
             self._built_views.add("store")
@@ -2629,6 +2630,7 @@ class YuriUIWindow(QMainWindow):
             self._built_views.add("settings")
             self.apply_language()
             self._apply_glass_mode()
+            self.apply_theme()
 
     def apply_language(self):
         lang = self.state.get("lang", "ru")
@@ -5645,7 +5647,8 @@ class YuriUIWindow(QMainWindow):
         for av in [self.app_view] + list(self.app_views.values()):
             av.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 16px; }} QLabel {{ background: transparent; color: {fg}; }}")
         self.clock_lbl.setStyleSheet(f"color: {fg}; background: transparent;")
-        self.wallet_bal_lbl.setStyleSheet(f"color: {fg}; background: transparent;")
+        if hasattr(self, "wallet_bal_lbl"):
+            self.wallet_bal_lbl.setStyleSheet(f"color: {fg}; background: transparent;")
         self.store_status_lbl.setStyleSheet(f"color: {fg}; font-size: 12px; background: transparent;")
 
     def refresh_wallet(self):

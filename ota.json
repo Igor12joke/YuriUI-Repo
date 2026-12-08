@@ -1,6 +1,6 @@
 {
-  "version": "3.2.85",
+  "version": "3.2.86",
   "changelog": "Ремикс интерфейса Файлов (стеклянные карточки YFS), скачивание из Браузера в YFS/Downloads и Музыка только из YFS/Music",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "iOS Stacked Recents with touch drag, debounce state saves, lazy views, auto-pause bg apps, 3-app LRU limit, WebP wallpapers & store cache."
+  "notes": "Fix lazy-init AttributeError on startup (btn_theme and wallet_bal_lbl)."
 }
