@@ -67,7 +67,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.92"
+YURIUI_VERSION = "3.2.93"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1918,6 +1918,60 @@ class OnScreenKeyboard(QFrame):
             self._build_keys()
 
 
+class _IridescentAboutBg(QWidget):
+    """Subtle, tasteful shimmering aurora background for the About tab (active only when visible)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._phase = 0.0
+        self._tmr = QTimer(self)
+        self._tmr.setInterval(45)
+        self._tmr.timeout.connect(self._tick)
+
+    def _tick(self):
+        self._phase = (self._phase + 0.035) % (2.0 * math.pi)
+        self.update()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self._tmr.isActive():
+            self._tmr.start()
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        if self._tmr.isActive():
+            self._tmr.stop()
+
+    def paintEvent(self, event):
+        w, h = self.width(), self.height()
+        if w < 4 or h < 4:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        clip = QPainterPath()
+        clip.addRoundedRect(0.0, 0.0, float(w), float(h), 24.0, 24.0)
+        p.setClipPath(clip)
+
+        base_grad = QLinearGradient(0, 0, w, h)
+        base_grad.setColorAt(0.0, QColor(18, 22, 40, 175))
+        base_grad.setColorAt(0.5, QColor(22, 28, 52, 165))
+        base_grad.setColorAt(1.0, QColor(14, 24, 42, 180))
+        p.fillRect(0, 0, w, h, base_grad)
+
+        t = self._phase
+        blobs = [
+            (0.32 + 0.18 * math.sin(t), 0.24 + 0.12 * math.cos(t * 0.9), max(w, h) * 0.55, QColor(99, 102, 241, 48)),
+            (0.70 + 0.16 * math.cos(t * 0.8), 0.45 + 0.16 * math.sin(t * 1.1), max(w, h) * 0.50, QColor(56, 226, 199, 38)),
+            (0.45 + 0.20 * math.sin(t * 1.2 + 1.4), 0.78 + 0.10 * math.cos(t), max(w, h) * 0.48, QColor(168, 85, 247, 34)),
+        ]
+        for bx, by, rad, col in blobs:
+            rg = QRadialGradient(w * bx, h * by, rad)
+            rg.setColorAt(0.0, col)
+            rg.setColorAt(1.0, QColor(col.red(), col.green(), col.blue(), 0))
+            p.fillRect(0, 0, w, h, rg)
+        p.end()
+
+
 class _FrostedPinButton(QPushButton):
     def __init__(self, text: str, overlay, parent=None):
         super().__init__(text, parent)
@@ -3497,7 +3551,12 @@ class YuriUIWindow(QMainWindow):
         self.settings_stack.addWidget(home_page)
 
         # === Page 1: About (150x100 YuriUI Plaque -> Page 8 OTA + 5 Spec Cards) ===
-        p_about, ab_lay = self._make_settings_subpage("set_about")
+        p_about, ab_outer = self._make_settings_subpage("set_about")
+        ab_bg = _IridescentAboutBg(p_about)
+        ab_lay = QVBoxLayout(ab_bg)
+        ab_lay.setContentsMargins(12, 12, 12, 12)
+        ab_lay.setSpacing(10)
+        ab_outer.addWidget(ab_bg, 1)
         ab_lay.addSpacing(6)
 
         self.about_yuri_plaque = QPushButton()

@@ -1,6 +1,6 @@
 {
-  "version": "3.2.92",
-  "changelog": "Фикс прерывания анимаций жестами (GesturePill + _AnimSnapCard), большая плашка YuriUI с OTA-страницей, иконки настроек, блюр локскрина + круглые PIN-кнопки",
+  "version": "3.2.93",
+  "changelog": "Спокойный переливающийся фон во вкладке Про систему, фикс прерывания анимаций жестами, большая плашка YuriUI с OTA-страницей и иконки настроек",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "v3.2.92 MegaPack"
+  "notes": "v3.2.93 MegaPack"
 }
