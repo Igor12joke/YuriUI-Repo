@@ -1,3 +1,4 @@
+import gc
 import hashlib
 import hmac
 import json
@@ -33,12 +34,21 @@ from PyQt6.QtCore import (
     pyqtSlot,
 )
 from PyQt6.QtGui import QColor, QFont, QIcon, QKeyEvent, QPainter, QPainterPath, QLinearGradient, QPen, QPixmap
-try:
-    from PyQt6.QtWebChannel import QWebChannel
-    from PyQt6.QtWebEngineWidgets import QWebEngineView
-except ImportError:
-    QWebChannel = None
-    QWebEngineView = None
+QWebChannel = None
+QWebEngineView = None
+
+
+def _ensure_webengine():
+    global QWebChannel, QWebEngineView
+    if QWebEngineView is None or QWebChannel is None:
+        try:
+            from PyQt6.QtWebChannel import QWebChannel as _WC
+            from PyQt6.QtWebEngineWidgets import QWebEngineView as _WEV
+            QWebChannel = _WC
+            QWebEngineView = _WEV
+        except ImportError:
+            pass
+    return QWebEngineView is not None and QWebChannel is not None
 from PyQt6.QtWidgets import (
     QApplication,
     QDialog,
@@ -65,7 +75,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.81"
+YURIUI_VERSION = "3.2.82"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1192,6 +1202,10 @@ class WallpaperCanvas(QWidget):
         if self._custom_wp_path and os.path.exists(self._custom_wp_path):
             pm = QPixmap(self._custom_wp_path)
             if not pm.isNull():
+                tw = max(420, self.width())
+                th = max(740, self.height())
+                if pm.width() > tw * 1.3 or pm.height() > th * 1.3:
+                    pm = pm.scaled(tw, th, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
                 self._custom_wp_pm = pm
         self._blur_cache = None
         self.update()
@@ -2480,7 +2494,8 @@ class YuriUIWindow(QMainWindow):
         self.refresh_apps_grid()
         self.refresh_settings_apps()
         if self.recents_open:
-            self.refresh_recents()
+            gc.collect()
+        self.refresh_recents()
         if self.last_store_items:
             self._render_store_list()
         if self.nc_open:
@@ -3590,20 +3605,8 @@ class YuriUIWindow(QMainWindow):
     def build_app_view(self):
         self.app_layout = QVBoxLayout(self.app_view)
         self.app_layout.setContentsMargins(0, 0, 0, 0)
-        if QWebEngineView is not None and QWebChannel is not None:
-            self.webview = QWebEngineView()
-            self.channel = QWebChannel(self.webview.page())
-            self.bridge = YuriBridge(self)
-            self.channel.registerObject("yuriBridge", self.bridge)
-            self.webview.page().setWebChannel(self.channel)
-            self.native_widget = None
-            self.app_layout.addWidget(self.webview)
-        else:
-            self.native_widget = None
-            self.webview = None
-            lbl = QLabel("PyQt6-WebEngine is not installed")
-            lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.app_layout.addWidget(lbl)
+        self.native_widget = None
+        self.webview = None
 
     def build_recents_view(self):
         self.rec_panel = QFrame(self.recents_overlay)
@@ -3835,6 +3838,7 @@ class YuriUIWindow(QMainWindow):
         def done():
             if not self.recents_open:
                 self.recents_overlay.hide()
+                self.recents_overlay.bg_pixmap = None
             if anim in self.active_anims:
                 self.active_anims.remove(anim)
         self.active_anims.append(anim)
@@ -4021,6 +4025,7 @@ class YuriUIWindow(QMainWindow):
         def done():
             if not self.nc_open:
                 self.nc_overlay.hide()
+                self.nc_overlay.bg_pixmap = None
             if grp in self.active_anims:
                 self.active_anims.remove(grp)
 
@@ -4511,6 +4516,7 @@ class YuriUIWindow(QMainWindow):
         def done():
             if not self.cc_open:
                 self.cc_overlay.hide()
+                self.cc_overlay.bg_pixmap = None
             if grp in self.active_anims:
                 self.active_anims.remove(grp)
 
@@ -4803,6 +4809,8 @@ class YuriUIWindow(QMainWindow):
                 self.cc_open = False
                 self.cc_overlay.hide()
             card.hide()
+            card.app_pm = QPixmap()
+            card.icon_pm = QPixmap()
             self._hide_icon_overlay(view_name)
             target.setGeometry(end_geo)
             target.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
@@ -4964,6 +4972,8 @@ class YuriUIWindow(QMainWindow):
             if self.view_tokens.get(vn, 0) != token:
                 return
             card.hide()
+            card.app_pm = QPixmap()
+            card.icon_pm = QPixmap()
             self._hide_icon_overlay(vn)
             ow = self.hidden_origin_widgets.pop(vn, None)
             if ow is not None:
@@ -5649,7 +5659,7 @@ class YuriUIWindow(QMainWindow):
                 self.show_toast("YuriUI", self.tr("qt6_err", err=exc))
                 return
 
-        if QWebEngineView is None or QWebChannel is None:
+        if not _ensure_webengine():
             container.deleteLater()
             self.show_toast("YuriUI", "Install PyQt6-WebEngine for HTML apps")
             return

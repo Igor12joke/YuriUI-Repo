@@ -1,6 +1,6 @@
 {
-  "version": "3.2.81",
+  "version": "3.2.82",
   "changelog": "Ремикс интерфейса Файлов (стеклянные карточки YFS), скачивание из Браузера в YFS/Downloads и Музыка только из YFS/Music",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "60-FPS snapshot proxy card (_AnimSnapCard) for zero layout thrashing on 1X/2X/3X animations."
+  "notes": "RAM diet: remove unused startup Chromium WebEngine, lazy-load WebEngine, pre-scale wallpapers, and release animation/blur pixmaps."
 }
