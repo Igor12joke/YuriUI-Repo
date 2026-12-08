@@ -1,6 +1,6 @@
 {
-  "version": "3.2.80",
+  "version": "3.2.81",
   "changelog": "Ремикс интерфейса Файлов (стеклянные карточки YFS), скачивание из Браузера в YFS/Downloads и Музыка только из YFS/Music",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "Instant mid-close catch (OutCubic, no QGraphicsEffect churn) and 0.5x slower/smoother OutQuart open animation."
+  "notes": "60-FPS snapshot proxy card (_AnimSnapCard) for zero layout thrashing on 1X/2X/3X animations."
 }

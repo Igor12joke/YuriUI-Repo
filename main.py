@@ -65,7 +65,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.80"
+YURIUI_VERSION = "3.2.81"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -2065,6 +2065,44 @@ class LockScreenOverlay(QWidget):
         anim.finished.connect(done)
         self.swipe_anim = anim
         anim.start()
+
+class _AnimSnapCard(QWidget):
+    """Lightweight 60-FPS GPU/Painter proxy card so child layouts never thrash during open/close."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.app_pm = QPixmap()
+        self.icon_pm = QPixmap()
+        self.icon_alpha = 0.0
+        self.radius = 16.0
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+
+    def paintEvent(self, event):
+        w, h = self.width(), self.height()
+        if w < 2 or h < 2:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        path = QPainterPath()
+        r = min(self.radius, w / 2.0, h / 2.0)
+        path.addRoundedRect(QRectF(0, 0, w, h), r, r)
+        p.setClipPath(path)
+        if not self.app_pm.isNull():
+            p.drawPixmap(QRect(0, 0, w, h), self.app_pm)
+        else:
+            p.fillRect(0, 0, w, h, QColor(20, 24, 36))
+        if self.icon_alpha > 0.02 and not self.icon_pm.isNull():
+            p.save()
+            p.setOpacity(max(0.0, min(1.0, self.icon_alpha)))
+            p.fillRect(0, 0, w, h, QColor(18, 22, 34, 180))
+            side = max(24, int(min(w, h) * 0.86))
+            ix = (w - side) // 2
+            iy = (h - side) // 2
+            p.drawPixmap(QRect(ix, iy, side, side), self.icon_pm)
+            p.restore()
+        p.end()
+
 
 class YuriUIWindow(QMainWindow):
     def __init__(self):
@@ -4558,7 +4596,7 @@ class YuriUIWindow(QMainWindow):
 
     def _anim_dur(self, base_ms: int) -> int:
         spd = int(self.state.get("anim_speed", 1))
-        mult = 1.0 if spd <= 1 else (1.65 if spd == 2 else 2.4)
+        mult = 1.0 if spd <= 1 else (1.45 if spd == 2 else 1.95)
         return max(60, int(round(base_ms * mult)))
 
     def _refresh_home_settings_btns(self):
@@ -4610,6 +4648,26 @@ class YuriUIWindow(QMainWindow):
                 except Exception:
                     pass
 
+    def _get_snap_card(self, view_name: str) -> _AnimSnapCard:
+        if not hasattr(self, "snap_cards"):
+            self.snap_cards = {}
+        card = self.snap_cards.get(view_name)
+        if card is None:
+            card = _AnimSnapCard(self.canvas)
+            card.hide()
+            self.snap_cards[view_name] = card
+        return card
+
+    def _sync_snap_card(self, view_name: str, rect: QRect):
+        card = self._get_snap_card(view_name)
+        origin = self.view_origins.get(view_name, self.last_origin_rect)
+        ow = max(1, origin.width())
+        denom = max(1, self.W - ow)
+        t = max(0.0, min(1.0, (rect.width() - ow) / denom))
+        card.icon_alpha = max(0.0, min(1.0, 1.0 - t / 0.42)) if t < 0.42 else 0.0
+        card.radius = 22.0 - 6.0 * t
+        card.update()
+
     def animate_to_view(self, view_name: str, source_widget: QWidget | None = None, app_id: str = "", from_cc: bool = False, close_widget: QWidget | None = None):
         if not from_cc:
             if self.cc_open:
@@ -4619,9 +4677,12 @@ class YuriUIWindow(QMainWindow):
         target = self._widget_for_key(view_name)
         if target is None:
             return
-        catching = bool((self.current_view == view_name or view_name in self.view_anims) and target.isVisible())
+        card = self._get_snap_card(view_name)
+        catching = bool(
+            (self.current_view == view_name or view_name in self.view_anims)
+            and (target.isVisible() or card.isVisible())
+        )
 
-        # Only stop animation for THIS view_name — other closing views keep animating in parallel!
         self._stop_view_anim(view_name)
         token = self.view_tokens.get(view_name, 0)
 
@@ -4634,7 +4695,6 @@ class YuriUIWindow(QMainWindow):
         views.update(self.app_views)
         target.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
 
-        # Hide only other views that are NOT currently animating in parallel
         for k, v in list(views.items()):
             if k not in (view_name, "home") and k not in self.view_anims:
                 v.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
@@ -4655,7 +4715,7 @@ class YuriUIWindow(QMainWindow):
                 QTimer.singleShot(10, self.fetch_github_store)
 
         if catching:
-            start_geo = target.geometry()
+            start_geo = card.geometry() if card.isVisible() else target.geometry()
             ow = self.hidden_origin_widgets.get(view_name)
             if ow is not None:
                 try:
@@ -4692,15 +4752,30 @@ class YuriUIWindow(QMainWindow):
             self.current_app_id = app_id
         end_geo = QRect(0, 0, self.W, self.H)
 
-        target.setMinimumSize(0, 0)
-        if target.layout():
-            target.layout().setSizeConstraint(target.layout().SizeConstraint.SetNoConstraint)
-        target.setGeometry(start_geo)
-        target.show()
-        target.raise_()
+        # Prepare offscreen snapshot once so zero child layouts resize during animation
+        if card.app_pm.isNull() or not catching:
+            target.setGeometry(end_geo)
+            target.ensurePolished()
+            if target.layout():
+                target.layout().activate()
+            try:
+                card.app_pm = target.grab()
+            except Exception:
+                card.app_pm = QPixmap()
+        pm_ic = self.view_icons.get(view_name)
+        card.icon_pm = pm_ic if (pm_ic is not None and not pm_ic.isNull()) else QPixmap()
+
+        target.hide()
+        card.setGeometry(start_geo)
+        self._sync_snap_card(view_name, start_geo)
+        card.show()
+        card.raise_()
         self.status_bar.raise_()
         self.gesture_pill.raise_()
         self.toast_banner.raise_()
+
+        dist_ratio = min(1.0, max(0.24, abs(end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
+        open_dur = self._anim_dur(max(150, int((310 if catching else 380) * dist_ratio)))
 
         if view_name != "home" and self.home_view.isVisible():
             if self.home_anim is not None:
@@ -4708,21 +4783,16 @@ class YuriUIWindow(QMainWindow):
                 self.home_anim = None
             self.home_view.setGraphicsEffect(None)
             a_h_geo = QPropertyAnimation(self.home_view, b"geometry", self)
-            a_h_geo.setDuration(self._anim_dur(240))
+            a_h_geo.setDuration(open_dur)
             a_h_geo.setStartValue(self.home_view.geometry())
             a_h_geo.setEndValue(QRect(8, 46, self.W - 16, self.H - 80))
-            a_h_geo.setEasingCurve(QEasingCurve.Type.InOutCubic if catching else QEasingCurve.Type.OutCubic)
+            a_h_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
             self.home_anim = a_h_geo
             a_h_geo.start()
 
-        dist_ratio = min(1.0, max(0.24, abs(end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
-        anim = QPropertyAnimation(target, b"geometry", self)
-        if catching:
-            anim.setDuration(self._anim_dur(max(150, int(330 * dist_ratio))))
-            anim.setEasingCurve(QEasingCurve.Type.OutCubic)
-        else:
-            anim.setDuration(self._anim_dur(max(210, int(525 * dist_ratio))))
-            anim.setEasingCurve(QEasingCurve.Type.OutQuart)
+        anim = QPropertyAnimation(card, b"geometry", self)
+        anim.setDuration(open_dur)
+        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
 
@@ -4732,9 +4802,12 @@ class YuriUIWindow(QMainWindow):
             if from_cc and self.cc_open:
                 self.cc_open = False
                 self.cc_overlay.hide()
+            card.hide()
             self._hide_icon_overlay(view_name)
             target.setGeometry(end_geo)
             target.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+            target.show()
+            target.raise_()
             self.status_bar.raise_()
             self.gesture_pill.raise_()
             if target.layout():
@@ -4747,10 +4820,11 @@ class YuriUIWindow(QMainWindow):
             if self.view_anims.get(view_name) is anim:
                 self.view_anims.pop(view_name, None)
 
-        anim.valueChanged.connect(lambda val, vn=view_name: self._sync_icon_overlay(vn, val))
+        anim.valueChanged.connect(lambda val, vn=view_name: self._sync_snap_card(vn, val))
         anim.finished.connect(on_open_done)
         self.view_anims[view_name] = anim
         anim.start()
+        QTimer.singleShot(open_dur + 80, on_open_done)
 
     def on_pill_start(self):
         if self.cc_open or self.nc_open or self.current_view == "home":
@@ -4782,7 +4856,6 @@ class YuriUIWindow(QMainWindow):
         nx = max(-40, min(self.W - nw + 40, cx - nw // 2))
         ny = max(42, min(self.H - 90, cy - nh // 2))
         cur.setGeometry(nx, ny, nw, nh)
-        self._sync_icon_overlay(self.current_view, cur.geometry())
 
     def on_pill_end(self, dx: float, dy: float, vel_y: float = 0.0, hold_ms: float = 0.0):
         self.drag_base_geo = None
@@ -4818,12 +4891,11 @@ class YuriUIWindow(QMainWindow):
             anim.setDuration(self._anim_dur(340))
             anim.setStartValue(cur.geometry())
             anim.setEndValue(end_geo)
-            anim.setEasingCurve(QEasingCurve.Type.OutQuint)
+            anim.setEasingCurve(QEasingCurve.Type.OutCubic)
 
             def on_spring_done():
                 if self.view_tokens.get(vn, 0) != token:
                     return
-                self._hide_icon_overlay(vn)
                 cur.setGeometry(end_geo)
                 if cur.layout():
                     cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetDefaultConstraint)
@@ -4831,7 +4903,6 @@ class YuriUIWindow(QMainWindow):
                 if self.view_anims.get(vn) is anim:
                     self.view_anims.pop(vn, None)
 
-            anim.valueChanged.connect(lambda val, vname=vn: self._sync_icon_overlay(vname, val))
             anim.finished.connect(on_spring_done)
             self.view_anims[vn] = anim
             anim.start()
@@ -4850,6 +4921,8 @@ class YuriUIWindow(QMainWindow):
         cur = self._active_target_widget()
         if not cur:
             return
+        card = self._get_snap_card(vn)
+        was_card = card.isVisible()
         self._stop_view_anim(vn)
         token = self.view_tokens.get(vn, 0)
 
@@ -4858,44 +4931,39 @@ class YuriUIWindow(QMainWindow):
         self.current_view = "home"
         self.current_app_id = ""
 
-        cur.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        cur.setMinimumSize(0, 0)
-        if cur.layout():
-            cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetNoConstraint)
-
-        if vn.startswith("app:") and cur.width() > 120 and cur.height() > 120:
+        cur_geo = card.geometry() if was_card else cur.geometry()
+        if not was_card and cur.width() > 60 and cur.height() > 60:
             try:
-                self.app_previews[vn] = cur.grab()
+                snap = cur.grab()
+                card.app_pm = snap
+                if vn.startswith("app:") and cur.width() > 120 and cur.height() > 120:
+                    self.app_previews[vn] = snap
             except Exception:
                 pass
+        pm_ic = self.view_icons.get(vn)
+        card.icon_pm = pm_ic if (pm_ic is not None and not pm_ic.isNull()) else QPixmap()
+
+        cur.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+        cur.hide()
+
         origin = self.view_origins.get(vn, self.last_origin_rect)
-        cur_geo = cur.geometry()
         open_ratio = cur_geo.height() / max(1.0, float(self.H))
         mid_juggle_close = (0.45 <= open_ratio <= 0.75)
         dist_ratio = min(1.0, max(0.22, (cur_geo.height() - origin.height()) / max(1, self.H - origin.height())))
+        close_dur = self._anim_dur(max(140, int(320 * dist_ratio)))
+
         if mid_juggle_close:
             close_curve = QEasingCurve(QEasingCurve.Type.InOutCubic)
         else:
             close_curve = QEasingCurve(QEasingCurve.Type.OutBack)
-            close_curve.setOvershoot(overshoot * dist_ratio)
-        self.home_view.show()
-        if self.home_anim is not None:
-            self.home_anim.stop()
-            self.home_anim = None
-        self.home_view.setGraphicsEffect(None)
-        a_h_geo = QPropertyAnimation(self.home_view, b"geometry", self)
-        a_h_geo.setDuration(self._anim_dur(280))
-        a_h_geo.setStartValue(self.home_view.geometry())
-        a_h_geo.setEndValue(QRect(0, 40, self.W, self.H - 68))
-        a_h_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self.home_anim = a_h_geo
-        a_h_geo.start()
+            close_curve.setOvershoot(min(0.16, overshoot) * dist_ratio)
 
         anim = None
 
         def finish_close():
             if self.view_tokens.get(vn, 0) != token:
                 return
+            card.hide()
             self._hide_icon_overlay(vn)
             ow = self.hidden_origin_widgets.pop(vn, None)
             if ow is not None:
@@ -4903,9 +4971,6 @@ class YuriUIWindow(QMainWindow):
                     ow.setGraphicsEffect(None)
                 except RuntimeError:
                     pass
-            cur.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
-            cur.hide()
-            # Keep all apps alive in background! (Destroyed only when closed in Recents)
             if self.closing_view == vn:
                 self.closing_view = ""
                 self.closing_app_id = ""
@@ -4926,17 +4991,36 @@ class YuriUIWindow(QMainWindow):
             finish_close()
             return
 
-        anim = QPropertyAnimation(cur, b"geometry", self)
-        close_dur = self._anim_dur(max(140, int(320 * dist_ratio)))
+        self.home_view.show()
+        if self.home_anim is not None:
+            self.home_anim.stop()
+            self.home_anim = None
+        self.home_view.setGraphicsEffect(None)
+        a_h_geo = QPropertyAnimation(self.home_view, b"geometry", self)
+        a_h_geo.setDuration(close_dur)
+        a_h_geo.setStartValue(self.home_view.geometry())
+        a_h_geo.setEndValue(QRect(0, 40, self.W, self.H - 68))
+        a_h_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.home_anim = a_h_geo
+        a_h_geo.start()
+
+        card.setGeometry(cur_geo)
+        self._sync_snap_card(vn, cur_geo)
+        card.show()
+        card.raise_()
+        self.status_bar.raise_()
+        self.gesture_pill.raise_()
+
+        anim = QPropertyAnimation(card, b"geometry", self)
         anim.setDuration(close_dur)
         anim.setStartValue(cur_geo)
         anim.setEndValue(origin)
         anim.setEasingCurve(close_curve)
-        anim.valueChanged.connect(lambda val, vname=vn: self._sync_icon_overlay(vname, val))
+        anim.valueChanged.connect(lambda val, vname=vn: self._sync_snap_card(vname, val))
         anim.finished.connect(finish_close)
         self.view_anims[vn] = anim
         anim.start()
-        QTimer.singleShot(close_dur + 90, finish_close)
+        QTimer.singleShot(close_dur + 80, finish_close)
 
     def show_toast(self, sender: str, text: str):
         self.notifications.insert(0, {"sender": sender, "text": text, "time": time.strftime("%H:%M")})
