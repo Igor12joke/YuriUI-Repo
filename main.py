@@ -67,7 +67,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.88"
+YURIUI_VERSION = "3.2.91"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -2763,6 +2763,8 @@ class YuriUIWindow(QMainWindow):
             for lbl, k in zip(self.set_sub_hdrs, menu_keys):
                 lbl.setText(self.tr(k))
 
+            if hasattr(self, "about_plaque_hint"):
+                self.about_plaque_hint.setText({"ru": "Нажмите для проверки обновлений", "uk": "Натисніть для перевірки оновлень", "en": "Tap to check for updates"}.get(lang, "Tap to check for updates"))
             if hasattr(self, "ota_back_btn"):
                 self.ota_back_btn.setText(self.tr("set_back"))
             if hasattr(self, "ota_hdr_lbl"):
@@ -3499,30 +3501,35 @@ class YuriUIWindow(QMainWindow):
         ab_lay.addSpacing(6)
 
         self.about_yuri_plaque = QPushButton()
-        self.about_yuri_plaque.setFixedSize(150, 100)
+        self.about_yuri_plaque.setFixedHeight(128)
         self.about_yuri_plaque.setCursor(Qt.CursorShape.PointingHandCursor)
         self.about_yuri_plaque.setStyleSheet(
-            "QPushButton { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 rgba(76, 102, 245, 0.90), stop:1 rgba(56, 226, 199, 0.84));"
-            "border: 1.5px solid rgba(255,255,255,0.45); border-radius: 26px; }"
+            "QPushButton { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 rgba(76, 102, 245, 0.92), stop:1 rgba(56, 226, 199, 0.86));"
+            "border: 1.5px solid rgba(255,255,255,0.48); border-radius: 26px; }"
             "QPushButton:hover { border: 2px solid #ffffff; }"
         )
         pl_lay = QVBoxLayout(self.about_yuri_plaque)
-        pl_lay.setContentsMargins(8, 12, 8, 10)
-        pl_lay.setSpacing(2)
+        pl_lay.setContentsMargins(16, 14, 16, 14)
+        pl_lay.setSpacing(4)
         pl_title = QLabel("YuriUI")
         pl_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         pl_title.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        pl_title.setStyleSheet("font-size: 28px; font-weight: bold; color: #ffffff; background: transparent; letter-spacing: 1px;")
+        pl_title.setStyleSheet("font-size: 36px; font-weight: bold; color: #ffffff; background: transparent; letter-spacing: 1px;")
         pl_ver = QLabel(f"v{YURIUI_VERSION}")
         pl_ver.setAlignment(Qt.AlignmentFlag.AlignCenter)
         pl_ver.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        pl_ver.setStyleSheet("font-size: 11px; font-weight: bold; color: rgba(255,255,255,0.90); background: rgba(0,0,0,0.20); border-radius: 8px; padding: 2px 8px;")
+        pl_ver.setStyleSheet("font-size: 12px; font-weight: bold; color: #ffffff; background: rgba(0,0,0,0.22); border-radius: 9px; padding: 2px 12px;")
+        self.about_plaque_hint = QLabel("Нажмите для проверки обновлений")
+        self.about_plaque_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.about_plaque_hint.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.about_plaque_hint.setStyleSheet("font-size: 11px; color: rgba(255,255,255,0.88); background: transparent;")
         pl_lay.addStretch()
         pl_lay.addWidget(pl_title)
         pl_lay.addWidget(pl_ver, 0, Qt.AlignmentFlag.AlignHCenter)
+        pl_lay.addWidget(self.about_plaque_hint)
         pl_lay.addStretch()
         self.about_yuri_plaque.clicked.connect(self._open_ota_subpage)
-        ab_lay.addWidget(self.about_yuri_plaque, 0, Qt.AlignmentFlag.AlignHCenter)
+        ab_lay.addWidget(self.about_yuri_plaque)
         ab_lay.addSpacing(6)
 
         specs = get_system_specs(BASE_DIR)
@@ -5865,6 +5872,7 @@ class YuriUIWindow(QMainWindow):
             self.lock_overlay.date_lbl.setText(time.strftime("%d.%m.%Y"))
 
     def check_ota_update(self):
+        self._ensure_view_built("settings")
         if getattr(self, "_ota_checking", False):
             return
         self._ota_checking = True

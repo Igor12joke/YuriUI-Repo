@@ -1,6 +1,6 @@
 {
-  "version": "3.2.90",
-  "changelog": "Плашка YuriUI 150x100 в Про систему с переходом на страницу обновлений, иконки вкладок в Настройках, блюр локскрина + круглые PIN-кнопки, Setup Wizard и 5 новых приложений",
+  "version": "3.2.91",
+  "changelog": "Исправлен YURIUI_VERSION (OTA), большая плашка YuriUI в Про систему с переходом на страницу обновлений, иконки вкладок в Настройках, блюр локскрина + круглые PIN-кнопки",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "v3.2.90 MegaPack"
+  "notes": "v3.2.91 MegaPack"
 }
