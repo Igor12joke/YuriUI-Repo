@@ -1,6 +1,6 @@
 {
-  "version": "3.2.93",
-  "changelog": "Спокойный переливающийся фон во вкладке Про систему, фикс прерывания анимаций жестами, большая плашка YuriUI с OTA-страницей и иконки настроек",
+  "version": "4.0.0",
+  "changelog": "YuriUI V4: Переливающийся фон в Про систему, большая плашка YuriUI с OTA-страницей, иконки в Настройках, блюр локскрина + круглые PIN-кнопки, новый Setup Wizard, фикс жестов и 5 новых приложений",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "v3.2.93 MegaPack"
+  "notes": "YuriUI V4.0.0 Release"
 }

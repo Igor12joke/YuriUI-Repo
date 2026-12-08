@@ -2,6 +2,7 @@ import gc
 import hashlib
 import hmac
 import json
+import math
 import os
 os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--renderer-process-limit=1 --disable-features=SpareRendererForSitePerProcess,BackForwardCache --js-flags=--max-old-space-size=64")
 import platform
@@ -67,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.93"
+YURIUI_VERSION = "4.0.0"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -4047,7 +4048,7 @@ class YuriUIWindow(QMainWindow):
         cl.setContentsMargins(18, 20, 18, 18)
         cl.setSpacing(12)
 
-        badge = QLabel("YURI UI V3")
+        badge = QLabel("YURI UI V4")
         badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
         badge.setFixedHeight(26)
         badge.setStyleSheet("background: rgba(56, 226, 199, 0.18); color: #38e2c7; border: 1px solid rgba(56, 226, 199, 0.45); border-radius: 13px; font-size: 11px; font-weight: bold; padding: 0 12px;")
