@@ -118,3 +118,5 @@ cd YuriUI-Repo && python3 main.py
 * **`+` / `-`** — volume up / down.
 * **Bottom Gesture Pill** — drag up to go home; drag and hold for **Recents**.
 * **Status Bar** — tap/pull clock for Notification Center, battery for Control Center.
+
+* **QEMU Setup (Linux & Windows)**: [Guides/Language/EN/QEMU.md](QEMU.md)

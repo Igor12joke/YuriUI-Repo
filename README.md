@@ -23,3 +23,7 @@ git clone https://github.com/Igor12joke/YuriUI-Repo.git
 cd YuriUI-Repo
 python main.py
 ```
+
+## QEMU Emulator Setup
+
+[English](Guides/Language/EN/QEMU.md) | [Русский](Guides/Language/RU/QEMU.md) | [Українська](Guides/Language/UK/QEMU.md)
