@@ -12,9 +12,9 @@ Repository: [Igor12joke/YuriUI-Repo](https://github.com/Igor12joke/YuriUI-Repo)
 
 | Language | Guide | Platforms Covered |
 | :--- | :--- | :--- |
-| **English** | [Guides/Language/EN/README.md](Guides/Language/EN/README.md) | Linux (Ready), Termux Non-Root / Windows / macOS / iOS (Soon) |
-| **Русский** | [Guides/Language/RU/README.md](Guides/Language/RU/README.md) | Linux (Готово), Termux Non-Root / Windows / macOS / iOS (Скоро) |
-| **Українська** | [Guides/Language/UK/README.md](Guides/Language/UK/README.md) | Linux (Готово), Termux Non-Root / Windows / macOS / iOS (Незабаром) |
+| **English** | [Guides/Language/EN/README.md](Guides/Language/EN/README.md) | Linux & Termux Non-Root (Ready), Windows / macOS / iOS (Soon) |
+| **Русский** | [Guides/Language/RU/README.md](Guides/Language/RU/README.md) | Linux & Termux Non-Root (Готово), Windows / macOS / iOS (Скоро) |
+| **Українська** | [Guides/Language/UK/README.md](Guides/Language/UK/README.md) | Linux & Termux Non-Root (Готово), Windows / macOS / iOS (Незабаром) |
 
 ## Quick Start (Linux)
 

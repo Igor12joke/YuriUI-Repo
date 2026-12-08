@@ -57,15 +57,60 @@ pip install -r requirements.txt
 python main.py
 ```
 
+### Termux (Android, Non-Root — Доступно зараз)
+
+Запуск **без root-прав** через **Termux:X11** та `proot-distro` (Debian).
+
+#### 1. Встановіть застосунки на Android
+Завантажте та встановіть із GitHub / F-Droid (версія з Google Play застаріла):
+* **Termux**
+* **Termux:X11**
+
+#### 2. Налаштування Termux та встановлення Debian (без root)
+Відкрийте **Termux** і виконайте:
+```bash
+pkg update && pkg upgrade -y
+pkg install -y x11-repo
+pkg install -y termux-x11-nightly proot-distro pulseaudio
+proot-distro install debian
+```
+
+#### 3. Встановлення YuriUI усередині Debian
+Увійдіть у контейнер зі спільним `/tmp`:
+```bash
+proot-distro login debian --shared-tmp
+```
+Усередині Debian встановіть залежності та клонуйте репозиторій:
+```bash
+apt update && apt upgrade -y
+apt install -y git python3 python3-pip python3-pyqt6 python3-pyqt6.qtwebengine python3-pyqt6.qtmultimedia python3-pil
+git clone https://github.com/Igor12joke/YuriUI-Repo.git
+cd YuriUI-Repo
+```
+
+#### 4. Запуск YuriUI на екрані телефону
+1. У першій вкладці Termux запустіть X11-сервер і відкрийте застосунок **Termux:X11**:
+```bash
+termux-x11 :0 &
+```
+2. Увійдіть у Debian та запустіть YuriUI:
+```bash
+proot-distro login debian --shared-tmp
+export DISPLAY=:0
+export QT_QPA_PLATFORM=xcb
+export QTWEBENGINE_DISABLE_SANDBOX=1
+cd YuriUI-Repo && python3 main.py
+```
+
 ### Інші платформи
 
 | Платформа | Статус | Примітка |
 | :--- | :--- | :--- |
-| **Termux (Non-Root, Android)** | Незабаром | Запуск без root через `Termux:X11` + `proot-distro` |
+| **Linux** | Готово | Див. інструкцію вище |
+| **Termux (Non-Root, Android)** | Готово | Див. інструкцію вище (`Termux:X11` + `proot-distro`) |
 | **Windows** | Незабаром | Нативний інсталятор / запуск через Python 3.11+ |
 | **macOS** | Незабаром | Підтримка Apple Silicon та Intel через PyQt6 |
 | **iOS** | Незабаром | У планах |
-
 ## Гарячі клавіші та жести
 
 * **`X` / `Ч`** — закрити активну програму або шторку/недавні.

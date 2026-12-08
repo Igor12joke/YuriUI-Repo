@@ -57,15 +57,60 @@ pip install -r requirements.txt
 python main.py
 ```
 
+### Termux (Android, Non-Root — Available Now)
+
+Run **without root** using **Termux:X11** and `proot-distro` (Debian).
+
+#### 1. Install Required Android Apps
+Download and install from GitHub / F-Droid (avoid the outdated Google Play version):
+* **Termux**
+* **Termux:X11**
+
+#### 2. Set Up Termux & Install Debian (No Root)
+Open **Termux** and run:
+```bash
+pkg update && pkg upgrade -y
+pkg install -y x11-repo
+pkg install -y termux-x11-nightly proot-distro pulseaudio
+proot-distro install debian
+```
+
+#### 3. Install YuriUI Inside Debian
+Log into the container with shared `/tmp`:
+```bash
+proot-distro login debian --shared-tmp
+```
+Inside Debian, install dependencies and clone the repository:
+```bash
+apt update && apt upgrade -y
+apt install -y git python3 python3-pip python3-pyqt6 python3-pyqt6.qtwebengine python3-pyqt6.qtmultimedia python3-pil
+git clone https://github.com/Igor12joke/YuriUI-Repo.git
+cd YuriUI-Repo
+```
+
+#### 4. Launch YuriUI on Your Phone Screen
+1. In Termux, start the X11 server and switch to the **Termux:X11** app:
+```bash
+termux-x11 :0 &
+```
+2. Enter Debian and launch YuriUI:
+```bash
+proot-distro login debian --shared-tmp
+export DISPLAY=:0
+export QT_QPA_PLATFORM=xcb
+export QTWEBENGINE_DISABLE_SANDBOX=1
+cd YuriUI-Repo && python3 main.py
+```
+
 ### Other Platforms
 
 | Platform | Status | Notes |
 | :--- | :--- | :--- |
-| **Termux (Non-Root, Android)** | Soon | Non-root setup via `Termux:X11` + `proot-distro` |
+| **Linux** | Ready | See guide above |
+| **Termux (Non-Root, Android)** | Ready | See guide above (`Termux:X11` + `proot-distro`) |
 | **Windows** | Soon | Native installer / Python 3.11+ runner |
 | **macOS** | Soon | Apple Silicon & Intel support via PyQt6 |
 | **iOS** | Soon | Planned |
-
 ## Hotkeys & Gestures
 
 * **`X`** — close active app or overlay.
