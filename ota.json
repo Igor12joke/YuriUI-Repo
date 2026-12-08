@@ -1,6 +1,6 @@
 {
-  "version": "3.2.79",
+  "version": "3.2.80",
   "changelog": "Ремикс интерфейса Файлов (стеклянные карточки YFS), скачивание из Браузера в YFS/Downloads и Музыка только из YFS/Music",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "Eliminate icon click launch lag: remove unnecessary Store rebuild on every open and per-frame icon SmoothTransformation."
+  "notes": "Instant mid-close catch (OutCubic, no QGraphicsEffect churn) and 0.5x slower/smoother OutQuart open animation."
 }

@@ -65,7 +65,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.79"
+YURIUI_VERSION = "3.2.80"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -4659,9 +4659,13 @@ class YuriUIWindow(QMainWindow):
             ow = self.hidden_origin_widgets.get(view_name)
             if ow is not None:
                 try:
-                    op_eff = QGraphicsOpacityEffect(ow)
-                    op_eff.setOpacity(0.0)
-                    ow.setGraphicsEffect(op_eff)
+                    eff = ow.graphicsEffect()
+                    if isinstance(eff, QGraphicsOpacityEffect):
+                        eff.setOpacity(0.0)
+                    else:
+                        op_eff = QGraphicsOpacityEffect(ow)
+                        op_eff.setOpacity(0.0)
+                        ow.setGraphicsEffect(op_eff)
                 except RuntimeError:
                     pass
         else:
@@ -4713,10 +4717,14 @@ class YuriUIWindow(QMainWindow):
 
         dist_ratio = min(1.0, max(0.24, abs(end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
         anim = QPropertyAnimation(target, b"geometry", self)
-        anim.setDuration(self._anim_dur(max(150, int((310 if catching else 350) * dist_ratio))))
+        if catching:
+            anim.setDuration(self._anim_dur(max(150, int(330 * dist_ratio))))
+            anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        else:
+            anim.setDuration(self._anim_dur(max(210, int(525 * dist_ratio))))
+            anim.setEasingCurve(QEasingCurve.Type.OutQuart)
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
-        anim.setEasingCurve(QEasingCurve.Type.InOutCubic if catching else QEasingCurve.Type.OutExpo)
 
         def on_open_done():
             if self.view_tokens.get(view_name, 0) != token:
