@@ -55,9 +55,9 @@
   },
   {
     "name": "Камера",
-    "desc": "Съёмка фото и встроенная галерея снимков и рисунков",
+    "desc": "Фотосъемка с сохранением в YFS/Pictures",
     "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/camera.ypkg",
-    "version": "1.1.0"
+    "version": "1.2.0"
   },
   {
     "name": "Диктофон",
@@ -105,6 +105,42 @@
     "name": "QEMU",
     "desc": "Headless QEMU виртуальная машина (x86_64 / ARM64) с VNC-экраном, тачпадом и клавиатурой",
     "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/qemu.ypkg",
+    "version": "1.0.0"
+  },
+  {
+    "name": "Галерея",
+    "desc": "Просмотр, листание и удаление фото из YFS/Pictures",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/gallery.ypkg",
+    "version": "1.0.0"
+  },
+  {
+    "name": "Алгебра",
+    "desc": "Решатель уравнений, систем 2x2 и научных выражений",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/algebra.ypkg",
+    "version": "1.0.0"
+  },
+  {
+    "name": "Геометрия",
+    "desc": "Калькулятор 2D/3D фигур с визуальными чертежами",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/geometry.ypkg",
+    "version": "1.0.0"
+  },
+  {
+    "name": "Физика",
+    "desc": "Кинематика, закон Ома, энергия и справочник констант",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/physics.ypkg",
+    "version": "1.0.0"
+  },
+  {
+    "name": "Фин. грамотность",
+    "desc": "Сложный процент, бюджет 50/30/20 и кредитный калькулятор",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/finlit.ypkg",
+    "version": "1.0.0"
+  },
+  {
+    "name": "PDF Ридер",
+    "desc": "Чтение и масштабирование PDF из YFS/Documents и Downloads",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/pdf_reader.ypkg",
     "version": "1.0.0"
   }
 ]

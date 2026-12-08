@@ -1,6 +1,6 @@
 {
-  "version": "3.2.88",
-  "changelog": "Ремикс интерфейса Файлов (стеклянные карточки YFS), скачивание из Браузера в YFS/Downloads и Музыка только из YFS/Music",
+  "version": "3.2.89",
+  "changelog": "Блюр локскрина + круглые PIN-кнопки со светлым блюром, сохранение обоев, 4-шаговый Setup Wizard, разделение Камеры и Галереи + 5 новых приложений (Алгебра, Геометрия, Физика, Фин. грамотность, PDF Ридер)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "Optimize 1X & 2X animations: eliminate LauncherPager relayout on open/close, reuse cached snapshots, and unify CC durations."
+  "notes": "v3.2.89 MegaPack"
 }

@@ -636,7 +636,39 @@ STORE_APP_I18N = {
     },
     "Камера": {
         "titles": {"ru": "Камера", "uk": "Камера", "en": "Camera"},
-        "descs": {"ru": "Фотосъемка и встроенная галерея", "uk": "Фотозйомка та вбудована галерея", "en": "Photo camera and built-in gallery"},
+        "descs": {"ru": "Фотосъемка с сохранением в YFS/Pictures", "uk": "Фотозйомка зі збереженням у YFS/Pictures", "en": "Photo camera saving to YFS/Pictures"},
+    },
+    "Галерея": {
+        "titles": {"ru": "Галерея", "uk": "Галерея", "en": "Gallery"},
+        "descs": {"ru": "Просмотр, листание и удаление фото из YFS/Pictures", "uk": "Перегляд, гортання та видалення фото з YFS/Pictures", "en": "Browse, swipe and delete photos from YFS/Pictures"},
+    },
+    "Алгебра": {
+        "titles": {"ru": "Алгебра", "uk": "Алгебра", "en": "Algebra"},
+        "descs": {"ru": "Решатель уравнений, систем 2x2 и научных выражений", "uk": "Розв'язувач рівнянь, систем 2x2 та наукових виразів", "en": "Equation, 2x2 system and scientific expression solver"},
+    },
+    "Геометрия": {
+        "titles": {"ru": "Геометрия", "uk": "Геометрія", "en": "Geometry"},
+        "descs": {"ru": "Калькулятор 2D/3D фигур с визуальными чертежами", "uk": "Калькулятор 2D/3D фігур з візуальними кресленнями", "en": "2D/3D shape calculator with visual diagrams"},
+    },
+    "Физика": {
+        "titles": {"ru": "Физика", "uk": "Фізика", "en": "Physics"},
+        "descs": {"ru": "Кинематика, закон Ома, энергия и справочник констант", "uk": "Кінематика, закон Ома, енергія та довідник констант", "en": "Kinematics, Ohm law, energy and constants reference"},
+    },
+    "Фин. грамотность": {
+        "titles": {"ru": "Фин. грамотность", "uk": "Фін. грамотність", "en": "Finance"},
+        "descs": {"ru": "Сложный процент, бюджет 50/30/20 и кредитный калькулятор", "uk": "Складний відсоток, бюджет 50/30/20 та кредитний калькулятор", "en": "Compound interest, 50/30/20 budget and loan calculator"},
+    },
+    "PDF Ридер": {
+        "titles": {"ru": "PDF Ридер", "uk": "PDF Рідер", "en": "PDF Reader"},
+        "descs": {"ru": "Чтение и масштабирование PDF из YFS/Documents и Downloads", "uk": "Читання та масштабування PDF з YFS/Documents та Downloads", "en": "Read and zoom PDF files from YFS/Documents & Downloads"},
+    },
+    "QEMU": {
+        "titles": {"ru": "QEMU", "uk": "QEMU", "en": "QEMU"},
+        "descs": {"ru": "Headless QEMU ВМ (x86_64 / ARM64) с VNC, тачпадом и клавиатурой", "uk": "Headless QEMU ВМ (x86_64 / ARM64) з VNC, тачпадом та клавіатурою", "en": "Headless QEMU VM (x86_64 / ARM64) with VNC, touchpad & VKB"},
+    },
+    "Yandere 3D": {
+        "titles": {"ru": "Yandere 3D", "uk": "Yandere 3D", "en": "Yandere 3D"},
+        "descs": {"ru": "2-этажная школа в 3D, кабинеты, фонарик и +15 YP", "uk": "2-поверхова школа в 3D, кабінети, ліхтарик і +15 YP", "en": "2-story 3D school exploration with +15 YP reward"},
     },
     "Диктофон": {
         "titles": {"ru": "Диктофон", "uk": "Диктофон", "en": "Recorder"},
@@ -1886,6 +1918,62 @@ class OnScreenKeyboard(QFrame):
             self._build_keys()
 
 
+class _FrostedPinButton(QPushButton):
+    def __init__(self, text: str, overlay, parent=None):
+        super().__init__(text, parent)
+        self._overlay = overlay
+        self._hovered = False
+        self._pressed = False
+        self.setFixedSize(68, 68)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFont(QFont("Sans", 18 if len(text) == 1 else 13, QFont.Weight.Bold))
+        self.setStyleSheet("background: transparent; border: none; color: #ffffff;")
+
+    def enterEvent(self, event):
+        self._hovered = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._hovered = False
+        self.update()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event):
+        self._pressed = True
+        self.update()
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._pressed = False
+        self.update()
+        super().mouseReleaseEvent(event)
+
+    def paintEvent(self, event):
+        w, h = self.width(), self.height()
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        path = QPainterPath()
+        path.addEllipse(1.0, 1.0, float(w - 2), float(h - 2))
+        p.setClipPath(path)
+
+        blur_pm = self._overlay.get_bg_blur() if self._overlay else None
+        if blur_pm is not None and not blur_pm.isNull():
+            pos_in_ov = self.mapTo(self._overlay, QPoint(0, 0))
+            p.drawPixmap(0, 0, blur_pm, pos_in_ov.x(), pos_in_ov.y(), w, h)
+
+        alpha = 98 if self._pressed else (74 if self._hovered else 54)
+        p.fillRect(0, 0, w, h, QColor(255, 255, 255, alpha))
+        p.setClipping(False)
+        p.setPen(QPen(QColor(255, 255, 255, 135 if self._pressed else 95), 1.4))
+        p.drawEllipse(1, 1, w - 2, h - 2)
+
+        p.setPen(QColor(255, 255, 255))
+        p.setFont(self.font())
+        p.drawText(0, 0, w, h, Qt.AlignmentFlag.AlignCenter, self.text())
+        p.end()
+
+
 class LockScreenOverlay(QWidget):
     def __init__(self, on_unlock, get_pin_fn, tr_fn, on_drag_opacity, parent=None):
         super().__init__(parent)
@@ -1919,16 +2007,16 @@ class LockScreenOverlay(QWidget):
 
         self.date_lbl = QLabel("")
         self.date_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.date_lbl.setStyleSheet("color: rgba(255,255,255,0.85); font-size: 15px; background: transparent;")
+        self.date_lbl.setStyleSheet("color: rgba(255,255,255,0.88); font-size: 15px; background: transparent;")
 
         self.notif_lbl = QLabel("")
         self.notif_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.notif_lbl.setStyleSheet("color: #38e2c7; font-size: 13px; font-weight: bold; background: rgba(255,255,255,0.14); border-radius: 14px; padding: 6px 14px;")
+        self.notif_lbl.setStyleSheet("color: #38e2c7; font-size: 13px; font-weight: bold; background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.24); border-radius: 14px; padding: 6px 14px;")
 
         self.hint_lbl = QLabel("")
         self.hint_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.hint_lbl.setWordWrap(True)
-        self.hint_lbl.setStyleSheet("color: rgba(255,255,255,0.78); font-size: 12px; font-weight: bold; background: transparent;")
+        self.hint_lbl.setStyleSheet("color: rgba(255,255,255,0.82); font-size: 12px; font-weight: bold; background: transparent;")
 
         lay.addWidget(self.top_spacer, 1)
         lay.addWidget(self.clk_lbl)
@@ -1939,7 +2027,7 @@ class LockScreenOverlay(QWidget):
         lay.addWidget(self.hint_lbl)
         self.stack.addWidget(p_clock)
 
-        # Page 1: PIN Keypad
+        # Page 1: PIN Keypad with circular light frosted blur buttons
         p_pin = QWidget()
         p_pin.setStyleSheet("background: transparent;")
         pl = QVBoxLayout(p_pin)
@@ -1962,7 +2050,7 @@ class LockScreenOverlay(QWidget):
         self.pin_err_lbl.setStyleSheet("color: #f87171; font-size: 12px; font-weight: bold; background: transparent;")
 
         grid = QGridLayout()
-        grid.setSpacing(12)
+        grid.setSpacing(14)
         keys = [
             ("1", 0, 0), ("2", 0, 1), ("3", 0, 2),
             ("4", 1, 0), ("5", 1, 1), ("6", 1, 2),
@@ -1970,11 +2058,7 @@ class LockScreenOverlay(QWidget):
             ("C", 3, 0), ("0", 3, 1), ("DEL", 3, 2),
         ]
         for label, r, c in keys:
-            b = QPushButton(label)
-            b.setFixedSize(68, 56)
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setFont(QFont("Sans", 16, QFont.Weight.Bold))
-            b.setStyleSheet("background: rgba(255,255,255,0.16); color: #fff; border-radius: 20px;")
+            b = _FrostedPinButton(label, self, p_pin)
             b.clicked.connect(lambda _, k=label: self._on_pin_key(k))
             grid.addWidget(b, r, c, Qt.AlignmentFlag.AlignCenter)
 
@@ -1986,18 +2070,26 @@ class LockScreenOverlay(QWidget):
         pl.addStretch()
         self.stack.addWidget(p_pin)
 
+    def get_bg_blur(self):
+        par = self.parent()
+        if par is not None and hasattr(par, "get_blurred_wallpaper"):
+            return par.get_blurred_wallpaper()
+        return None
+
     def reset_view(self):
         self.entered_pin = ""
         self.pin_err_lbl.setText("")
         self.pin_dots_lbl.setText("")
         self.stack.setCurrentIndex(0)
         self.move(0, 0)
+        self.update()
 
     def _on_pin_key(self, k: str):
         if k == "C":
             self.entered_pin = ""
             self.pin_err_lbl.setText("")
             self.stack.setCurrentIndex(0)
+            self.update()
             return
         if k == "DEL":
             self.entered_pin = self.entered_pin[:-1]
@@ -2017,8 +2109,13 @@ class LockScreenOverlay(QWidget):
         self.top_spacer.setVisible(center)
 
     def paintEvent(self, event):
-        # No blur: keep clean WallpaperCanvas + rotating star visible behind Lock Screen
-        pass
+        p = QPainter(self)
+        blur_pm = self.get_bg_blur()
+        if blur_pm is not None and not blur_pm.isNull():
+            p.drawPixmap(0, 0, blur_pm)
+        veil = 128 if self.stack.currentIndex() == 1 else 82
+        p.fillRect(0, 0, self.width(), self.height(), QColor(10, 14, 26, veil))
+        p.end()
 
     def mousePressEvent(self, event):
         if self.stack.currentIndex() != 0:
@@ -2047,7 +2144,6 @@ class LockScreenOverlay(QWidget):
         if dy > 75:
             pin = self.get_pin_fn()
             if pin:
-                # Snap cleanly back and show PIN keypad
                 self._snap_back(show_pin=True)
             else:
                 self.on_unlock()
@@ -2068,6 +2164,7 @@ class LockScreenOverlay(QWidget):
                 self.pin_dots_lbl.setText("")
                 self.pin_prompt_lbl.setText(self.tr_fn("pin_enter"))
                 self.stack.setCurrentIndex(1)
+                self.update()
         anim.finished.connect(done)
         self.swipe_anim = anim
         anim.start()
@@ -2531,6 +2628,9 @@ class YuriUIWindow(QMainWindow):
         QApplication.instance().installEventFilter(self)
 
         self._migrate_base_apps()
+        saved_wp = str(self.state.get("custom_wallpaper", "") or "").strip()
+        if saved_wp:
+            self.canvas.set_custom_wallpaper(saved_wp)
         self.apply_theme()
         if hasattr(self, '_refresh_cc_styles'):
             self._refresh_cc_styles()
@@ -3768,56 +3868,229 @@ class YuriUIWindow(QMainWindow):
         self.apply_language()
 
     def build_setup_view(self):
-        self.setup_view.setStyleSheet("QFrame { background: #141824; color: #f3f6ff; } QLabel { background: transparent; color: #f3f6ff; }")
-        lay = QVBoxLayout(self.setup_view)
-        lay.setContentsMargins(28, 64, 28, 42)
-        lay.setSpacing(16)
+        self.setup_view.setStyleSheet(
+            "QFrame#SetupRoot { background: rgba(12, 16, 28, 0.86); color: #f3f6ff; }"
+            "QLabel { background: transparent; color: #f3f6ff; }"
+        )
+        self.setup_view.setObjectName("SetupRoot")
+        outer = QVBoxLayout(self.setup_view)
+        outer.setContentsMargins(20, 48, 20, 46)
+        outer.setSpacing(14)
 
+        card = QFrame()
+        card.setStyleSheet(
+            "QFrame { background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.20); border-radius: 26px; }"
+        )
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(18, 20, 18, 18)
+        cl.setSpacing(12)
+
+        badge = QLabel("YURI UI V3")
+        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        badge.setFixedHeight(26)
+        badge.setStyleSheet("background: rgba(56, 226, 199, 0.18); color: #38e2c7; border: 1px solid rgba(56, 226, 199, 0.45); border-radius: 13px; font-size: 11px; font-weight: bold; padding: 0 12px;")
+        cl.addWidget(badge, 0, Qt.AlignmentFlag.AlignHCenter)
+
+        self.setup_stack = QStackedWidget()
+        self.setup_stack.setStyleSheet("background: transparent; border: none;")
+        cl.addWidget(self.setup_stack, 1)
+
+        # Step 0: Welcome
+        p0 = QWidget(); p0.setStyleSheet("background: transparent;")
+        l0 = QVBoxLayout(p0); l0.setSpacing(12)
         hdr = QLabel("Добро пожаловать в YuriUI")
         hdr.setFont(QFont("Sans", 20, QFont.Weight.Bold))
+        hdr.setWordWrap(True)
         hdr.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setup_hdr_lbl = hdr
 
         desc = QLabel("")
         desc.setWordWrap(True)
         desc.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        desc.setStyleSheet("color: #9aa8cc; font-size: 13px;")
+        desc.setStyleSheet("color: #b6c2e2; font-size: 13px;")
         self.setup_desc_lbl = desc
+
+        l0.addStretch()
+        l0.addWidget(hdr)
+        l0.addWidget(desc)
+        for pill_txt in ("Liquid Glass UI + 60 FPS", "YuriStore + YFS Sandbox", "QEMU + Native Apps"):
+            pl = QLabel(pill_txt)
+            pl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            pl.setFixedHeight(34)
+            pl.setStyleSheet("background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.16); border-radius: 14px; color: #e2e8f0; font-size: 12px; font-weight: bold;")
+            l0.addWidget(pl)
+        l0.addStretch()
+        self.setup_stack.addWidget(p0)
+
+        # Step 1: Language & Theme
+        p1 = QWidget(); p1.setStyleSheet("background: transparent;")
+        l1 = QVBoxLayout(p1); l1.setSpacing(12)
+        self.setup_s1_lbl = QLabel("Язык и тема / Language & Theme")
+        self.setup_s1_lbl.setFont(QFont("Sans", 15, QFont.Weight.Bold))
+        self.setup_s1_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        l1.addStretch()
+        l1.addWidget(self.setup_s1_lbl)
 
         s_lang_row = QHBoxLayout()
         s_lang_row.setSpacing(8)
         self.lang_btns_setup = {}
         for l_code, l_name in SUPPORTED_LANGS:
             sb = QPushButton(l_name)
-            sb.setFixedHeight(40)
+            sb.setFixedHeight(42)
             sb.setCursor(Qt.CursorShape.PointingHandCursor)
             sb.clicked.connect(lambda _, lc=l_code: self.set_language(lc))
             s_lang_row.addWidget(sb)
             self.lang_btns_setup[l_code] = sb
+        l1.addLayout(s_lang_row)
 
         btn_theme = QPushButton("")
         btn_theme.setFixedHeight(48)
-        btn_theme.setStyleSheet("background: rgba(255,255,255,0.14); color: #fff; border-radius: 18px; font-weight: bold;")
+        btn_theme.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_theme.setStyleSheet("background: rgba(255,255,255,0.14); color: #fff; border-radius: 16px; font-weight: bold; border: 1px solid rgba(255,255,255,0.22);")
         btn_theme.clicked.connect(self.toggle_theme)
         self.setup_theme_btn = btn_theme
+        l1.addWidget(btn_theme)
+        l1.addStretch()
+        self.setup_stack.addWidget(p1)
+
+        # Step 2: Glass Style & Wallpaper
+        p2 = QWidget(); p2.setStyleSheet("background: transparent;")
+        l2 = QVBoxLayout(p2); l2.setSpacing(10)
+        self.setup_s2_lbl = QLabel("Стекло и обои / Glass & Wallpaper")
+        self.setup_s2_lbl.setFont(QFont("Sans", 15, QFont.Weight.Bold))
+        self.setup_s2_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        l2.addWidget(self.setup_s2_lbl)
+
+        gm_row = QHBoxLayout()
+        gm_row.setSpacing(6)
+        for gm_key, gm_name in (("liquid", "Liquid"), ("frozen", "Frozen"), ("soft", "Soft")):
+            gb = QPushButton(gm_name)
+            gb.setFixedHeight(36)
+            gb.setCursor(Qt.CursorShape.PointingHandCursor)
+            gb.setStyleSheet("background: rgba(255,255,255,0.14); color: #fff; border-radius: 12px; font-weight: bold; border: 1px solid rgba(255,255,255,0.20);")
+            gb.clicked.connect(lambda _, m=gm_key: self.set_glass_mode(m))
+            gm_row.addWidget(gb)
+        l2.addLayout(gm_row)
+
+        wp_grid = QGridLayout()
+        wp_grid.setSpacing(8)
+        builtin_dir = BASE_DIR / "wallpapers"
+        wps = sorted([p for p in builtin_dir.iterdir() if p.is_file()])[:6] if builtin_dir.exists() else []
+        def _pick_setup_wp(ps: str):
+            self.state["custom_wallpaper"] = ps
+            save_state(self.state)
+            self.canvas.set_custom_wallpaper(ps)
+
+        for idx, fp in enumerate(wps):
+            wb = QPushButton()
+            wb.setFixedSize(92, 112)
+            wb.setCursor(Qt.CursorShape.PointingHandCursor)
+            wb.setStyleSheet("background: rgba(255,255,255,0.08); border-radius: 12px; border: 1px solid rgba(255,255,255,0.20);")
+            tl = QLabel(wb)
+            tl.setGeometry(4, 4, 84, 104)
+            pm = QPixmap(str(fp))
+            if not pm.isNull():
+                tl.setPixmap(pm.scaled(84, 104, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation))
+            wb.clicked.connect(lambda _, ps=str(fp): _pick_setup_wp(ps))
+            wp_grid.addWidget(wb, idx // 3, idx % 3, Qt.AlignmentFlag.AlignCenter)
+        l2.addLayout(wp_grid)
+
+        btn_def_wp = QPushButton("Default Star Wallpaper")
+        btn_def_wp.setFixedHeight(34)
+        btn_def_wp.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_def_wp.setStyleSheet("background: rgba(255,255,255,0.12); color: #cbd5e1; border-radius: 12px; font-weight: bold;")
+        btn_def_wp.clicked.connect(lambda: _pick_setup_wp(""))
+        l2.addWidget(btn_def_wp)
+        self.setup_stack.addWidget(p2)
+
+        # Step 3: Security PIN & Finish
+        p3 = QWidget(); p3.setStyleSheet("background: transparent;")
+        l3 = QVBoxLayout(p3); l3.setSpacing(12)
+        self.setup_s3_lbl = QLabel("PIN-код (необязательно)")
+        self.setup_s3_lbl.setFont(QFont("Sans", 15, QFont.Weight.Bold))
+        self.setup_s3_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setup_pin_in = QLineEdit()
+        self.setup_pin_in.setPlaceholderText("4-6 digits (optional)")
+        self.setup_pin_in.setMaxLength(6)
+        self.setup_pin_in.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setup_pin_in.setFixedHeight(44)
+        self.setup_pin_in.setEchoMode(QLineEdit.EchoMode.Password)
+        self.setup_pin_in.setStyleSheet("background: rgba(255,255,255,0.12); color: #fff; border-radius: 14px; font-size: 16px; border: 1px solid rgba(255,255,255,0.22);")
 
         btn_finish = QPushButton("")
-        btn_finish.setFixedHeight(54)
-        btn_finish.setStyleSheet("background: #18bfa5; color: #071514; border-radius: 20px; font-weight: bold; font-size: 15px;")
-        btn_finish.clicked.connect(self.run_base_setup)
+        btn_finish.setFixedHeight(52)
+        btn_finish.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_finish.setStyleSheet("background: #18bfa5; color: #071514; border-radius: 18px; font-weight: bold; font-size: 15px;")
+        btn_finish.clicked.connect(self._finish_setup_wizard)
         self.setup_finish_btn = btn_finish
 
-        lay.addStretch()
-        lay.addWidget(hdr)
-        lay.addWidget(desc)
-        lay.addSpacing(10)
-        lay.addLayout(s_lang_row)
-        lay.addSpacing(6)
-        lay.addWidget(btn_theme)
-        lay.addWidget(btn_finish)
-        lay.addStretch()
+        l3.addStretch()
+        l3.addWidget(self.setup_s3_lbl)
+        l3.addWidget(self.setup_pin_in)
+        l3.addSpacing(8)
+        l3.addWidget(btn_finish)
+        l3.addStretch()
+        self.setup_stack.addWidget(p3)
+
+        # Navigation & Dots
+        nav = QHBoxLayout()
+        self.setup_prev_btn = QPushButton("<")
+        self.setup_prev_btn.setFixedSize(44, 38)
+        self.setup_prev_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setup_prev_btn.setStyleSheet("background: rgba(255,255,255,0.14); color: #fff; border-radius: 14px; font-weight: bold;")
+        self.setup_prev_btn.clicked.connect(lambda: self._setup_go(-1))
+
+        self.setup_dots = []
+        dots_row = QHBoxLayout()
+        dots_row.setSpacing(6)
+        for _ in range(4):
+            d = QLabel()
+            d.setFixedSize(18, 6)
+            dots_row.addWidget(d)
+            self.setup_dots.append(d)
+
+        self.setup_next_btn = QPushButton(">")
+        self.setup_next_btn.setFixedSize(44, 38)
+        self.setup_next_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setup_next_btn.setStyleSheet("background: #4c66f5; color: #fff; border-radius: 14px; font-weight: bold;")
+        self.setup_next_btn.clicked.connect(lambda: self._setup_go(1))
+
+        nav.addWidget(self.setup_prev_btn)
+        nav.addStretch()
+        nav.addLayout(dots_row)
+        nav.addStretch()
+        nav.addWidget(self.setup_next_btn)
+        cl.addLayout(nav)
+
+        outer.addWidget(card, 1)
+        self._setup_update_nav()
+
+    def _setup_go(self, delta: int):
+        idx = max(0, min(3, self.setup_stack.currentIndex() + delta))
+        self.setup_stack.setCurrentIndex(idx)
+        self._setup_update_nav()
+
+    def _setup_update_nav(self):
+        idx = self.setup_stack.currentIndex()
+        self.setup_prev_btn.setEnabled(idx > 0)
+        self.setup_next_btn.setVisible(idx < 3)
+        for i, d in enumerate(self.setup_dots):
+            if i == idx:
+                d.setFixedSize(26, 6)
+                d.setStyleSheet("background: #38e2c7; border-radius: 3px; border: none;")
+            else:
+                d.setFixedSize(10, 6)
+                d.setStyleSheet("background: rgba(255,255,255,0.28); border-radius: 3px; border: none;")
+
+    def _finish_setup_wizard(self):
+        pin = self.setup_pin_in.text().strip()
+        if pin.isdigit() and 4 <= len(pin) <= 6:
+            self.state["lock_pin"] = pin
+        self.run_base_setup()
 
     def open_setup_wizard(self):
+        self.setup_stack.setCurrentIndex(0)
+        self._setup_update_nav()
         self.setup_view.show()
         self.setup_view.raise_()
         self.status_bar.raise_()
