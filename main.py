@@ -65,7 +65,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.78"
+YURIUI_VERSION = "3.2.79"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -4545,15 +4545,16 @@ class YuriUIWindow(QMainWindow):
         ix = rect.center().x() - side // 2
         iy = rect.center().y() - side // 2
         lbl.setGeometry(ix, iy, side, side)
-        isz = max(24, int(side * 0.84))
-        lbl.setPixmap(
-            pm.scaled(isz, isz, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
-        )
+        lbl.setScaledContents(True)
+        if getattr(lbl, "_last_pm_id", None) != id(pm):
+            lbl.setPixmap(pm)
+            lbl._last_pm_id = id(pm)
         op.setOpacity(alpha)
-        lbl.show()
-        lbl.raise_()
-        self.status_bar.raise_()
-        self.gesture_pill.raise_()
+        if not lbl.isVisible():
+            lbl.show()
+            lbl.raise_()
+            self.status_bar.raise_()
+            self.gesture_pill.raise_()
 
     def _anim_dur(self, base_ms: int) -> int:
         spd = int(self.state.get("anim_speed", 1))
@@ -4646,12 +4647,12 @@ class YuriUIWindow(QMainWindow):
                 wi.move(0, 0)
                 wi.setVisible(i == 0)
             self.settings_stack.setCurrentIndex(0)
-            self.refresh_settings_apps()
-        if not catching:
+            QTimer.singleShot(10, self.refresh_settings_apps)
+        if not catching and view_name == "store":
             if self.last_store_items:
-                self._render_store_list()
-            elif view_name == "store":
-                self.fetch_github_store()
+                QTimer.singleShot(10, self._render_store_list)
+            else:
+                QTimer.singleShot(10, self.fetch_github_store)
 
         if catching:
             start_geo = target.geometry()
