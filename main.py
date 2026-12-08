@@ -67,7 +67,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.91"
+YURIUI_VERSION = "3.2.92"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -5458,21 +5458,37 @@ class YuriUIWindow(QMainWindow):
     def on_pill_start(self):
         if self.cc_open or self.nc_open or self.current_view == "home":
             self.drag_base_geo = None
+            self._drag_widget = None
             return
-        self._stop_view_anim(self.current_view)
+        vn = self.current_view
+        self._stop_view_anim(vn)
+        if self.home_anim is not None:
+            try:
+                self.home_anim.stop()
+            except Exception:
+                pass
+            self.home_anim = None
         cur = self._active_target_widget()
-        self.drag_base_geo = cur.geometry() if cur else None
+        card = self._get_snap_card(vn)
+        if card.isVisible():
+            self._drag_widget = card
+            self.drag_base_geo = card.geometry()
+            if cur is not None:
+                cur.hide()
+        else:
+            self._drag_widget = cur
+            self.drag_base_geo = cur.geometry() if cur else None
 
     def on_pill_move(self, dx: float, dy: float):
         if self.cc_open or self.nc_open or self.current_view == "home":
             return
-        cur = self._active_target_widget()
-        if not cur:
+        w = getattr(self, "_drag_widget", None) or self._active_target_widget()
+        if not w:
             return
-        base = self.drag_base_geo or cur.geometry()
-        cur.setMinimumSize(0, 0)
-        if cur.layout():
-            cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetNoConstraint)
+        base = self.drag_base_geo or w.geometry()
+        w.setMinimumSize(0, 0)
+        if w.layout():
+            w.layout().setSizeConstraint(w.layout().SizeConstraint.SetNoConstraint)
         progress = max(0.0, min(1.0, dy / 420.0))
         full_w, full_h = self.W, self.H
         min_w, min_h = int(full_w * 0.54), int(full_h * 0.54)
@@ -5484,10 +5500,15 @@ class YuriUIWindow(QMainWindow):
         cy = int(base.center().y() - dy * 0.38)
         nx = max(-40, min(self.W - nw + 40, cx - nw // 2))
         ny = max(42, min(self.H - 90, cy - nh // 2))
-        cur.setGeometry(nx, ny, nw, nh)
+        geo = QRect(nx, ny, nw, nh)
+        w.setGeometry(geo)
+        if isinstance(w, _AnimSnapCard):
+            self._sync_snap_card(self.current_view, geo)
 
     def on_pill_end(self, dx: float, dy: float, vel_y: float = 0.0, hold_ms: float = 0.0):
+        drag_w = getattr(self, "_drag_widget", None)
         self.drag_base_geo = None
+        self._drag_widget = None
         if self.recents_open:
             self.close_recents()
             return
@@ -5513,19 +5534,32 @@ class YuriUIWindow(QMainWindow):
             cur = self._active_target_widget()
             if not cur:
                 return
+            card = self._get_snap_card(vn)
+            w = drag_w if (drag_w is not None and drag_w.isVisible()) else (card if card.isVisible() else cur)
             self._stop_view_anim(vn)
             token = self.view_tokens.get(vn, 0)
             end_geo = QRect(0, 0, self.W, self.H)
-            anim = QPropertyAnimation(cur, b"geometry", self)
-            anim.setDuration(self._anim_dur(340))
-            anim.setStartValue(cur.geometry())
+            anim = QPropertyAnimation(w, b"geometry", self)
+            anim.setDuration(self._anim_dur(280))
+            anim.setStartValue(w.geometry())
             anim.setEndValue(end_geo)
             anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            if isinstance(w, _AnimSnapCard):
+                anim.valueChanged.connect(lambda val, v=vn: self._sync_snap_card(v, val))
 
             def on_spring_done():
                 if self.view_tokens.get(vn, 0) != token:
                     return
+                if isinstance(w, _AnimSnapCard):
+                    w.hide()
+                    w.app_pm = QPixmap()
+                    w.icon_pm = QPixmap()
+                    self._hide_icon_overlay(vn)
                 cur.setGeometry(end_geo)
+                cur.show()
+                cur.raise_()
+                self.status_bar.raise_()
+                self.gesture_pill.raise_()
                 if cur.layout():
                     cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetDefaultConstraint)
                     cur.layout().activate()
