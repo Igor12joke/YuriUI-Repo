@@ -1,22 +1,25 @@
 # YuriUI OS V3
 
-Mobile-style Linux/Windows shell built with **Python + PyQt6**, featuring HyperOS-inspired blur animations, a native `.ypkg` App Store (**YuriStore**), **YuriPay** wallet with anti-cheat protection, and **BytesFree** cloud gaming client.
+**Language / Язык / Мова:** [English](Guides/Language/EN/README.md) | [Русский](Guides/Language/RU/README.md) | [Українська](Guides/Language/UK/README.md)
 
-## Features
-- **HyperOS Launcher & Animations:** 4x5 swipeable pages, blurred Dock, Lock Screen (4-6 digit PIN + built-in On-Screen Keyboard), Control Center (Wi-Fi via `nmcli`, Bluetooth via `bluetoothctl`, Brightness, Volume, Theme, DND), Notification Center, and Recents app switcher with background persistence.
-- **Multilingual UI:** Full **RU / UK / EN** localization across the OS and YuriStore apps.
-- **YuriStore (`.ypkg`):** Native PyQt6 apps (Telegram, Music, Weather, Terminal, Paint, SysMon, 2048, Camera, Voice Recorder, Calendar, Converter, Tasks, Snake YP, PassGen, YP Catcher, BytesFree Cloud).
-- **YuriPay Wallet:** Transfers by ID, promo codes, daily bonus, transaction history, and HMAC-SHA256 anti-cheat verification.
-- **OTA Updates:** Built-in instant updates via GitHub API.
+**YuriUI OS V3** is an interactive mobile-style OS shell built with **Python + PyQt6**, featuring native `.ypkg` apps, the isolated **YFS** filesystem, **YuriStore**, **YuriPay**, and headless **QEMU** VM streaming.
 
-## Quick Start
+Repository: [Igor12joke/YuriUI-Repo](https://github.com/Igor12joke/YuriUI-Repo)
+
+---
+
+## Installation Guides
+
+| Language | Guide | Platforms Covered |
+| :--- | :--- | :--- |
+| **English** | [Guides/Language/EN/README.md](Guides/Language/EN/README.md) | Linux (Ready), Termux Non-Root / Windows / macOS / iOS (Soon) |
+| **Русский** | [Guides/Language/RU/README.md](Guides/Language/RU/README.md) | Linux (Готово), Termux Non-Root / Windows / macOS / iOS (Скоро) |
+| **Українська** | [Guides/Language/UK/README.md](Guides/Language/UK/README.md) | Linux (Готово), Termux Non-Root / Windows / macOS / iOS (Незабаром) |
+
+## Quick Start (Linux)
+
 ```bash
-pip install -r requirements.txt
+git clone https://github.com/Igor12joke/YuriUI-Repo.git
+cd YuriUI-Repo
 python main.py
 ```
-
-## Shortcuts & Gestures
-- `ESC` — Lock Screen
-- `+` / `-` — Volume HUD
-- Swipe down from status bar — Control Center / Notification Center
-- Swipe up from bottom pill — Home / Recents (hold ~0.3s)
