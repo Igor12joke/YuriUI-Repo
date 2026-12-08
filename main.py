@@ -67,7 +67,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "3.2.84"
+YURIUI_VERSION = "3.2.85"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -2072,6 +2072,208 @@ class LockScreenOverlay(QWidget):
         self.swipe_anim = anim
         anim.start()
 
+class _RecentsStackView(QWidget):
+    """iOS-style horizontal stacked card switcher with finger/mouse drag scrolling and swipe-up to close."""
+
+    def __init__(self, on_open, on_kill, empty_text_fn, parent=None):
+        super().__init__(parent)
+        self.on_open = on_open
+        self.on_kill = on_kill
+        self.empty_text_fn = empty_text_fn
+        self.cards = []
+        self._scroll_pos = 0.0
+        self._snap_anim = None
+        self._drag_mode = ""
+        self._press_pos = QPointF()
+        self._last_pos = QPointF()
+        self._press_scroll = 0.0
+        self._card_lift_y = 0.0
+        self._active_lift_idx = -1
+        self._hit_rects = []
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+
+    def get_scroll_pos(self) -> float:
+        return self._scroll_pos
+
+    def set_scroll_pos(self, v: float):
+        mx = max(0.0, float(len(self.cards) - 1))
+        self._scroll_pos = max(-0.35, min(mx + 0.35, float(v)))
+        self.update()
+
+    scrollPos = pyqtProperty(float, get_scroll_pos, set_scroll_pos)
+
+    def set_cards(self, cards: list):
+        self.cards = cards
+        mx = max(0.0, float(len(self.cards) - 1))
+        self._scroll_pos = max(0.0, min(mx, self._scroll_pos))
+        self._card_lift_y = 0.0
+        self._active_lift_idx = -1
+        self.update()
+
+    def _animate_scroll_to(self, target: float):
+        if self._snap_anim is not None:
+            try:
+                self._snap_anim.stop()
+            except Exception:
+                pass
+        mx = max(0.0, float(len(self.cards) - 1))
+        target = max(0.0, min(mx, float(target)))
+        a = QPropertyAnimation(self, b"scrollPos", self)
+        a.setDuration(260)
+        a.setStartValue(self._scroll_pos)
+        a.setEndValue(target)
+        a.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._snap_anim = a
+        a.start()
+
+    def wheelEvent(self, event):
+        if not self.cards:
+            return
+        delta = event.angleDelta().y() or event.angleDelta().x()
+        step = -1 if delta > 0 else 1
+        cur = round(self._scroll_pos)
+        self._animate_scroll_to(cur + step)
+        event.accept()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            if self._snap_anim is not None:
+                try:
+                    self._snap_anim.stop()
+                except Exception:
+                    pass
+            self._press_pos = event.position()
+            self._last_pos = event.position()
+            self._press_scroll = self._scroll_pos
+            self._drag_mode = ""
+            self._card_lift_y = 0.0
+            self._active_lift_idx = -1
+            for idx, crect, _ in reversed(self._hit_rects):
+                if crect.contains(event.position().toPoint()):
+                    self._active_lift_idx = idx
+                    break
+            event.accept()
+
+    def mouseMoveEvent(self, event):
+        if not (event.buttons() & Qt.MouseButton.LeftButton) or not self.cards:
+            return
+        dx = event.position().x() - self._press_pos.x()
+        dy = event.position().y() - self._press_pos.y()
+        if not self._drag_mode:
+            if abs(dx) > 8 or abs(dy) > 8:
+                if abs(dy) > abs(dx) * 1.25 and self._active_lift_idx >= 0 and dy < 0:
+                    self._drag_mode = "vert"
+                else:
+                    self._drag_mode = "horiz"
+        if self._drag_mode == "horiz":
+            self.set_scroll_pos(self._press_scroll - dx / 130.0)
+        elif self._drag_mode == "vert":
+            self._card_lift_y = min(0.0, dy)
+            self.update()
+        self._last_pos = event.position()
+        event.accept()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        dy = event.position().y() - self._press_pos.y()
+        if self._drag_mode == "vert" and self._active_lift_idx >= 0:
+            if dy < -65 and 0 <= self._active_lift_idx < len(self.cards):
+                vk = self.cards[self._active_lift_idx]["vkey"]
+                self._card_lift_y = 0.0
+                self._active_lift_idx = -1
+                self.on_kill(vk)
+                return
+            self._card_lift_y = 0.0
+            self._active_lift_idx = -1
+            self.update()
+            return
+        if self._drag_mode == "horiz":
+            self._animate_scroll_to(round(self._scroll_pos))
+            return
+        pt = event.position().toPoint()
+        for idx, crect, xrect in reversed(self._hit_rects):
+            if xrect.contains(pt):
+                self.on_kill(self.cards[idx]["vkey"])
+                return
+            if crect.contains(pt):
+                c = self.cards[idx]
+                self.on_open(c["vkey"], c["info"], c["btn"])
+                return
+        event.accept()
+
+    def paintEvent(self, event):
+        w, h = self.width(), self.height()
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        self._hit_rects = []
+        if not self.cards:
+            p.setPen(QColor(255, 255, 255, 190))
+            p.setFont(QFont("Sans", 13))
+            p.drawText(QRect(0, 0, w, h), Qt.AlignmentFlag.AlignCenter, self.empty_text_fn())
+            p.end()
+            return
+
+        base_cw = min(int(w * 0.68), 252)
+        base_ch = min(int(h * 0.78), 430)
+        order = sorted(range(len(self.cards)), key=lambda i: abs(i - self._scroll_pos), reverse=True)
+        for idx in order:
+            off = idx - self._scroll_pos
+            if abs(off) > 2.6:
+                continue
+            scale = max(0.74, 1.0 - abs(off) * 0.10)
+            cw = int(base_cw * scale)
+            ch = int(base_ch * scale)
+            cx = int(w * 0.50 + off * (base_cw * 0.36))
+            cy = int(h * 0.53)
+            if idx == self._active_lift_idx and self._card_lift_y < 0:
+                cy += int(self._card_lift_y)
+            rx = cx - cw // 2
+            ry = cy - ch // 2
+            alpha = max(0.32, 1.0 - abs(off) * 0.24)
+            if idx == self._active_lift_idx and self._card_lift_y < 0:
+                alpha *= max(0.25, 1.0 + self._card_lift_y / 180.0)
+
+            p.save()
+            p.setOpacity(alpha)
+            card = self.cards[idx]
+
+            hdr_y = ry - 32
+            if not card["icon_pm"].isNull():
+                p.drawPixmap(QRect(rx + 2, hdr_y, 24, 24), card["icon_pm"])
+            p.setPen(QColor("#f3f6ff"))
+            p.setFont(QFont("Sans", 11, QFont.Weight.Bold))
+            p.drawText(QRect(rx + 32, hdr_y, cw - 60, 24), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, card["title"])
+
+            x_rect = QRect(rx + cw - 24, hdr_y + 1, 22, 22)
+            p.setBrush(QColor(224, 49, 90, 220))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.drawEllipse(x_rect)
+            p.setPen(QPen(QColor("#ffffff"), 1.6))
+            p.drawLine(x_rect.left() + 6, x_rect.top() + 6, x_rect.right() - 6, x_rect.bottom() - 6)
+            p.drawLine(x_rect.right() - 6, x_rect.top() + 6, x_rect.left() + 6, x_rect.bottom() - 6)
+
+            crect = QRect(rx, ry, cw, ch)
+            path = QPainterPath()
+            path.addRoundedRect(QRectF(crect), 20.0, 20.0)
+            p.save()
+            p.setClipPath(path)
+            snap = card["snap_pm"]
+            if snap is not None and not snap.isNull():
+                p.drawPixmap(crect, snap)
+            else:
+                p.fillRect(crect, QColor(18, 22, 34))
+                if not card["icon_pm"].isNull():
+                    p.drawPixmap(QRect(cx - 28, cy - 28, 56, 56), card["icon_pm"])
+            p.restore()
+            p.setPen(QPen(QColor(56, 226, 199, 190) if card["is_bg"] else QColor(255, 255, 255, 110), 1.6))
+            p.drawPath(path)
+            p.restore()
+            self._hit_rects.append((idx, crect, x_rect))
+        p.end()
+
+
 class _AnimSnapCard(QWidget):
     """Lightweight 60-FPS GPU/Painter proxy card so child layouts never thrash during open/close."""
 
@@ -2152,20 +2354,23 @@ class YuriUIWindow(QMainWindow):
         self.build_home_view()
 
         # App Views with explicit solid/glass backgrounds so apps never lose background!
+        self._built_views = set()
+        self.app_lru = []
+        self._save_timer = QTimer(self)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.timeout.connect(lambda: save_state(self.state))
+
         self.wallet_view = QFrame(self.canvas)
         self.wallet_view.setGeometry(0, 0, self.W, self.H)
         self.wallet_view.hide()
-        self.build_wallet_view()
 
         self.store_view = QFrame(self.canvas)
         self.store_view.setGeometry(0, 0, self.W, self.H)
         self.store_view.hide()
-        self.build_store_view()
 
         self.settings_view = QFrame(self.canvas)
         self.settings_view.setGeometry(0, 0, self.W, self.H)
         self.settings_view.hide()
-        self.build_settings_view()
 
         self.app_view = QFrame(self.canvas)
         self.app_view.setGeometry(0, 0, self.W, self.H)
@@ -2400,10 +2605,35 @@ class YuriUIWindow(QMainWindow):
         save_state(self.state)
         self.apply_language()
 
+    def _schedule_save(self, delay_ms: int = 280):
+        if hasattr(self, "_save_timer"):
+            self._save_timer.start(delay_ms)
+        else:
+            save_state(self.state)
+
+    def _ensure_view_built(self, view_name: str):
+        if not hasattr(self, "_built_views"):
+            self._built_views = set()
+        if view_name in self._built_views:
+            return
+        if view_name == "wallet":
+            self.build_wallet_view()
+            self._built_views.add("wallet")
+            self.apply_language()
+        elif view_name == "store":
+            self.build_store_view()
+            self._built_views.add("store")
+            self.apply_language()
+        elif view_name == "settings":
+            self.build_settings_view()
+            self._built_views.add("settings")
+            self.apply_language()
+            self._apply_glass_mode()
+
     def apply_language(self):
         lang = self.state.get("lang", "ru")
         # Language buttons highlight (Settings + Setup)
-        for code_k, btn in self.lang_btns_settings.items():
+        for code_k, btn in getattr(self, 'lang_btns_settings', {}).items():
             active = (code_k == lang)
             btn.setStyleSheet(
                 "background: #4c66f5; color: #fff; border-radius: 14px; font-weight: bold;"
@@ -2418,37 +2648,38 @@ class YuriUIWindow(QMainWindow):
                 "background: rgba(255,255,255,0.14); color: #fff; border-radius: 14px; font-weight: bold;"
             )
 
-        # Settings Home & Subpages
-        self.set_home_hdr.setText(self.tr("set_title"))
-        menu_keys = ["set_about", "set_langs", "set_apps", "set_home", "set_display", "set_cc", "set_lock"]
-        for btn, k in zip(self.set_menu_btns, menu_keys):
-            btn.setText(f"  {self.tr(k)}")
-        for b_back in self.set_back_btns:
-            b_back.setText(self.tr("set_back"))
-        for lbl, k in zip(self.set_sub_hdrs, menu_keys):
-            lbl.setText(self.tr(k))
-
-        self._refresh_ota_button()
-
-        self.lang_title_lbl.setText(self.tr("lang_label"))
-        self.btn_clock.setText(
-            f"{self.tr('clock_prefix')}: " + (self.tr("clock_24") if self.state.get("clock_24h", True) else self.tr("clock_12"))
-        )
         theme_val = self.tr("theme_dark") if self.state.get("dark_theme", False) else self.tr("theme_light")
-        self.btn_theme.setText(f"{self.tr('theme_prefix')}: {theme_val}")
-        self.btn_wp_pick.setText(self.tr("wp_pick"))
-        self.btn_wp_reset.setText(self.tr("wp_reset"))
-        self.btn_rerun_setup.setText(self.tr("rerun_setup"))
+        # Settings Home & Subpages
+        if "settings" in getattr(self, "_built_views", set()):
+            self.set_home_hdr.setText(self.tr("set_title"))
+            menu_keys = ["set_about", "set_langs", "set_apps", "set_home", "set_display", "set_cc", "set_lock"]
+            for btn, k in zip(self.set_menu_btns, menu_keys):
+                btn.setText(f"  {self.tr(k)}")
+            for b_back in self.set_back_btns:
+                b_back.setText(self.tr("set_back"))
+            for lbl, k in zip(self.set_sub_hdrs, menu_keys):
+                lbl.setText(self.tr(k))
 
-        lk_on = self.state.get("lock_screen_enabled", True)
-        self.btn_lock_toggle.setText(self.tr("lock_toggle", val=self.tr("lock_on") if lk_on else self.tr("lock_off")))
-        lk_center = self.state.get("lock_clock_style", "center") == "center"
-        self.btn_lock_style.setText(self.tr("lock_style", val=self.tr("lock_center") if lk_center else self.tr("lock_top")))
-        self.pin_title_lbl.setText(self.tr("pin_title"))
-        osk_on = self.state.get("osk_enabled", True)
-        self.btn_osk_toggle.setText(self.tr("kbd_toggle", val=self.tr("lock_on") if osk_on else self.tr("lock_off")))
-        self.btn_pin_save.setText(self.tr("pin_set"))
-        self.btn_pin_clear.setText(self.tr("pin_clear"))
+            self._refresh_ota_button()
+
+            self.lang_title_lbl.setText(self.tr("lang_label"))
+            self.btn_clock.setText(
+                f"{self.tr('clock_prefix')}: " + (self.tr("clock_24") if self.state.get("clock_24h", True) else self.tr("clock_12"))
+            )
+            self.btn_theme.setText(f"{self.tr('theme_prefix')}: {theme_val}")
+            self.btn_wp_pick.setText(self.tr("wp_pick"))
+            self.btn_wp_reset.setText(self.tr("wp_reset"))
+            self.btn_rerun_setup.setText(self.tr("rerun_setup"))
+
+            lk_on = self.state.get("lock_screen_enabled", True)
+            self.btn_lock_toggle.setText(self.tr("lock_toggle", val=self.tr("lock_on") if lk_on else self.tr("lock_off")))
+            lk_center = self.state.get("lock_clock_style", "center") == "center"
+            self.btn_lock_style.setText(self.tr("lock_style", val=self.tr("lock_center") if lk_center else self.tr("lock_top")))
+            self.pin_title_lbl.setText(self.tr("pin_title"))
+            osk_on = self.state.get("osk_enabled", True)
+            self.btn_osk_toggle.setText(self.tr("kbd_toggle", val=self.tr("lock_on") if osk_on else self.tr("lock_off")))
+            self.btn_pin_save.setText(self.tr("pin_set"))
+            self.btn_pin_clear.setText(self.tr("pin_clear"))
 
         # Setup Wizard
         self.setup_hdr_lbl.setText(self.tr("setup_welcome"))
@@ -2457,11 +2688,12 @@ class YuriUIWindow(QMainWindow):
         self.setup_finish_btn.setText(self.tr("setup_finish"))
 
         # Store
-        self.store_refresh_btn.setText(self.tr("store_refresh"))
-        if self.last_store_items:
-            self._render_store_list()
-        else:
-            self.store_status_lbl.setText(self.tr("store_official"))
+        if "store" in getattr(self, "_built_views", set()):
+            self.store_refresh_btn.setText(self.tr("store_refresh"))
+            if self.last_store_items:
+                self._render_store_list()
+            else:
+                self.store_status_lbl.setText(self.tr("store_official"))
 
         # Wallet & Control Center & Settings Apps
         self.refresh_wallet()
@@ -2600,6 +2832,15 @@ class YuriUIWindow(QMainWindow):
         lay.addWidget(scroll, 1)
 
     def fetch_github_store(self):
+        cache_f = DATA_DIR / "store_cache.json"
+        if cache_f.exists() and not self.last_store_items:
+            try:
+                cached = json.loads(cache_f.read_text(encoding="utf-8"))
+                if isinstance(cached, list) and cached:
+                    self.last_store_items = cached
+                    self._render_store_list()
+            except Exception:
+                pass
         self.store_status_lbl.setText(self.tr("store_loading"))
         worker = GitHubCatalogWorker(STORE_GITHUB_REPO)
         worker.finished_catalog.connect(self.on_store_catalog_loaded)
@@ -2608,10 +2849,19 @@ class YuriUIWindow(QMainWindow):
         worker.start()
 
     def on_store_catalog_loaded(self, items: list, err: str):
-        self.last_store_items = items or []
+        if items:
+            self.last_store_items = items
+            try:
+                (DATA_DIR / "store_cache.json").write_text(json.dumps(items, ensure_ascii=False), encoding="utf-8")
+            except Exception:
+                pass
+        elif not self.last_store_items:
+            self.last_store_items = []
         self._render_store_list(err)
 
     def _render_store_list(self, err: str = ""):
+        if 'store' not in getattr(self, '_built_views', set()):
+            return
         while self.store_list_layout.count():
             it = self.store_list_layout.takeAt(0)
             if it.widget():
@@ -3462,6 +3712,8 @@ class YuriUIWindow(QMainWindow):
         grp.start()
 
     def _refresh_ota_button(self):
+        if 'settings' not in getattr(self, '_built_views', set()):
+            return
         if self.pending_ota_url:
             self.btn_ota_action.setText(self.tr("ota_btn_update"))
             self.btn_ota_action.setStyleSheet(
@@ -3622,24 +3874,13 @@ class YuriUIWindow(QMainWindow):
         top.addWidget(self.rec_clear_btn)
         lay.addLayout(top)
 
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
-        scroll.viewport().setAutoFillBackground(False)
-        scroll.viewport().setStyleSheet("background: transparent;")
-        host = QWidget()
-        host.setAutoFillBackground(False)
-        host.setStyleSheet("background: transparent;")
-        self.rec_list_lay = QGridLayout(host)
-        self.rec_list_lay.setContentsMargins(2, 2, 2, 2)
-        self.rec_list_lay.setSpacing(10)
-        self.rec_list_lay.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        self.rec_list_lay.setColumnStretch(0, 1)
-        self.rec_list_lay.setColumnStretch(1, 1)
-        scroll.setWidget(host)
-        lay.addWidget(scroll, 1)
+        self.rec_stack = _RecentsStackView(
+            self._open_from_recents,
+            self.kill_app_instance,
+            lambda: self.tr("rec_empty"),
+            self.rec_panel,
+        )
+        lay.addWidget(self.rec_stack, 1)
 
     def _is_app_bg_active(self, container) -> bool:
         nw = getattr(container, "_yuri_native_widget", None)
@@ -3662,83 +3903,28 @@ class YuriUIWindow(QMainWindow):
         return False
 
     def refresh_recents(self):
-        while self.rec_list_lay.count():
-            it = self.rec_list_lay.takeAt(0)
-            if it.widget():
-                it.widget().deleteLater()
-
         keys = list(self.app_views.keys())
         self.rec_title_lbl.setText(f"{self.tr('rec_title')} ({len(keys)})" if keys else self.tr("rec_title"))
-        if not keys:
-            empty = QLabel(self.tr("rec_empty"))
-            empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            empty.setStyleSheet("color: rgba(255,255,255,0.75); font-size: 13px; padding: 48px 0; background: transparent;")
-            self.rec_list_lay.addWidget(empty, 0, 0, 1, 2)
-            return
-
-        card_w = max(140, (self.W - 60) // 2)
-        prev_h = int(card_w * 1.15)
-        for idx, vkey in enumerate(reversed(keys)):
+        cards = []
+        for vkey in reversed(keys):
             container = self.app_views.get(vkey)
             meta = self.app_meta.get(vkey, {})
             if container is None:
                 continue
             app_info = meta.get("info", {"name": vkey})
-            title = self.display_app_name(app_info)
-            is_bg = self._is_app_bg_active(container)
-
-            card = QFrame()
-            card.setFixedWidth(card_w)
-            card.setStyleSheet("background: rgba(18,22,34,0.82); border-radius: 20px; border: 1px solid rgba(255,255,255,0.18);")
-            c_lay = QVBoxLayout(card)
-            c_lay.setContentsMargins(8, 8, 8, 8)
-            c_lay.setSpacing(6)
-
-            hdr = QHBoxLayout()
-            hdr.setSpacing(6)
-            ic_lbl = QLabel()
-            ic_lbl.setFixedSize(24, 24)
             ic_path = app_info.get("icon", "")
-            if ic_path and os.path.exists(ic_path):
-                ic_lbl.setPixmap(QIcon(ic_path).pixmap(24, 24))
-            ic_lbl.setStyleSheet("background: transparent; border: none;")
-
-            t_lbl = QLabel(title)
-            t_lbl.setStyleSheet("color: #f3f6ff; font-size: 12px; font-weight: bold; background: transparent; border: none;")
-
-            b_kill = QPushButton("x")
-            b_kill.setFixedSize(22, 22)
-            b_kill.setCursor(Qt.CursorShape.PointingHandCursor)
-            b_kill.setStyleSheet("background: rgba(224,49,90,0.88); color: #fff; border-radius: 11px; font-weight: bold; font-size: 11px; border: none;")
-            b_kill.clicked.connect(lambda _, vk=vkey: self.kill_app_instance(vk))
-
-            hdr.addWidget(ic_lbl)
-            hdr.addWidget(t_lbl, 1)
-            hdr.addWidget(b_kill)
-            c_lay.addLayout(hdr)
-
-            # Live preview thumbnail button (tap card to resume!)
-            prev_btn = QPushButton()
-            prev_btn.setFixedSize(card_w - 16, prev_h)
-            prev_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            prev_btn.setStyleSheet("background: rgba(12,15,24,0.9); border-radius: 14px; border: 1px solid rgba(255,255,255,0.10);")
-            snap = self.app_previews.get(vkey)
-            if snap is not None and not snap.isNull():
-                prev_btn.setIcon(QIcon(snap))
-                prev_btn.setIconSize(QSize(card_w - 20, prev_h - 4))
-            elif ic_path and os.path.exists(ic_path):
-                prev_btn.setIcon(QIcon(ic_path))
-                prev_btn.setIconSize(QSize(56, 56))
-            prev_btn.clicked.connect(lambda _, vk=vkey, ai=app_info, sw=meta.get("btn"): self._open_from_recents(vk, ai, sw))
-            c_lay.addWidget(prev_btn)
-
-            if is_bg:
-                bg_lbl = QLabel(self.tr("rec_bg"))
-                bg_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                bg_lbl.setStyleSheet("background: rgba(24,191,165,0.22); color: #38e2c7; border-radius: 8px; font-size: 10px; font-weight: bold; padding: 2px 6px; border: none;")
-                c_lay.addWidget(bg_lbl)
-
-            self.rec_list_lay.addWidget(card, idx // 2, idx % 2)
+            ic_pm = QIcon(ic_path).pixmap(48, 48) if (ic_path and os.path.exists(ic_path)) else QPixmap()
+            cards.append({
+                "vkey": vkey,
+                "title": self.display_app_name(app_info),
+                "icon_pm": ic_pm,
+                "snap_pm": self.app_previews.get(vkey),
+                "is_bg": self._is_app_bg_active(container),
+                "info": app_info,
+                "btn": meta.get("btn"),
+            })
+        if hasattr(self, "rec_stack"):
+            self.rec_stack.set_cards(cards)
 
     def _open_from_recents(self, vkey: str, app_info: dict, source_widget):
         self.close_recents()
@@ -3753,6 +3939,8 @@ class YuriUIWindow(QMainWindow):
             except RuntimeError:
                 pass
         self._hide_icon_overlay(vkey)
+        if hasattr(self, 'app_lru') and vkey in self.app_lru:
+            self.app_lru.remove(vkey)
         container = self.app_views.pop(vkey, None)
         self.app_meta.pop(vkey, None)
         self.app_previews.pop(vkey, None)
@@ -4435,7 +4623,7 @@ class YuriUIWindow(QMainWindow):
 
     def set_brightness_val(self, val: int):
         self.state["brightness"] = int(val)
-        save_state(self.state)
+        self._schedule_save()
         self.apply_brightness()
 
     def apply_brightness(self):
@@ -4450,7 +4638,7 @@ class YuriUIWindow(QMainWindow):
 
     def set_volume_val(self, val: int):
         self.state["volume"] = max(0, min(100, int(val)))
-        save_state(self.state)
+        self._schedule_save()
 
     def _battery_origin_rect(self) -> QRect:
         pos = self.bat_lbl.mapTo(self.canvas, QPoint(0, 0))
@@ -4683,7 +4871,45 @@ class YuriUIWindow(QMainWindow):
         card.radius = 22.0 - 6.0 * t
         card.update()
 
+    def _pause_bg_timers(self, container):
+        nw = getattr(container, "_yuri_native_widget", None)
+        if nw is None or self._is_app_bg_active(container):
+            return
+        paused = []
+        for t in nw.findChildren(QTimer):
+            try:
+                if t.isActive():
+                    paused.append((t, t.interval()))
+                    t.stop()
+            except Exception:
+                pass
+        if paused:
+            nw._yuri_paused_timers = paused
+
+    def _resume_bg_timers(self, container):
+        nw = getattr(container, "_yuri_native_widget", None)
+        if nw is None:
+            return
+        for t, iv in getattr(nw, "_yuri_paused_timers", []):
+            try:
+                t.start(iv)
+            except Exception:
+                pass
+        nw._yuri_paused_timers = []
+
+    def _touch_app_lru(self, vkey: str):
+        if not vkey.startswith("app:"):
+            return
+        if vkey in self.app_lru:
+            self.app_lru.remove(vkey)
+        self.app_lru.append(vkey)
+        while len(self.app_lru) > 3:
+            oldest = self.app_lru.pop(0)
+            if oldest != vkey and oldest in self.app_views:
+                self.kill_app_instance(oldest)
+
     def animate_to_view(self, view_name: str, source_widget: QWidget | None = None, app_id: str = "", from_cc: bool = False, close_widget: QWidget | None = None):
+        self._ensure_view_built(view_name)
         if not from_cc:
             if self.cc_open:
                 self.close_cc()
@@ -4823,6 +5049,8 @@ class YuriUIWindow(QMainWindow):
             self._hide_icon_overlay(view_name)
             target.setGeometry(end_geo)
             target.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+            self._resume_bg_timers(target)
+            self._touch_app_lru(view_name)
             target.show()
             target.raise_()
             self.status_bar.raise_()
@@ -4961,6 +5189,7 @@ class YuriUIWindow(QMainWindow):
         card.icon_pm = pm_ic if (pm_ic is not None and not pm_ic.isNull()) else QPixmap()
 
         cur.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+        self._pause_bg_timers(cur)
         cur.hide()
 
         origin = self.view_origins.get(vn, self.last_origin_rect)
@@ -5117,7 +5346,7 @@ class YuriUIWindow(QMainWindow):
     def adjust_volume(self, delta: int):
         vol = max(0, min(100, int(self.state.get("volume", 70)) + delta))
         self.state["volume"] = vol
-        save_state(self.state)
+        self._schedule_save()
         self.vol_hud.show()
         self.vol_hud.raise_()
         self.vol_hud.set_volume(vol)
@@ -5420,6 +5649,8 @@ class YuriUIWindow(QMainWindow):
         self.store_status_lbl.setStyleSheet(f"color: {fg}; font-size: 12px; background: transparent;")
 
     def refresh_wallet(self):
+        if 'wallet' not in getattr(self, '_built_views', set()):
+            return
         self.wallet_bal_lbl.setText(self.tr("wallet_balance", bal=self.state["balance"]))
         if hasattr(self, 'home_widget_bal'):
             self.home_widget_bal.setText(f"{self.state['balance']} YP")
@@ -5596,6 +5827,8 @@ class YuriUIWindow(QMainWindow):
         self.apps_pager.set_pages(pages)
 
     def refresh_settings_apps(self):
+        if 'settings' not in getattr(self, '_built_views', set()):
+            return
         while self.settings_apps_box.count():
             it = self.settings_apps_box.takeAt(0)
             if it.widget():
@@ -5689,6 +5922,9 @@ class YuriUIWindow(QMainWindow):
         self.animate_to_view(vkey, source_widget, app_id=aid)
 
     def closeEvent(self, event):
+        if hasattr(self, "_save_timer") and self._save_timer.isActive():
+            self._save_timer.stop()
+            save_state(self.state)
         for vk in list(self.app_views.keys()):
             try:
                 self.kill_app_instance(vk)

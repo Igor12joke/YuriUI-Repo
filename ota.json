@@ -1,6 +1,6 @@
 {
-  "version": "3.2.84",
+  "version": "3.2.85",
   "changelog": "Ремикс интерфейса Файлов (стеклянные карточки YFS), скачивание из Браузера в YFS/Downloads и Музыка только из YFS/Music",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "Memory-capped Chromium flags (~100-140MB), 8MB HTTP cache cap, clean WebEngine unload, and 35MB Lite Browser mode."
+  "notes": "iOS Stacked Recents with touch drag, debounce state saves, lazy views, auto-pause bg apps, 3-app LRU limit, WebP wallpapers & store cache."
 }
