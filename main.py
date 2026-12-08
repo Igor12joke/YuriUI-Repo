@@ -2763,6 +2763,10 @@ class YuriUIWindow(QMainWindow):
             for lbl, k in zip(self.set_sub_hdrs, menu_keys):
                 lbl.setText(self.tr(k))
 
+            if hasattr(self, "ota_back_btn"):
+                self.ota_back_btn.setText(self.tr("set_back"))
+            if hasattr(self, "ota_hdr_lbl"):
+                self.ota_hdr_lbl.setText({"ru": "Обновление ПО", "uk": "Оновлення ПЗ", "en": "Software Update"}.get(lang, "Software Update"))
             self._refresh_ota_button()
 
             self.lang_title_lbl.setText(self.tr("lang_label"))
@@ -3398,6 +3402,26 @@ class YuriUIWindow(QMainWindow):
         save_state(self.state)
         self.refresh_wallet()
 
+    def _make_settings_icon(self, key: str) -> QIcon:
+        svgs = {
+            "set_about": ('#0ea5e9', '<circle cx="12" cy="12" r="9" fill="none" stroke="#fff" stroke-width="2"/><line x1="12" y1="11" x2="12" y2="16" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="7.5" r="1.2" fill="#fff"/>'),
+            "set_langs": ('#14b8a6', '<circle cx="12" cy="12" r="9" fill="none" stroke="#fff" stroke-width="2"/><ellipse cx="12" cy="12" rx="4" ry="9" fill="none" stroke="#fff" stroke-width="1.6"/><line x1="3" y1="12" x2="21" y2="12" stroke="#fff" stroke-width="1.6"/>'),
+            "set_apps": ('#6366f1', '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8" fill="#fff"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8" fill="#fff"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8" fill="#fff"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8" fill="#fff"/>'),
+            "set_home": ('#f59e0b', '<path d="M4 11L12 4l8 7v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>'),
+            "set_display": ('#ec4899', '<circle cx="12" cy="12" r="4.2" fill="#fff"/><line x1="12" y1="3" x2="12" y2="5.5" stroke="#fff" stroke-width="2" stroke-linecap="round"/><line x1="12" y1="18.5" x2="12" y2="21" stroke="#fff" stroke-width="2" stroke-linecap="round"/><line x1="3" y1="12" x2="5.5" y2="12" stroke="#fff" stroke-width="2" stroke-linecap="round"/><line x1="18.5" y1="12" x2="21" y2="12" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'),
+            "set_cc": ('#10b981', '<line x1="4" y1="8" x2="20" y2="8" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="8" r="2.5" fill="#fff"/><line x1="4" y1="16" x2="20" y2="16" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="16" r="2.5" fill="#fff"/>'),
+            "set_lock": ('#f43f5e', '<rect x="5" y="11" width="14" height="9" rx="2.5" fill="none" stroke="#fff" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="#fff" stroke-width="2"/>'),
+        }
+        col, body = svgs.get(key, ('#4c66f5', '<circle cx="12" cy="12" r="6" fill="#fff"/>'))
+        svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="7" fill="{col}"/>{body}</svg>'
+        pm = QPixmap(28, 28)
+        pm.fill(Qt.GlobalColor.transparent)
+        r = QSvgRenderer(svg.encode("utf-8"))
+        p = QPainter(pm)
+        r.render(p)
+        p.end()
+        return QIcon(pm)
+
     def _make_settings_subpage(self, title_key: str):
         page = QWidget()
         p_lay = QVBoxLayout(page)
@@ -3456,6 +3480,8 @@ class YuriUIWindow(QMainWindow):
         ]
         for idx, key in menu_items:
             row_btn = QPushButton(f"  {key}")
+            row_btn.setIcon(self._make_settings_icon(key))
+            row_btn.setIconSize(QSize(28, 28))
             row_btn.setFixedHeight(58)
             row_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             row_btn.setStyleSheet(
@@ -3468,14 +3494,36 @@ class YuriUIWindow(QMainWindow):
         h_lay.addStretch()
         self.settings_stack.addWidget(home_page)
 
-        # === Page 1: About (Big YuriUI Title + 5 Filled Spec Cards + 1 bottom button) ===
+        # === Page 1: About (150x100 YuriUI Plaque -> Page 8 OTA + 5 Spec Cards) ===
         p_about, ab_lay = self._make_settings_subpage("set_about")
-        ab_lay.addSpacing(4)
+        ab_lay.addSpacing(6)
 
-        big_title = QLabel("YuriUI")
-        big_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        big_title.setStyleSheet("font-size: 42px; font-weight: bold; color: #ff6b57; background: transparent; padding: 6px 0;")
-        ab_lay.addWidget(big_title)
+        self.about_yuri_plaque = QPushButton()
+        self.about_yuri_plaque.setFixedSize(150, 100)
+        self.about_yuri_plaque.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.about_yuri_plaque.setStyleSheet(
+            "QPushButton { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 rgba(76, 102, 245, 0.90), stop:1 rgba(56, 226, 199, 0.84));"
+            "border: 1.5px solid rgba(255,255,255,0.45); border-radius: 26px; }"
+            "QPushButton:hover { border: 2px solid #ffffff; }"
+        )
+        pl_lay = QVBoxLayout(self.about_yuri_plaque)
+        pl_lay.setContentsMargins(8, 12, 8, 10)
+        pl_lay.setSpacing(2)
+        pl_title = QLabel("YuriUI")
+        pl_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        pl_title.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        pl_title.setStyleSheet("font-size: 28px; font-weight: bold; color: #ffffff; background: transparent; letter-spacing: 1px;")
+        pl_ver = QLabel(f"v{YURIUI_VERSION}")
+        pl_ver.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        pl_ver.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        pl_ver.setStyleSheet("font-size: 11px; font-weight: bold; color: rgba(255,255,255,0.90); background: rgba(0,0,0,0.20); border-radius: 8px; padding: 2px 8px;")
+        pl_lay.addStretch()
+        pl_lay.addWidget(pl_title)
+        pl_lay.addWidget(pl_ver, 0, Qt.AlignmentFlag.AlignHCenter)
+        pl_lay.addStretch()
+        self.about_yuri_plaque.clicked.connect(self._open_ota_subpage)
+        ab_lay.addWidget(self.about_yuri_plaque, 0, Qt.AlignmentFlag.AlignHCenter)
+        ab_lay.addSpacing(6)
 
         specs = get_system_specs(BASE_DIR)
         spec_rows = [
@@ -3487,7 +3535,7 @@ class YuriUIWindow(QMainWindow):
         ]
         for s_lbl, s_val in spec_rows:
             card = QFrame()
-            card.setFixedHeight(44)
+            card.setFixedHeight(46)
             card.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 15px;")
             c_lay = QHBoxLayout(card)
             c_lay.setContentsMargins(14, 0, 14, 0)
@@ -3499,19 +3547,7 @@ class YuriUIWindow(QMainWindow):
             c_lay.addWidget(k_w)
             c_lay.addWidget(v_w, 1)
             ab_lay.addWidget(card)
-
-        self.ota_status_lbl = QLabel("")
-        self.ota_status_lbl.setWordWrap(True)
-        self.ota_status_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.ota_status_lbl.setStyleSheet("font-size: 12px; background: transparent; padding: 4px;")
-        ab_lay.addWidget(self.ota_status_lbl)
         ab_lay.addStretch()
-
-        self.btn_ota_action = QPushButton("Проверить обновления")
-        self.btn_ota_action.setFixedHeight(54)
-        self.btn_ota_action.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_ota_action.clicked.connect(self._on_ota_action_clicked)
-        ab_lay.addWidget(self.btn_ota_action)
         self.settings_stack.addWidget(p_about)
 
         # === Page 2: Languages ===
@@ -3721,7 +3757,67 @@ class YuriUIWindow(QMainWindow):
         lk_lay.addStretch()
         self.settings_stack.addWidget(p_lock)
 
+        # === Page 8: Stylish Software Update Page ===
+        p_ota = QWidget()
+        ota_lay = QVBoxLayout(p_ota)
+        ota_lay.setContentsMargins(0, 0, 0, 0)
+        ota_lay.setSpacing(12)
+
+        ota_top = QHBoxLayout()
+        self.ota_back_btn = QPushButton("<")
+        self.ota_back_btn.setFixedHeight(34)
+        self.ota_back_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.ota_back_btn.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 17px; padding: 0 14px; font-weight: bold;")
+        self.ota_back_btn.clicked.connect(lambda: self._open_settings_page(1))
+        self.ota_hdr_lbl = QLabel("YuriUI Updates")
+        self.ota_hdr_lbl.setFont(QFont("Sans", 18, QFont.Weight.Bold))
+        ota_top.addWidget(self.ota_back_btn)
+        ota_top.addSpacing(8)
+        ota_top.addWidget(self.ota_hdr_lbl)
+        ota_top.addStretch()
+        ota_lay.addLayout(ota_top)
+
+        ota_card = QFrame()
+        ota_card.setStyleSheet(
+            "QFrame { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(76, 102, 245, 0.24), stop:1 rgba(20, 26, 42, 0.72));"
+            "border: 1.5px solid rgba(56, 226, 199, 0.38); border-radius: 24px; }"
+        )
+        oc_lay = QVBoxLayout(ota_card)
+        oc_lay.setContentsMargins(18, 22, 18, 22)
+        oc_lay.setSpacing(12)
+
+        ota_badge = QLabel("YURI UI OS")
+        ota_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        ota_badge.setFixedHeight(28)
+        ota_badge.setStyleSheet("background: rgba(56, 226, 199, 0.20); color: #38e2c7; border: 1px solid rgba(56, 226, 199, 0.45); border-radius: 14px; font-size: 11px; font-weight: bold; padding: 0 14px;")
+        oc_lay.addWidget(ota_badge, 0, Qt.AlignmentFlag.AlignHCenter)
+
+        ota_ver_lbl = QLabel(f"YuriUI v{YURIUI_VERSION}")
+        ota_ver_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        ota_ver_lbl.setStyleSheet("font-size: 24px; font-weight: bold; color: #ffffff; background: transparent; border: none;")
+        oc_lay.addWidget(ota_ver_lbl)
+
+        self.ota_status_lbl = QLabel("")
+        self.ota_status_lbl.setWordWrap(True)
+        self.ota_status_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.ota_status_lbl.setStyleSheet("font-size: 13px; color: #e2e8f0; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12); border-radius: 16px; padding: 14px;")
+        oc_lay.addWidget(self.ota_status_lbl, 1)
+
+        ota_lay.addWidget(ota_card, 1)
+
+        self.btn_ota_action = QPushButton("Проверить обновления")
+        self.btn_ota_action.setFixedHeight(54)
+        self.btn_ota_action.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_ota_action.clicked.connect(self._on_ota_action_clicked)
+        ota_lay.addWidget(self.btn_ota_action)
+
+        self.settings_stack.addWidget(p_ota)
+
         lay.addWidget(self.settings_stack, 1)
+
+    def _open_ota_subpage(self):
+        self._open_settings_page(8)
+        self.check_ota_update()
 
     def _open_settings_page(self, idx: int):
         if idx == 3:
