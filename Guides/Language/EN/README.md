@@ -22,7 +22,7 @@ Repository: [Igor12joke/YuriUI-Repo](https://github.com/Igor12joke/YuriUI-Repo)
 
 **Arch Linux / EndeavourOS / Manjaro:**
 ```bash
-sudo pacman -S --needed git python python-pip python-pyqt6 python-pyqt6-webengine python-pyqt6-multimedia python-pillow
+sudo pacman -S --needed git python python-pip python-pyqt6 qt6-svg xcb-util-cursor python-pyqt6-webengine python-pyqt6-multimedia python-pillow
 ```
 
 *(Optional, for **QEMU** in YuriStore):*
@@ -33,12 +33,12 @@ sudo pacman -S --needed qemu-desktop qemu-system-aarch64 edk2-ovmf edk2-aarch64
 **Ubuntu / Debian:**
 ```bash
 sudo apt update
-sudo apt install -y git python3 python3-pip python3-venv python3-pyqt6 python3-pyqt6.qtwebengine python3-pyqt6.qtmultimedia python3-pil
+sudo apt install -y git python3 python3-pip python3-venv python3-pyqt6 python3-pyqt6.qtsvg python3-pyqt6.qtwebengine python3-pyqt6.qtmultimedia python3-pil
 ```
 
 **Fedora:**
 ```bash
-sudo dnf install -y git python3 python3-pip python3-pyqt6 python3-pyqt6-webengine python3-pillow
+sudo dnf install -y git python3 python3-pip python3-pyqt6 qt6-qtsvg python3-pyqt6-webengine python3-pillow
 ```
 
 #### 2. Clone & Run
