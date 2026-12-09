@@ -120,3 +120,32 @@ cd YuriUI-Repo && python3 main.py
 * **Status Bar** — tap/pull clock for Notification Center, battery for Control Center.
 
 * **QEMU Setup (Linux & Windows)**: [Guides/Language/EN/QEMU.md](QEMU.md)
+
+## Emergency Update
+
+If YuriUI fails to start, freezes, or won't exit after an OTA update or local edit:
+
+1. **Force-stop YuriUI** (press `Ctrl + C` in the terminal or run in another tab):
+```bash
+pkill -f main.py
+```
+
+2. **Reset files to the latest GitHub release (if cloned via `git`):**
+```bash
+cd YuriUI-Repo && git fetch origin && git reset --hard origin/master
+```
+
+3. **Or download `main.py` and `ota.json` directly (bypassing CDN cache):**
+```bash
+cd YuriUI-Repo
+curl -L "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py?t=$(date +%s)" -o main.py
+curl -L "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/ota.json?t=$(date +%s)" -o ota.json
+```
+
+4. **Temporarily switch to an older commit (to test a previous version):**
+```bash
+git log --oneline -n 20
+git checkout -f <COMMIT_HASH>
+# Return to the latest version:
+git checkout -f master
+```

@@ -120,3 +120,32 @@ cd YuriUI-Repo && python3 main.py
 * **Статус-бар** — потянуть/нажать на часы для центра уведомлений, на батарею для шторки управления.
 
 * **Настройка QEMU (Linux и Windows)**: [Guides/Language/RU/QEMU.md](QEMU.md)
+
+## Аварийное обновление (Emergency Update)
+
+Если после OTA-обновления или ручных правок YuriUI не запускается, зависает или не даёт выйти:
+
+1. **Принудительно остановите YuriUI** (в терминале нажмите `Ctrl + C` или в новой вкладке выполните):
+```bash
+pkill -f main.py
+```
+
+2. **Сбросьте файлы до актуальной версии с GitHub (если установлен через `git`):**
+```bash
+cd YuriUI-Repo && git fetch origin && git reset --hard origin/master
+```
+
+3. **Или скачайте `main.py` и `ota.json` напрямую (в обход кэша CDN):**
+```bash
+cd YuriUI-Repo
+curl -L "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py?t=$(date +%s)" -o main.py
+curl -L "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/ota.json?t=$(date +%s)" -o ota.json
+```
+
+4. **Временный откат на старый коммит (если нужно проверить прошлую версию):**
+```bash
+git log --oneline -n 20
+git checkout -f <ХЭШ_КОММИТА>
+# Вернуться обратно на актуальную версию:
+git checkout -f master
+```
