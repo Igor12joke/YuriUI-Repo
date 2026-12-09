@@ -68,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.1.1"
+YURIUI_VERSION = "4.1.2"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -2477,16 +2477,37 @@ class _AnimSnapCard(QWidget):
         p.end()
 
 
+def is_yurios_fullscreen() -> bool:
+    if any(a in sys.argv[1:] for a in ("--yurios", "--fullscreen", "-f")):
+        return True
+    if os.environ.get("YURIOS", "").strip().lower() in ("1", "true", "yes"):
+        return True
+    if os.environ.get("YURIUI_FULLSCREEN", "").strip().lower() in ("1", "true", "yes"):
+        return True
+    if os.path.exists("/etc/yurios-release"):
+        return True
+    return False
+
+
 class YuriUIWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.state = load_state()
         self.setWindowTitle(f"YuriUI V{YURIUI_VERSION}")
+        self.is_yurios = is_yurios_fullscreen()
         scr = QApplication.primaryScreen()
-        avail = scr.availableGeometry() if scr else QRect(0, 0, 1280, 800)
-        self.H = min(740, max(560, avail.height() - 60))
-        self.W = 420 if self.H <= 740 else 460
-        self.setFixedSize(self.W, self.H)
+        if self.is_yurios:
+            geom = scr.geometry() if scr else QRect(0, 0, 1280, 800)
+            self.W = max(420, geom.width())
+            self.H = max(560, geom.height())
+            self.setWindowFlags(self.windowFlags() | Qt.WindowType.FramelessWindowHint)
+            self.setFixedSize(self.W, self.H)
+            self.move(geom.topLeft())
+        else:
+            avail = scr.availableGeometry() if scr else QRect(0, 0, 1280, 800)
+            self.H = min(740, max(560, avail.height() - 60))
+            self.W = 420 if self.H <= 740 else 460
+            self.setFixedSize(self.W, self.H)
 
         self.canvas = WallpaperCanvas(self)
         self.setCentralWidget(self.canvas)
@@ -6496,5 +6517,8 @@ if __name__ == "__main__":
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts, True)
     app = QApplication(sys.argv)
     win = YuriUIWindow()
-    win.show()
+    if win.is_yurios:
+        win.showFullScreen()
+    else:
+        win.show()
     sys.exit(app.exec())
