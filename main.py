@@ -68,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.1.0"
+YURIUI_VERSION = "4.1.1"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1871,6 +1871,10 @@ class OnScreenKeyboard(QFrame):
                     bg = "rgba(255,255,255,0.14); color: #fff"
 
                 b.setStyleSheet(f"background: {bg}; border-radius: 9px; font-weight: bold; font-size: 13px; border: none;")
+                if key == "DEL":
+                    b.setAutoRepeat(True)
+                    b.setAutoRepeatDelay(500)
+                    b.setAutoRepeatInterval(65)
                 b.clicked.connect(lambda _, k=key: self._on_key(k))
                 hl.addWidget(b, stretch)
             self.root_lay.addLayout(hl)

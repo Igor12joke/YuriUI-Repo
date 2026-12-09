@@ -1,6 +1,6 @@
 {
-  "version": "4.1.0",
-  "changelog": "YuriUI V4.1: Мгновенный перехват и сворачивание открывающегося приложения при нажатии на другое, фикс жестов и переливающийся фон в Про систему",
+  "version": "4.1.1",
+  "changelog": "YuriUI 4.1.1: Автоудаление при удержании клавиши DEL (0.5 сек) на экранной клавиатуре",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "YuriUI V4.1.0"
+  "notes": "YuriUI 4.1.1"
 }
