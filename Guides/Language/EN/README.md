@@ -59,6 +59,8 @@ python main.py
 
 ### Termux (Android, Non-Root — Available Now)
 
+> **If using `proot-distro` with Arch Linux (`archlinux`):** inside the container install `pacman -Syu --noconfirm git python python-pip python-pyqt6 qt6-svg xcb-util-cursor python-pillow`.
+
 Run **without root** using **Termux:X11** and `proot-distro` (Debian).
 
 #### 1. Install Required Android Apps
@@ -83,7 +85,7 @@ proot-distro login debian --shared-tmp
 Inside Debian, install dependencies and clone the repository:
 ```bash
 apt update && apt upgrade -y
-apt install -y git python3 python3-pip python3-pyqt6 python3-pyqt6.qtwebengine python3-pyqt6.qtmultimedia python3-pil
+apt install -y git python3 python3-pip python3-pyqt6 python3-pyqt6.qtsvg python3-pyqt6.qtwebengine python3-pyqt6.qtmultimedia python3-pil
 git clone https://github.com/Igor12joke/YuriUI-Repo.git
 cd YuriUI-Repo
 ```

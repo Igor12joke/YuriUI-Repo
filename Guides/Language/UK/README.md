@@ -59,6 +59,8 @@ python main.py
 
 ### Termux (Android, Non-Root — Доступно зараз)
 
+> **Якщо використовуєте `proot-distro` з Arch Linux (`archlinux`):** всередині контейнера встановіть `pacman -Syu --noconfirm git python python-pip python-pyqt6 qt6-svg xcb-util-cursor python-pillow`.
+
 Запуск **без root-прав** через **Termux:X11** та `proot-distro` (Debian).
 
 #### 1. Встановіть застосунки на Android
@@ -83,7 +85,7 @@ proot-distro login debian --shared-tmp
 Усередині Debian встановіть залежності та клонуйте репозиторій:
 ```bash
 apt update && apt upgrade -y
-apt install -y git python3 python3-pip python3-pyqt6 python3-pyqt6.qtwebengine python3-pyqt6.qtmultimedia python3-pil
+apt install -y git python3 python3-pip python3-pyqt6 python3-pyqt6.qtsvg python3-pyqt6.qtwebengine python3-pyqt6.qtmultimedia python3-pil
 git clone https://github.com/Igor12joke/YuriUI-Repo.git
 cd YuriUI-Repo
 ```
