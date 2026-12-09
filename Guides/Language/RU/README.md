@@ -22,7 +22,7 @@
 
 **Arch Linux / EndeavourOS / Manjaro:**
 ```bash
-sudo pacman -S --needed git python python-pip python-pyqt6 qt6-svg xcb-util-cursor python-pyqt6-webengine python-pyqt6-multimedia python-pillow
+sudo pacman -S --needed git python python-pip python-pyqt6 qt6-svg xcb-util-cursor python-pyqt6-webengine python-pyqt6-multimedia python-pillow tailscale
 ```
 
 *(Опционально, для приложения **QEMU** в YuriStore):*
@@ -35,6 +35,8 @@ sudo pacman -S --needed qemu-desktop qemu-system-aarch64 edk2-ovmf edk2-aarch64
 sudo apt update
 sudo apt install -y git python3 python3-pip python3-venv python3-pyqt6 python3-pyqt6.qtsvg python3-pyqt6.qtwebengine python3-pyqt6.qtmultimedia python3-pil
 ```
+*(Для **BytesFree** и сетевых приложений дополнительно установите `tailscale`: `curl -fsSL https://tailscale.com/install.sh | sh` на Debian/Ubuntu или `sudo pacman -S --needed tailscale` на Arch.)*
+
 
 **Fedora:**
 ```bash
@@ -59,7 +61,7 @@ python main.py
 
 ### Termux (Android, Non-Root — Доступно сейчас)
 
-> **Если используете `proot-distro` с Arch Linux (`archlinux`):** внутри контейнера ставьте `pacman -Syu --noconfirm git python python-pip python-pyqt6 qt6-svg xcb-util-cursor python-pillow`.
+> **Если используете `proot-distro` с Arch Linux (`archlinux`):** внутри контейнера ставьте `pacman -Syu --noconfirm git python python-pip python-pyqt6 qt6-svg xcb-util-cursor python-pillow tailscale`.
 
 Запуск **без root-прав** через **Termux:X11** и `proot-distro` (Debian).
 

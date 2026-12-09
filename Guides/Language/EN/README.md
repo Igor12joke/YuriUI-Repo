@@ -22,7 +22,7 @@ Repository: [Igor12joke/YuriUI-Repo](https://github.com/Igor12joke/YuriUI-Repo)
 
 **Arch Linux / EndeavourOS / Manjaro:**
 ```bash
-sudo pacman -S --needed git python python-pip python-pyqt6 qt6-svg xcb-util-cursor python-pyqt6-webengine python-pyqt6-multimedia python-pillow
+sudo pacman -S --needed git python python-pip python-pyqt6 qt6-svg xcb-util-cursor python-pyqt6-webengine python-pyqt6-multimedia python-pillow tailscale
 ```
 
 *(Optional, for **QEMU** in YuriStore):*
@@ -35,6 +35,8 @@ sudo pacman -S --needed qemu-desktop qemu-system-aarch64 edk2-ovmf edk2-aarch64
 sudo apt update
 sudo apt install -y git python3 python3-pip python3-venv python3-pyqt6 python3-pyqt6.qtsvg python3-pyqt6.qtwebengine python3-pyqt6.qtmultimedia python3-pil
 ```
+*(For **BytesFree** and network apps, also install `tailscale`: `curl -fsSL https://tailscale.com/install.sh | sh` on Debian/Ubuntu or `sudo pacman -S --needed tailscale` on Arch.)*
+
 
 **Fedora:**
 ```bash
@@ -59,7 +61,7 @@ python main.py
 
 ### Termux (Android, Non-Root — Available Now)
 
-> **If using `proot-distro` with Arch Linux (`archlinux`):** inside the container install `pacman -Syu --noconfirm git python python-pip python-pyqt6 qt6-svg xcb-util-cursor python-pillow`.
+> **If using `proot-distro` with Arch Linux (`archlinux`):** inside the container install `pacman -Syu --noconfirm git python python-pip python-pyqt6 qt6-svg xcb-util-cursor python-pillow tailscale`.
 
 Run **without root** using **Termux:X11** and `proot-distro` (Debian).
 
