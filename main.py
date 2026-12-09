@@ -5364,6 +5364,51 @@ class YuriUIWindow(QMainWindow):
             if oldest != vkey and oldest in self.app_views:
                 self.kill_app_instance(oldest)
 
+    def _cancel_opening_to_origin(self, prev_vn: str):
+        if not prev_vn or prev_vn == "home":
+            return
+        card = self._get_snap_card(prev_vn)
+        if prev_vn not in self.view_anims and not card.isVisible():
+            return
+        cur_geo = card.geometry() if card.isVisible() else QRect(0, 0, self.W, self.H)
+        self._stop_view_anim(prev_vn)
+        token = self.view_tokens.get(prev_vn, 0)
+        prev_w = self._widget_for_key(prev_vn)
+        if prev_w is not None:
+            self._pause_bg_timers(prev_w)
+            prev_w.hide()
+        origin = self.view_origins.get(prev_vn, self.last_origin_rect)
+        card.setGeometry(cur_geo)
+        card.show()
+
+        c_anim = QPropertyAnimation(card, b"geometry", self)
+        c_anim.setDuration(self._anim_dur(190))
+        c_anim.setStartValue(cur_geo)
+        c_anim.setEndValue(origin)
+        c_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        c_anim.valueChanged.connect(lambda val, v=prev_vn: self._sync_snap_card(v, val))
+
+        def on_cancel_done():
+            if self.view_tokens.get(prev_vn, 0) != token:
+                return
+            card.hide()
+            card.app_pm = QPixmap()
+            card.icon_pm = QPixmap()
+            self._hide_icon_overlay(prev_vn)
+            ow = self.hidden_origin_widgets.pop(prev_vn, None)
+            if ow is not None:
+                try:
+                    ow.setGraphicsEffect(None)
+                except RuntimeError:
+                    pass
+            if self.view_anims.get(prev_vn) is c_anim:
+                self.view_anims.pop(prev_vn, None)
+
+        c_anim.finished.connect(on_cancel_done)
+        self.view_anims[prev_vn] = c_anim
+        c_anim.start()
+        QTimer.singleShot(self._anim_dur(190) + 60, on_cancel_done)
+
     def animate_to_view(self, view_name: str, source_widget: QWidget | None = None, app_id: str = "", from_cc: bool = False, close_widget: QWidget | None = None):
         self._ensure_view_built(view_name)
         if not from_cc:
@@ -5374,6 +5419,9 @@ class YuriUIWindow(QMainWindow):
         target = self._widget_for_key(view_name)
         if target is None:
             return
+        prev_vn = self.current_view
+        if prev_vn and prev_vn not in ("home", view_name):
+            self._cancel_opening_to_origin(prev_vn)
         card = self._get_snap_card(view_name)
         catching = bool(
             (self.current_view == view_name or view_name in self.view_anims)
