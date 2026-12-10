@@ -1,6 +1,6 @@
 {
-  "version": "4.1.6",
-  "changelog": "YuriUI 4.1.6: Поддержка DPI, fullscreen и настраиваемых отступов статус-бара + визуальный конфигуратор setup_dpi.py",
+  "version": "4.1.7",
+  "changelog": "YuriUI 4.1.7: Авто-проверка dpi_config.json при старте и запуск setup_dpi.py при отсутствии настроек дисплея",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
-  "notes": "YuriUI 4.1.6"
+  "notes": "YuriUI 4.1.7"
 }

@@ -68,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.1.6"
+YURIUI_VERSION = "4.1.7"
 
 # --- DPI_CONFIG_DEFAULTS_START ---
 DEFAULT_DPI_CONFIG = {
@@ -6764,6 +6764,18 @@ class YuriUIWindow(QMainWindow):
         super().closeEvent(event)
 
 if __name__ == "__main__":
+    _dpi_cfg_path = get_dpi_config_path()
+    if not os.path.exists(_dpi_cfg_path) and "--no-dpi-setup" not in sys.argv[1:]:
+        _setup_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "setup_dpi.py")
+        sys.stderr.write(f"[YuriUI] Missing {_dpi_cfg_path}. Launching display setup utility...\n")
+        sys.stderr.flush()
+        if os.path.exists(_setup_script):
+            subprocess.Popen(
+                [sys.executable, _setup_script],
+                cwd=os.path.dirname(os.path.abspath(__file__)),
+                start_new_session=True,
+            )
+        sys.exit(1)
     _dpi_cfg = load_dpi_config()
     _cli_dpi = None
     for _idx, _arg in enumerate(sys.argv[1:]):
