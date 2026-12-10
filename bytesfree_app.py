@@ -1,4 +1,5 @@
 import base64
+import http.client
 import json
 import os
 import shutil
@@ -232,6 +233,7 @@ class FrameWorker(QThread):
     def __init__(self, frame_url: str):
         super().__init__()
         self.frame_url = frame_url
+        self.stream_url = frame_url[:-6] + "/stream" if frame_url.endswith("/frame") else frame_url
         self._stop = False
         self.rotate_portrait = True
         self._last_hash = None
@@ -239,45 +241,115 @@ class FrameWorker(QThread):
     def stop(self):
         self._stop = True
 
+    def _emit_jpeg(self, data: bytes, ms: int, rot_tx: QTransform):
+        if not data or self._stop:
+            return
+        h = hash(data[:256]) ^ len(data)
+        if h != self._last_hash:
+            self._last_hash = h
+            img = QImage.fromData(data, "JPG")
+            if img.isNull():
+                img = QImage.fromData(data)
+            if not img.isNull():
+                if self.rotate_portrait:
+                    img = img.transformed(rot_tx, Qt.TransformationMode.FastTransformation)
+                self.frame_ready.emit(img, ms)
+
+    def _run_mjpeg(self, rot_tx: QTransform) -> bool:
+        try:
+            u = urllib.parse.urlparse(self.stream_url)
+            conn_cls = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
+            conn = conn_cls(u.hostname, u.port or (443 if u.scheme == "https" else 80), timeout=4.0)
+            path = (u.path or "/stream") + (("?" + u.query) if u.query else "")
+            conn.request("GET", path, headers={"Connection": "keep-alive"})
+            resp = conn.getresponse()
+            if resp.status != 200:
+                conn.close()
+                return False
+            buf = bytearray()
+            t_last = time.monotonic()
+            while not self._stop:
+                chunk = resp.read(16384)
+                if not chunk:
+                    break
+                buf.extend(chunk)
+                while not self._stop:
+                    soi = buf.find(b"\xff\xd8")
+                    if soi < 0:
+                        if len(buf) > 65536:
+                            del buf[:-2]
+                        break
+                    if soi > 0:
+                        del buf[:soi]
+                    eoi = buf.find(b"\xff\xd9", 2)
+                    if eoi < 0:
+                        break
+                    jpg = bytes(buf[:eoi + 2])
+                    del buf[:eoi + 2]
+                    now = time.monotonic()
+                    ms = int((now - t_last) * 1000)
+                    t_last = now
+                    self._emit_jpeg(jpg, ms, rot_tx)
+            conn.close()
+            return True
+        except Exception:
+            return False
+
     def run(self):
         rot_tx = QTransform().rotate(90)
+        if self._run_mjpeg(rot_tx) and self._stop:
+            return
+        u = urllib.parse.urlparse(self.frame_url)
+        conn_cls = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
+        path = (u.path or "/frame") + (("?" + u.query) if u.query else "")
+        conn = None
         last_etag = ""
+        mjpeg_retry = 0
         while not self._stop:
+            mjpeg_retry += 1
+            if mjpeg_retry % 120 == 0:
+                if self._run_mjpeg(rot_tx) and self._stop:
+                    return
             t0 = time.monotonic()
             try:
-                headers = {"If-None-Match": last_etag} if last_etag else {}
-                req = urllib.request.Request(self.frame_url, headers=headers)
-                with urllib.request.urlopen(req, timeout=2.0) as resp:
-                    last_etag = resp.headers.get("ETag", "") or last_etag
-                    data = resp.read()
+                if conn is None:
+                    conn = conn_cls(u.hostname, u.port or (443 if u.scheme == "https" else 80), timeout=2.5)
+                headers = {"Connection": "keep-alive"}
+                if last_etag:
+                    headers["If-None-Match"] = last_etag
+                conn.request("GET", path, headers=headers)
+                resp = conn.getresponse()
+                data = resp.read()
                 ms = int((time.monotonic() - t0) * 1000)
-                if data and not self._stop:
-                    h = hash(data[:256]) ^ len(data)
-                    if h != self._last_hash:
-                        self._last_hash = h
-                        img = QImage.fromData(data, "JPG")
-                        if img.isNull():
-                            img = QImage.fromData(data)
-                        if not img.isNull():
-                            if self.rotate_portrait:
-                                img = img.transformed(rot_tx, Qt.TransformationMode.FastTransformation)
-                            self.frame_ready.emit(img, ms)
-            except urllib.error.HTTPError as exc:
-                if exc.code == 304:
+                if resp.status == 304:
                     time.sleep(0.015)
                     continue
-                if not self._stop:
-                    self.frame_err.emit(f"HTTP {exc.code}")
-                time.sleep(0.18)
-                continue
+                if resp.status != 200:
+                    if not self._stop:
+                        self.frame_err.emit(f"HTTP {resp.status}")
+                    time.sleep(0.15)
+                    continue
+                last_etag = resp.getheader("ETag") or last_etag
+                self._emit_jpeg(data, ms, rot_tx)
             except Exception as exc:
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+                    conn = None
                 if not self._stop:
                     self.frame_err.emit(str(exc))
-                time.sleep(0.18)
+                time.sleep(0.15)
                 continue
             elapsed = time.monotonic() - t0
             if elapsed < 0.033:
                 time.sleep(0.033 - elapsed)
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 
 class RotatedButton(QPushButton):
