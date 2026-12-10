@@ -27,6 +27,13 @@ DEFAULT_API_BASE = "http://zr9jlf49.free.tryportwarp.cc:17267"
 DEFAULT_STREAM_BASE = "http://zr9jlf49.free.tryportwarp.cc:17265"
 
 
+PLAN_RANK = {"free": 1, "trial": 1, "basic": 2, "pro": 3, "premium": 4}
+TARIFFS = [
+    ("Trial", 0),
+    ("Basic", 150),
+    ("Pro", 350),
+    ("Premium", 700),
+]
 DEFAULT_GAMES = [
     {"id": "bp", "name": "Bad Piggies PC Edition", "min_plan": "Trial"},
     {"id": "cs-16", "name": "Counter-Strike 1.6", "min_plan": "Trial"},
