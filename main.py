@@ -68,7 +68,42 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.1.5"
+YURIUI_VERSION = "4.1.6"
+
+# --- DPI_CONFIG_DEFAULTS_START ---
+DEFAULT_DPI_CONFIG = {
+    "dpi_scale": 1.0,
+    "fullscreen": False,
+    "target_width": 1280,
+    "target_height": 800,
+    "sb_height": 40,
+    "sb_pad_left": 18,
+    "sb_pad_top": 8,
+    "sb_pad_right": 18,
+    "sb_pad_bottom": 4,
+    "gesture_bar_h": 38,
+    "clock_font_pt": 12,
+    "bat_font_pt": 10,
+}
+# --- DPI_CONFIG_DEFAULTS_END ---
+
+
+def get_dpi_config_path() -> str:
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "dpi_config.json")
+
+
+def load_dpi_config() -> dict:
+    cfg = dict(DEFAULT_DPI_CONFIG)
+    p = get_dpi_config_path()
+    if os.path.exists(p):
+        try:
+            with open(p, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                cfg.update(data)
+        except Exception:
+            pass
+    return cfg
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -2698,6 +2733,8 @@ class _AnimSnapCard(QWidget):
 
 
 def is_yurios_fullscreen() -> bool:
+    if any(a in sys.argv[1:] for a in ("--windowed", "-w")):
+        return False
     if any(a in sys.argv[1:] for a in ("--yurios", "--fullscreen", "-f")):
         return True
     if os.environ.get("YURIOS", "").strip().lower() in ("1", "true", "yes"):
@@ -2706,6 +2743,8 @@ def is_yurios_fullscreen() -> bool:
         return True
     if os.path.exists("/etc/yurios-release"):
         return True
+    if bool(load_dpi_config().get("fullscreen", False)):
+        return True
     return False
 
 
@@ -2713,6 +2752,7 @@ class YuriUIWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.state = load_state()
+        self.dpi_cfg = load_dpi_config()
         self.setWindowTitle(f"YuriUI V{YURIUI_VERSION}")
         self.is_yurios = is_yurios_fullscreen()
         scr = QApplication.primaryScreen()
@@ -2849,17 +2889,24 @@ class YuriUIWindow(QMainWindow):
         self.nc_overlay.mousePressEvent = lambda e: self.close_nc()
         self.build_notification_center()
 
-        # Status Bar
+        # Status Bar (configurable DPI & padding via setup_dpi.py)
+        sb_h = max(24, int(self.dpi_cfg.get("sb_height", 40)))
+        sb_l = max(0, int(self.dpi_cfg.get("sb_pad_left", 18)))
+        sb_t = max(0, int(self.dpi_cfg.get("sb_pad_top", 8)))
+        sb_r = max(0, int(self.dpi_cfg.get("sb_pad_right", 18)))
+        sb_b = max(0, int(self.dpi_cfg.get("sb_pad_bottom", 4)))
+        clk_pt = max(8, int(self.dpi_cfg.get("clock_font_pt", 12)))
+        bat_pt = max(7, int(self.dpi_cfg.get("bat_font_pt", 10)))
         self.status_bar = QFrame(self.canvas)
         self.status_bar.setStyleSheet("background: transparent;")
-        self.status_bar.setGeometry(0, 0, self.W, 40)
+        self.status_bar.setGeometry(0, 0, self.W, sb_h)
         sb_lay = QHBoxLayout(self.status_bar)
-        sb_lay.setContentsMargins(18, 8, 18, 4)
+        sb_lay.setContentsMargins(sb_l, sb_t, sb_r, sb_b)
         self.clock_lbl = BatteryHandle(self.open_nc, self.close_nc, lambda: self.nc_open, self.status_bar, text="21:45")
-        self.clock_lbl.setFont(QFont("Sans", 12, QFont.Weight.Bold))
+        self.clock_lbl.setFont(QFont("Sans", clk_pt, QFont.Weight.Bold))
 
         self.bat_lbl = BatteryHandle(self.open_cc, self.close_cc, lambda: self.cc_open, self.status_bar)
-        self.bat_lbl.setFont(QFont("Sans", 10, QFont.Weight.Bold))
+        self.bat_lbl.setFont(QFont("Sans", bat_pt, QFont.Weight.Bold))
         self.bat_lbl.setStyleSheet("background: rgba(50,50,55,0.8); color: #ddd; padding: 3px 10px; border-radius: 7px;")
         sb_lay.addWidget(self.clock_lbl)
         sb_lay.addStretch()
@@ -2887,8 +2934,9 @@ class YuriUIWindow(QMainWindow):
         self.app_meta = {}
         self.app_previews = {}
         self.recents_open = False
+        gp_h = max(20, int(self.dpi_cfg.get("gesture_bar_h", 38)))
         self.gesture_pill = GesturePill(self.on_pill_start, self.on_pill_move, self.on_pill_end, self.canvas)
-        self.gesture_pill.setGeometry(0, self.H - 38, self.W, 38)
+        self.gesture_pill.setGeometry(0, self.H - gp_h, self.W, gp_h)
 
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update_clock)
@@ -6716,6 +6764,19 @@ class YuriUIWindow(QMainWindow):
         super().closeEvent(event)
 
 if __name__ == "__main__":
+    _dpi_cfg = load_dpi_config()
+    _cli_dpi = None
+    for _idx, _arg in enumerate(sys.argv[1:]):
+        if _arg.startswith("--dpi="):
+            _cli_dpi = _arg.split("=", 1)[1]
+        elif _arg == "--dpi" and (_idx + 2) < len(sys.argv):
+            _cli_dpi = sys.argv[_idx + 2]
+    _scale_val = float(_cli_dpi) if _cli_dpi else float(_dpi_cfg.get("dpi_scale", 1.0))
+    if "QT_SCALE_FACTOR" not in os.environ and abs(_scale_val - 1.0) > 0.01:
+        os.environ["QT_SCALE_FACTOR"] = f"{max(0.5, min(3.0, _scale_val)):.3f}".rstrip("0").rstrip(".")
+    QApplication.setHighDpiScaleFactorRoundingPolicy(
+        Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
+    )
     QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts, True)
     app = QApplication(sys.argv)
     win = YuriUIWindow()
