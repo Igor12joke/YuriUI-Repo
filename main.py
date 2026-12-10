@@ -68,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.1.7"
+YURIUI_VERSION = "4.1.8"
 
 # --- DPI_CONFIG_DEFAULTS_START ---
 DEFAULT_DPI_CONFIG = {
@@ -1233,6 +1233,32 @@ class OtaInstallWorker(QThread):
                     pass
             else:
                 main_file.write_bytes(payload)
+                if OTA_GITHUB_REPO in self.download_url:
+                    for _extra in ("setup_dpi.py",):
+                        _epayload = None
+                        for _br in ("master", "main"):
+                            for _u, _hdrs in (
+                                (
+                                    f"https://api.github.com/repos/{OTA_GITHUB_REPO}/contents/{_extra}?ref={_br}",
+                                    {"User-Agent": "YuriUI-OTA/3.2", "Accept": "application/vnd.github.raw+json", "Cache-Control": "no-cache"},
+                                ),
+                                (
+                                    f"https://raw.githubusercontent.com/{OTA_GITHUB_REPO}/{_br}/{_extra}?t={int(time.time())}",
+                                    {"User-Agent": "YuriUI-OTA/3.2", "Cache-Control": "no-cache"},
+                                ),
+                            ):
+                                try:
+                                    _req = urllib.request.Request(_u, headers=_hdrs)
+                                    with urllib.request.urlopen(_req, timeout=20) as _resp:
+                                        _epayload = _resp.read()
+                                    if _epayload:
+                                        break
+                                except Exception:
+                                    _epayload = None
+                            if _epayload:
+                                break
+                        if _epayload:
+                            (self.target_dir / _extra).write_bytes(_epayload)
             self.finished_install.emit(True, "Обновление установлено! Перезапуск...")
         except Exception as exc:
             self.finished_install.emit(False, f"Ошибка OTA: {exc}")
@@ -6769,6 +6795,20 @@ if __name__ == "__main__":
         _setup_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "setup_dpi.py")
         sys.stderr.write(f"[YuriUI] Missing {_dpi_cfg_path}. Launching display setup utility...\n")
         sys.stderr.flush()
+        if not os.path.exists(_setup_script):
+            for _br in ("master", "main"):
+                try:
+                    _req = urllib.request.Request(
+                        f"https://raw.githubusercontent.com/{OTA_GITHUB_REPO}/{_br}/setup_dpi.py?t={int(time.time())}",
+                        headers={"User-Agent": "YuriUI-OTA/3.2", "Cache-Control": "no-cache"},
+                    )
+                    with urllib.request.urlopen(_req, timeout=15) as _resp:
+                        _data = _resp.read()
+                    if _data:
+                        Path(_setup_script).write_bytes(_data)
+                        break
+                except Exception:
+                    pass
         if os.path.exists(_setup_script):
             subprocess.Popen(
                 [sys.executable, _setup_script],
