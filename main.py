@@ -68,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.1.2"
+YURIUI_VERSION = "4.1.3"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1249,8 +1249,10 @@ class WallpaperCanvas(QWidget):
         p = QPainter(pm)
         self._paint_bg(p, w, h)
         p.end()
-        small = pm.scaled(max(1, w // 14), max(1, h // 14), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-        self._blur_cache = small.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        mid = pm.scaled(max(1, w // 6), max(1, h // 6), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        small = mid.scaled(max(1, w // 20), max(1, h // 20), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        mid2 = small.scaled(max(1, w // 5), max(1, h // 5), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        self._blur_cache = mid2.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
         return self._blur_cache
 
     def paintEvent(self, event):
@@ -1484,44 +1486,51 @@ class BlurredDock(QFrame):
 
         gm = self.glass_mode
         if gm == "liquid":
-            base_c = QColor(24, 30, 48, 92) if self.canvas.dark else QColor(255, 255, 255, 58)
+            base_c = QColor(18, 24, 42, 74) if self.canvas.dark else QColor(255, 255, 255, 48)
             p.fillRect(self.rect(), base_c)
-            # Specular top-to-bottom highlight + subtle bottom bounce glow
+            # Multi-stop specular refraction + bottom bounce glow
             hl = QLinearGradient(0, 0, 0, self.height())
-            hl.setColorAt(0.0, QColor(255, 255, 255, 105))
-            hl.setColorAt(0.28, QColor(255, 255, 255, 26))
-            hl.setColorAt(0.75, QColor(56, 226, 199, 14))
-            hl.setColorAt(1.0, QColor(255, 255, 255, 42))
+            hl.setColorAt(0.0, QColor(255, 255, 255, 128))
+            hl.setColorAt(0.16, QColor(255, 255, 255, 42))
+            hl.setColorAt(0.55, QColor(160, 220, 255, 10))
+            hl.setColorAt(0.84, QColor(56, 226, 199, 22))
+            hl.setColorAt(1.0, QColor(255, 255, 255, 58))
             p.fillRect(self.rect(), hl)
-            rim_color = QColor(255, 255, 255, 145)
-            glow_color = QColor(120, 210, 255, 55)
+            # Diagonal sheen across upper-left glass corner
+            sheen = QLinearGradient(0, 0, self.width() * 0.65, self.height())
+            sheen.setColorAt(0.0, QColor(255, 255, 255, 46))
+            sheen.setColorAt(0.45, QColor(255, 255, 255, 6))
+            sheen.setColorAt(1.0, QColor(255, 255, 255, 0))
+            p.fillRect(self.rect(), sheen)
+            rim_color = QColor(255, 255, 255, 175)
+            glow_color = QColor(120, 215, 255, 68)
         elif gm == "frozen":
-            base_c = QColor(22, 34, 56, 145) if self.canvas.dark else QColor(220, 236, 255, 110)
+            base_c = QColor(20, 32, 54, 134) if self.canvas.dark else QColor(220, 236, 255, 104)
             p.fillRect(self.rect(), base_c)
             hl = QLinearGradient(0, 0, self.width(), self.height())
-            hl.setColorAt(0.0, QColor(230, 244, 255, 78))
-            hl.setColorAt(0.5, QColor(200, 225, 255, 20))
-            hl.setColorAt(1.0, QColor(180, 215, 255, 48))
+            hl.setColorAt(0.0, QColor(235, 246, 255, 92))
+            hl.setColorAt(0.45, QColor(200, 225, 255, 24))
+            hl.setColorAt(1.0, QColor(180, 215, 255, 56))
             p.fillRect(self.rect(), hl)
-            rim_color = QColor(210, 236, 255, 140)
-            glow_color = QColor(160, 215, 255, 45)
+            rim_color = QColor(218, 240, 255, 165)
+            glow_color = QColor(160, 215, 255, 55)
         else:  # soft
-            base_c = QColor(26, 28, 38, 128) if self.canvas.dark else QColor(255, 255, 255, 82)
+            base_c = QColor(24, 26, 36, 122) if self.canvas.dark else QColor(255, 255, 255, 78)
             p.fillRect(self.rect(), base_c)
             hl = QLinearGradient(0, 0, 0, self.height())
-            hl.setColorAt(0.0, QColor(255, 255, 255, 40))
-            hl.setColorAt(1.0, QColor(255, 255, 255, 10))
+            hl.setColorAt(0.0, QColor(255, 255, 255, 48))
+            hl.setColorAt(1.0, QColor(255, 255, 255, 12))
             p.fillRect(self.rect(), hl)
-            rim_color = QColor(255, 255, 255, 72)
-            glow_color = QColor(255, 255, 255, 22)
+            rim_color = QColor(255, 255, 255, 86)
+            glow_color = QColor(255, 255, 255, 26)
 
         p.setClipping(False)
         # Outer subtle glow ring
-        p.setPen(QPen(glow_color, 3.0))
-        p.drawRoundedRect(r_rect.adjusted(1.5, 1.5, -1.5, -1.5), 27.0, 27.0)
+        p.setPen(QPen(glow_color, 3.2))
+        p.drawRoundedRect(r_rect.adjusted(1.6, 1.6, -1.6, -1.6), 27.0, 27.0)
         # Crisp glass rim
-        p.setPen(QPen(rim_color, 1.3))
-        p.drawRoundedRect(r_rect.adjusted(0.65, 0.65, -0.65, -0.65), 28.0, 28.0)
+        p.setPen(QPen(rim_color, 1.4))
+        p.drawRoundedRect(r_rect.adjusted(0.7, 0.7, -0.7, -0.7), 28.0, 28.0)
 
 
 class BlurredControlCenter(QWidget):
@@ -1538,9 +1547,11 @@ class BlurredControlCenter(QWidget):
 
     def set_blur_snapshot(self, pixmap: QPixmap):
         w, h = pixmap.width(), pixmap.height()
-        div = 14 if self.glass_mode == "liquid" else (26 if self.glass_mode == "frozen" else 20)
-        small = pixmap.scaled(max(1, w // div), max(1, h // div), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-        self.bg_pixmap = small.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        div = 18 if self.glass_mode == "liquid" else (28 if self.glass_mode == "frozen" else 22)
+        mid = pixmap.scaled(max(1, w // 6), max(1, h // 6), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        small = mid.scaled(max(1, w // div), max(1, h // div), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        mid2 = small.scaled(max(1, w // 5), max(1, h // 5), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        self.bg_pixmap = mid2.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
         self.update()
 
     def paintEvent(self, event):
@@ -1550,11 +1561,12 @@ class BlurredControlCenter(QWidget):
             p.drawPixmap(0, 0, self.bg_pixmap)
         gm = self.glass_mode
         if gm == "liquid":
-            p.fillRect(self.rect(), QColor(20, 24, 38, 112))
+            p.fillRect(self.rect(), QColor(16, 22, 38, 98))
             glow = QLinearGradient(0, 0, 0, self.height())
-            glow.setColorAt(0.0, QColor(140, 220, 255, 42))
-            glow.setColorAt(0.35, QColor(255, 255, 255, 12))
-            glow.setColorAt(1.0, QColor(56, 226, 199, 24))
+            glow.setColorAt(0.0, QColor(165, 230, 255, 56))
+            glow.setColorAt(0.22, QColor(255, 255, 255, 18))
+            glow.setColorAt(0.70, QColor(76, 102, 245, 14))
+            glow.setColorAt(1.0, QColor(56, 226, 199, 34))
             p.fillRect(self.rect(), glow)
         elif gm == "frozen":
             p.fillRect(self.rect(), QColor(18, 28, 46, 148))
@@ -4927,18 +4939,18 @@ class YuriUIWindow(QMainWindow):
         if gm == "liquid":
             on_css = (
                 "background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
-                "stop:0 rgba(126,154,255,0.95), stop:0.25 rgba(76,102,245,0.92), stop:1 rgba(54,78,220,0.94));"
-                "border-radius: 22px; border: 1.5px solid rgba(255,255,255,0.62);"
+                "stop:0 rgba(154,178,255,0.98), stop:0.16 rgba(92,118,248,0.92), stop:0.65 rgba(70,94,235,0.90), stop:1 rgba(50,74,215,0.95));"
+                "border-radius: 22px; border: 1.5px solid rgba(255,255,255,0.72);"
             )
             teal_css = (
                 "background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
-                "stop:0 rgba(110,248,226,0.96), stop:0.25 rgba(24,191,165,0.92), stop:1 rgba(14,158,136,0.95));"
-                "border-radius: 22px; border: 1.5px solid rgba(255,255,255,0.65);"
+                "stop:0 rgba(138,252,235,0.98), stop:0.16 rgba(38,205,178,0.92), stop:0.65 rgba(22,180,155,0.90), stop:1 rgba(14,150,130,0.95));"
+                "border-radius: 22px; border: 1.5px solid rgba(255,255,255,0.74);"
             )
             off_css = (
                 "background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
-                "stop:0 rgba(255,255,255,0.36), stop:0.22 rgba(255,255,255,0.18), stop:1 rgba(255,255,255,0.12));"
-                "border-radius: 22px; border: 1.5px solid rgba(255,255,255,0.46);"
+                "stop:0 rgba(255,255,255,0.34), stop:0.16 rgba(255,255,255,0.16), stop:0.70 rgba(255,255,255,0.09), stop:1 rgba(255,255,255,0.18));"
+                "border-radius: 22px; border: 1.5px solid rgba(255,255,255,0.56);"
             )
         elif gm == "frozen":
             on_css = (
