@@ -68,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.1.3"
+YURIUI_VERSION = "4.1.4"
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1576,6 +1576,214 @@ class BlurredControlCenter(QWidget):
             p.fillRect(self.rect(), frost)
         else:
             p.fillRect(self.rect(), QColor(26, 26, 34, 138))
+
+
+class GlassTileButton(QPushButton):
+    """Антиалиасинговая плитка Liquid / Frozen / Soft Glass без ступенчатых QSS-границ."""
+
+    def __init__(self, text="", parent=None, radius=22.0):
+        super().__init__(text, parent)
+        self.glass_mode = "liquid"
+        self.tone = "off"
+        self.radius = float(radius)
+        self._hovered = False
+        self._pressed = False
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setStyleSheet("QPushButton { background: transparent; border: none; padding: 0px; }")
+
+    def set_glass_style(self, mode: str, tone: str = "off"):
+        self.glass_mode = mode if mode in ("liquid", "frozen", "soft") else "liquid"
+        self.tone = tone
+        self.update()
+
+    def enterEvent(self, event):
+        self._hovered = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._hovered = False
+        self._pressed = False
+        self.update()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event):
+        self._pressed = True
+        self.update()
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._pressed = False
+        self.update()
+        super().mouseReleaseEvent(event)
+
+    def paintEvent(self, event):
+        w, h = self.width(), self.height()
+        if w < 6 or h < 6:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+
+        rect_f = QRectF(0.9, 0.9, w - 1.8, h - 1.8)
+        r = min(self.radius, rect_f.width() / 2.0, rect_f.height() / 2.0)
+        path = QPainterPath()
+        path.addRoundedRect(rect_f, r, r)
+
+        p.save()
+        p.setClipPath(path)
+
+        gm = self.glass_mode
+        tone = self.tone
+        boost = 18 if self._hovered else 0
+        if self._pressed:
+            boost = -10
+
+        def _clamp(val):
+            return max(0, min(255, val))
+
+        if gm == "liquid":
+            grad = QLinearGradient(0, 0, 0, h)
+            if tone == "on":
+                grad.setColorAt(0.0, QColor(148, 174, 255, _clamp(242 + boost)))
+                grad.setColorAt(0.20, QColor(92, 118, 248, _clamp(232 + boost)))
+                grad.setColorAt(0.70, QColor(68, 92, 232, _clamp(228 + boost)))
+                grad.setColorAt(1.0, QColor(50, 74, 212, _clamp(238 + boost)))
+            elif tone == "teal":
+                grad.setColorAt(0.0, QColor(128, 250, 232, _clamp(242 + boost)))
+                grad.setColorAt(0.20, QColor(38, 205, 178, _clamp(232 + boost)))
+                grad.setColorAt(0.70, QColor(22, 180, 155, _clamp(228 + boost)))
+                grad.setColorAt(1.0, QColor(14, 150, 130, _clamp(238 + boost)))
+            elif tone == "recents_on":
+                grad.setColorAt(0.0, QColor(56, 226, 199, _clamp(112 + boost)))
+                grad.setColorAt(1.0, QColor(24, 191, 165, _clamp(64 + boost)))
+            else:
+                grad.setColorAt(0.0, QColor(255, 255, 255, _clamp(78 + boost)))
+                grad.setColorAt(0.22, QColor(255, 255, 255, _clamp(38 + boost)))
+                grad.setColorAt(0.72, QColor(255, 255, 255, _clamp(24 + boost)))
+                grad.setColorAt(1.0, QColor(255, 255, 255, _clamp(44 + boost)))
+            p.fillRect(self.rect(), grad)
+
+            sheen = QLinearGradient(0, 0, w * 0.72, h * 0.65)
+            sheen.setColorAt(0.0, QColor(255, 255, 255, 42 if tone != "off" else 34))
+            sheen.setColorAt(0.45, QColor(255, 255, 255, 8))
+            sheen.setColorAt(1.0, QColor(255, 255, 255, 0))
+            p.fillRect(self.rect(), sheen)
+        elif gm == "frozen":
+            grad = QLinearGradient(0, 0, w, h)
+            if tone == "on":
+                grad.setColorAt(0.0, QColor(96, 126, 255, _clamp(226 + boost)))
+                grad.setColorAt(1.0, QColor(64, 88, 218, _clamp(222 + boost)))
+            elif tone == "teal":
+                grad.setColorAt(0.0, QColor(48, 215, 190, _clamp(226 + boost)))
+                grad.setColorAt(1.0, QColor(18, 165, 142, _clamp(222 + boost)))
+            elif tone == "recents_on":
+                grad.setColorAt(0.0, QColor(56, 226, 199, _clamp(96 + boost)))
+                grad.setColorAt(1.0, QColor(24, 191, 165, _clamp(58 + boost)))
+            else:
+                grad.setColorAt(0.0, QColor(215, 236, 255, _clamp(74 + boost)))
+                grad.setColorAt(1.0, QColor(180, 214, 255, _clamp(42 + boost)))
+            p.fillRect(self.rect(), grad)
+        else:
+            if tone == "on":
+                bg = QColor(76, 102, 245, _clamp(214 + boost))
+            elif tone == "teal":
+                bg = QColor(24, 191, 165, _clamp(214 + boost))
+            elif tone == "recents_on":
+                bg = QColor(36, 198, 174, _clamp(96 + boost))
+            else:
+                bg = QColor(255, 255, 255, _clamp(46 + boost))
+            p.fillRect(self.rect(), bg)
+
+        p.restore()
+
+        if gm == "liquid":
+            if tone == "recents_on":
+                p.setPen(QPen(QColor(56, 226, 199, 64), 2.4))
+                p.drawPath(path)
+                rim_grad = QLinearGradient(0, 0, w, h)
+                rim_grad.setColorAt(0.0, QColor(175, 255, 240, 175))
+                rim_grad.setColorAt(0.5, QColor(72, 232, 206, 95))
+                rim_grad.setColorAt(1.0, QColor(135, 248, 230, 145))
+                p.setPen(QPen(QBrush(rim_grad), 1.15))
+                p.drawPath(path)
+            else:
+                p.setPen(QPen(QColor(150, 230, 255, 44), 2.4))
+                p.drawPath(path)
+                rim_grad = QLinearGradient(0, 0, w, h)
+                rim_grad.setColorAt(0.0, QColor(255, 255, 255, 165 if tone != "off" else 142))
+                rim_grad.setColorAt(0.45, QColor(255, 255, 255, 58))
+                rim_grad.setColorAt(1.0, QColor(185, 232, 255, 112))
+                p.setPen(QPen(QBrush(rim_grad), 1.15))
+                p.drawPath(path)
+        elif gm == "frozen":
+            rim_c = QColor(130, 245, 225, 140) if tone == "recents_on" else QColor(215, 238, 255, 128)
+            p.setPen(QPen(rim_c, 1.15))
+            p.drawPath(path)
+        else:
+            rim_c = QColor(56, 226, 199, 115) if tone == "recents_on" else QColor(255, 255, 255, 68)
+            p.setPen(QPen(rim_c, 1.0))
+            p.drawPath(path)
+
+        ic = self.icon()
+        if not ic.isNull():
+            sz = self.iconSize()
+            iw, ih = sz.width(), sz.height()
+            ix = (w - iw) // 2
+            iy = (h - ih) // 2
+            ic.paint(p, ix, iy, iw, ih)
+        p.end()
+
+
+class GlassCardFrame(QFrame):
+    """Антиалиасинговая карточка уведомлений для Liquid / Frozen / Soft Glass."""
+
+    def __init__(self, glass_mode="liquid", radius=20.0, parent=None):
+        super().__init__(parent)
+        self.glass_mode = glass_mode if glass_mode in ("liquid", "frozen", "soft") else "liquid"
+        self.radius = float(radius)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setStyleSheet("QFrame { background: transparent; border: none; }")
+
+    def paintEvent(self, event):
+        w, h = self.width(), self.height()
+        if w < 6 or h < 6:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect_f = QRectF(0.8, 0.8, w - 1.6, h - 1.6)
+        r = min(self.radius, rect_f.width() / 2.0, rect_f.height() / 2.0)
+        path = QPainterPath()
+        path.addRoundedRect(rect_f, r, r)
+        p.save()
+        p.setClipPath(path)
+        gm = self.glass_mode
+        if gm == "liquid":
+            g = QLinearGradient(0, 0, 0, h)
+            g.setColorAt(0.0, QColor(255, 255, 255, 68))
+            g.setColorAt(0.24, QColor(255, 255, 255, 32))
+            g.setColorAt(1.0, QColor(18, 24, 42, 148))
+            p.fillRect(self.rect(), g)
+        elif gm == "frozen":
+            g = QLinearGradient(0, 0, w, h)
+            g.setColorAt(0.0, QColor(215, 238, 255, 64))
+            g.setColorAt(1.0, QColor(24, 38, 64, 172))
+            p.fillRect(self.rect(), g)
+        else:
+            p.fillRect(self.rect(), QColor(24, 28, 42, 158))
+        p.restore()
+        if gm == "liquid":
+            rim = QLinearGradient(0, 0, w, h)
+            rim.setColorAt(0.0, QColor(255, 255, 255, 138))
+            rim.setColorAt(0.5, QColor(255, 255, 255, 48))
+            rim.setColorAt(1.0, QColor(180, 230, 255, 96))
+            p.setPen(QPen(QBrush(rim), 1.1))
+        elif gm == "frozen":
+            p.setPen(QPen(QColor(210, 236, 255, 118), 1.1))
+        else:
+            p.setPen(QPen(QColor(255, 255, 255, 56), 1.0))
+        p.drawPath(path)
+        p.end()
 
 
 class BatteryHandle(QLabel):
@@ -3614,7 +3822,7 @@ class YuriUIWindow(QMainWindow):
         self.about_yuri_plaque.setCursor(Qt.CursorShape.PointingHandCursor)
         self.about_yuri_plaque.setStyleSheet(
             "QPushButton { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 rgba(76, 102, 245, 0.92), stop:1 rgba(56, 226, 199, 0.86));"
-            "border: 1.5px solid rgba(255,255,255,0.48); border-radius: 26px; }"
+            "border: 1px solid rgba(255,255,255,0.34); border-radius: 26px; }"
             "QPushButton:hover { border: 2px solid #ffffff; }"
         )
         pl_lay = QVBoxLayout(self.about_yuri_plaque)
@@ -3896,7 +4104,7 @@ class YuriUIWindow(QMainWindow):
         ota_card = QFrame()
         ota_card.setStyleSheet(
             "QFrame { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(76, 102, 245, 0.24), stop:1 rgba(20, 26, 42, 0.72));"
-            "border: 1.5px solid rgba(56, 226, 199, 0.38); border-radius: 24px; }"
+            "border: 1px solid rgba(56, 226, 199, 0.34); border-radius: 24px; }"
         )
         oc_lay = QVBoxLayout(ota_card)
         oc_lay.setContentsMargins(18, 22, 18, 22)
@@ -4601,26 +4809,8 @@ class YuriUIWindow(QMainWindow):
             self.nc_list_lay.addWidget(empty)
             return
         gm = self.state.get("glass_mode", "liquid")
-        if gm == "liquid":
-            nc_card_css = (
-                "background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
-                "stop:0 rgba(255,255,255,0.28), stop:0.22 rgba(255,255,255,0.13), stop:1 rgba(18,24,42,0.58));"
-                "border-radius: 20px; border: 1.5px solid rgba(255,255,255,0.44);"
-            )
-        elif gm == "frozen":
-            nc_card_css = (
-                "background: qlineargradient(x1:0,y1:0,x2:1,y2:1,"
-                "stop:0 rgba(215,238,255,0.26), stop:1 rgba(24,38,64,0.68));"
-                "border-radius: 20px; border: 1.5px solid rgba(210,236,255,0.46);"
-            )
-        else:
-            nc_card_css = (
-                "background: rgba(24,28,42,0.62);"
-                "border-radius: 20px; border: 1px solid rgba(255,255,255,0.20);"
-            )
         for idx, item in enumerate(self.notifications):
-            card = QFrame()
-            card.setStyleSheet(nc_card_css)
+            card = GlassCardFrame(glass_mode=gm, radius=20.0)
             c_lay = QVBoxLayout(card)
             c_lay.setContentsMargins(12, 10, 12, 10)
             c_lay.setSpacing(4)
@@ -4883,8 +5073,8 @@ class YuriUIWindow(QMainWindow):
             btn.released.connect(lambda b=btn, s=icon_sz: b.setIconSize(QSize(s, s)))
 
         # Row 1: Wi-Fi & Bluetooth (pure icon pills)
-        self.cc_btn_wifi = QPushButton("", self.cc_overlay)
-        self.cc_btn_bt = QPushButton("", self.cc_overlay)
+        self.cc_btn_wifi = GlassTileButton("", self.cc_overlay, radius=22.0)
+        self.cc_btn_bt = GlassTileButton("", self.cc_overlay, radius=22.0)
         _prep_icon_btn(self.cc_btn_wifi, "Wi-Fi", 28)
         _prep_icon_btn(self.cc_btn_bt, "Bluetooth", 28)
         self.cc_btn_wifi.clicked.connect(self.toggle_wifi)
@@ -4901,10 +5091,10 @@ class YuriUIWindow(QMainWindow):
         self.cc_tiles.append((self.cc_vol_sld, QRect(pad, 216, full_w, 56)))
 
         # Row 4: 4 Quick Actions (Theme, DND, Store, Lock) - pure icon squircles
-        self.cc_btn_theme = QPushButton("", self.cc_overlay)
-        self.cc_btn_dnd = QPushButton("", self.cc_overlay)
-        self.cc_btn_store = QPushButton("", self.cc_overlay)
-        self.cc_btn_lock = QPushButton("", self.cc_overlay)
+        self.cc_btn_theme = GlassTileButton("", self.cc_overlay, radius=22.0)
+        self.cc_btn_dnd = GlassTileButton("", self.cc_overlay, radius=22.0)
+        self.cc_btn_store = GlassTileButton("", self.cc_overlay, radius=22.0)
+        self.cc_btn_lock = GlassTileButton("", self.cc_overlay, radius=22.0)
         _prep_icon_btn(self.cc_btn_theme, "Theme", 25)
         _prep_icon_btn(self.cc_btn_dnd, "Do Not Disturb", 25)
         _prep_icon_btn(self.cc_btn_store, "YuriStore", 25)
@@ -4917,8 +5107,8 @@ class YuriUIWindow(QMainWindow):
             self.cc_tiles.append((b, QRect(pad + idx * (q_w + gap), 284, q_w, 66)))
 
         # Row 5: Wallet & Settings shortcuts (pure icon pills)
-        self.cc_btn_wallet = QPushButton("", self.cc_overlay)
-        self.cc_btn_settings = QPushButton("", self.cc_overlay)
+        self.cc_btn_wallet = GlassTileButton("", self.cc_overlay, radius=22.0)
+        self.cc_btn_settings = GlassTileButton("", self.cc_overlay, radius=22.0)
         _prep_icon_btn(self.cc_btn_wallet, "YuriPay", 26)
         _prep_icon_btn(self.cc_btn_settings, "Settings", 26)
         self.cc_btn_wallet.clicked.connect(lambda: self.animate_to_view("wallet", self.cc_btn_wallet, from_cc=True, close_widget=self.dock_wal_btn))
@@ -4927,7 +5117,7 @@ class YuriUIWindow(QMainWindow):
         self.cc_tiles.append((self.cc_btn_settings, QRect(pad + half_w + gap, 362, half_w, 64)))
 
         # Row 6: Quick Recents Pill (pure icon, no text)
-        self.cc_bg_card = QPushButton("", self.cc_overlay)
+        self.cc_bg_card = GlassTileButton("", self.cc_overlay, radius=20.0)
         _prep_icon_btn(self.cc_bg_card, "Recents", 24)
         self.cc_bg_card.clicked.connect(self.open_recents)
         self.cc_tiles.append((self.cc_bg_card, QRect(pad, 438, full_w, 54)))
@@ -4940,33 +5130,33 @@ class YuriUIWindow(QMainWindow):
             on_css = (
                 "background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
                 "stop:0 rgba(154,178,255,0.98), stop:0.16 rgba(92,118,248,0.92), stop:0.65 rgba(70,94,235,0.90), stop:1 rgba(50,74,215,0.95));"
-                "border-radius: 22px; border: 1.5px solid rgba(255,255,255,0.72);"
+                "border-radius: 22px; border: 1px solid rgba(255,255,255,0.34);"
             )
             teal_css = (
                 "background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
                 "stop:0 rgba(138,252,235,0.98), stop:0.16 rgba(38,205,178,0.92), stop:0.65 rgba(22,180,155,0.90), stop:1 rgba(14,150,130,0.95));"
-                "border-radius: 22px; border: 1.5px solid rgba(255,255,255,0.74);"
+                "border-radius: 22px; border: 1px solid rgba(255,255,255,0.34);"
             )
             off_css = (
                 "background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
                 "stop:0 rgba(255,255,255,0.34), stop:0.16 rgba(255,255,255,0.16), stop:0.70 rgba(255,255,255,0.09), stop:1 rgba(255,255,255,0.18));"
-                "border-radius: 22px; border: 1.5px solid rgba(255,255,255,0.56);"
+                "border-radius: 22px; border: 1px solid rgba(255,255,255,0.28);"
             )
         elif gm == "frozen":
             on_css = (
                 "background: qlineargradient(x1:0,y1:0,x2:1,y2:1,"
                 "stop:0 rgba(96,126,255,0.90), stop:1 rgba(64,88,218,0.88));"
-                "border-radius: 22px; border: 1.5px solid rgba(215,238,255,0.58);"
+                "border-radius: 22px; border: 1px solid rgba(215,238,255,0.34);"
             )
             teal_css = (
                 "background: qlineargradient(x1:0,y1:0,x2:1,y2:1,"
                 "stop:0 rgba(48,215,190,0.90), stop:1 rgba(18,165,142,0.88));"
-                "border-radius: 22px; border: 1.5px solid rgba(215,238,255,0.58);"
+                "border-radius: 22px; border: 1px solid rgba(215,238,255,0.34);"
             )
             off_css = (
                 "background: qlineargradient(x1:0,y1:0,x2:1,y2:1,"
                 "stop:0 rgba(215,236,255,0.30), stop:1 rgba(180,214,255,0.16));"
-                "border-radius: 22px; border: 1.4px solid rgba(215,238,255,0.48);"
+                "border-radius: 22px; border: 1px solid rgba(215,238,255,0.30);"
             )
         else:
             on_css = "background: rgba(76,102,245,0.84); border-radius: 22px; border: 1px solid rgba(255,255,255,0.28);"
@@ -4995,14 +5185,14 @@ class YuriUIWindow(QMainWindow):
                     "background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
                     "stop:0 rgba(255,255,255,0.32), stop:0.25 rgba(26,34,54,0.84), stop:1 rgba(16,20,34,0.90));"
                     "color: #ffffff; border-radius: 22px; padding: 8px 16px;"
-                    "font-size: 13px; font-weight: bold; border: 1.5px solid rgba(150,235,255,0.62);"
+                    "font-size: 13px; font-weight: bold; border: 1px solid rgba(150,235,255,0.36);"
                 )
             elif gm == "frozen":
                 self.toast_banner.setStyleSheet(
                     "background: qlineargradient(x1:0,y1:0,x2:1,y2:1,"
                     "stop:0 rgba(200,228,255,0.34), stop:1 rgba(20,32,56,0.88));"
                     "color: #ffffff; border-radius: 22px; padding: 8px 16px;"
-                    "font-size: 13px; font-weight: bold; border: 1.4px solid rgba(210,236,255,0.55);"
+                    "font-size: 13px; font-weight: bold; border: 1px solid rgba(210,236,255,0.32);"
                 )
             else:
                 self.toast_banner.setStyleSheet(
@@ -5013,11 +5203,11 @@ class YuriUIWindow(QMainWindow):
             if gm == "liquid":
                 self.nc_clear_btn.setStyleSheet(
                     "background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(255,255,255,0.34), stop:1 rgba(255,255,255,0.14));"
-                    "color: #fff; border-radius: 14px; padding: 0 14px; font-weight: bold; border: 1.4px solid rgba(255,255,255,0.48);"
+                    "color: #fff; border-radius: 14px; padding: 0 14px; font-weight: bold; border: 1px solid rgba(255,255,255,0.30);"
                 )
             elif gm == "frozen":
                 self.nc_clear_btn.setStyleSheet(
-                    "background: rgba(210,234,255,0.24); color: #fff; border-radius: 14px; padding: 0 14px; font-weight: bold; border: 1.3px solid rgba(210,236,255,0.46);"
+                    "background: rgba(210,234,255,0.24); color: #fff; border-radius: 14px; padding: 0 14px; font-weight: bold; border: 1px solid rgba(210,236,255,0.30);"
                 )
             else:
                 self.nc_clear_btn.setStyleSheet(
@@ -5028,7 +5218,7 @@ class YuriUIWindow(QMainWindow):
                 if k == gm:
                     btn.setStyleSheet(
                         "background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #5e78ff, stop:1 #425ae8);"
-                        "color: #ffffff; border-radius: 14px; font-weight: bold; font-size: 12px; border: 1.5px solid rgba(255,255,255,0.55);"
+                        "color: #ffffff; border-radius: 14px; font-weight: bold; font-size: 12px; border: 1px solid rgba(255,255,255,0.36);"
                     )
                 else:
                     btn.setStyleSheet(
@@ -5044,45 +5234,45 @@ class YuriUIWindow(QMainWindow):
             self.refresh_notification_center()
 
     def _refresh_cc_styles(self):
-        on_css, teal_css, off_css = self._glass_tile_styles()
+        gm = self.state.get("glass_mode", "liquid")
 
         wifi_on = self.state.get("wifi_on", True)
         bt_on = self.state.get("bt_on", False)
         dark_on = self.state.get("dark_theme", False)
         dnd_on = self.state.get("dnd_on", False)
 
-        self.cc_btn_wifi.setStyleSheet(on_css if wifi_on else off_css)
+        self.cc_btn_wifi.set_glass_style(gm, "on" if wifi_on else "off")
         self.cc_btn_wifi.setIcon(self._cc_svg_icon("wifi", "#ffffff", 28))
 
-        self.cc_btn_bt.setStyleSheet(on_css if bt_on else off_css)
+        self.cc_btn_bt.set_glass_style(gm, "on" if bt_on else "off")
         self.cc_btn_bt.setIcon(self._cc_svg_icon("bt", "#ffffff", 28))
 
-        self.cc_btn_theme.setStyleSheet(on_css if dark_on else off_css)
+        self.cc_btn_theme.set_glass_style(gm, "on" if dark_on else "off")
         self.cc_btn_theme.setIcon(self._cc_svg_icon("theme", "#ffffff", 25))
 
-        self.cc_btn_dnd.setStyleSheet(teal_css if dnd_on else off_css)
+        self.cc_btn_dnd.set_glass_style(gm, "teal" if dnd_on else "off")
         self.cc_btn_dnd.setIcon(self._cc_svg_icon("dnd", "#071514" if dnd_on else "#ffffff", 25))
 
-        self.cc_btn_store.setStyleSheet(off_css)
+        self.cc_btn_store.set_glass_style(gm, "off")
         self.cc_btn_store.setIcon(self._cc_svg_icon("store", "#ffffff", 25))
 
-        self.cc_btn_lock.setStyleSheet(off_css)
+        self.cc_btn_lock.set_glass_style(gm, "off")
         self.cc_btn_lock.setIcon(self._cc_svg_icon("lock", "#ffffff", 25))
 
-        self.cc_btn_wallet.setStyleSheet(off_css)
+        self.cc_btn_wallet.set_glass_style(gm, "off")
         self.cc_btn_wallet.setIcon(self._cc_svg_icon("wallet", "#ffffff", 26))
 
-        self.cc_btn_settings.setStyleSheet(off_css)
+        self.cc_btn_settings.set_glass_style(gm, "off")
         self.cc_btn_settings.setIcon(self._cc_svg_icon("settings", "#ffffff", 26))
 
         if hasattr(self, "cc_bg_card"):
             app_views_map = getattr(self, "app_views", {})
             has_bg = any(self._is_app_bg_active(cont) for cont in app_views_map.values())
             if has_bg:
-                self.cc_bg_card.setStyleSheet("background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(56,226,199,0.42), stop:1 rgba(24,191,165,0.22)); border-radius: 20px; border: 1.5px solid rgba(110,248,226,0.72);")
+                self.cc_bg_card.set_glass_style(gm, "recents_on")
                 self.cc_bg_card.setIcon(self._cc_svg_icon("recents", "#38e2c7", 24))
             else:
-                self.cc_bg_card.setStyleSheet("background: rgba(255,255,255,0.18); border-radius: 20px; border: 1px solid rgba(255,255,255,0.22);")
+                self.cc_bg_card.set_glass_style(gm, "recents_off")
                 self.cc_bg_card.setIcon(self._cc_svg_icon("recents", "#ffffff", 24))
 
     def toggle_wifi(self):
@@ -5296,7 +5486,7 @@ class YuriUIWindow(QMainWindow):
         return max(55, int(round(base_ms * mult)))
 
     def _refresh_home_settings_btns(self):
-        on_css = "background: #4c66f5; color: #ffffff; border-radius: 14px; font-weight: bold; font-size: 12px; border: 1.5px solid rgba(255,255,255,0.55);"
+        on_css = "background: #4c66f5; color: #ffffff; border-radius: 14px; font-weight: bold; font-size: 12px; border: 1px solid rgba(255,255,255,0.36);"
         off_css = "background: rgba(255,255,255,0.14); color: #e2e8f0; border-radius: 14px; font-weight: bold; font-size: 12px; border: 1px solid rgba(255,255,255,0.18);"
         cur_sc = float(self.state.get("icon_scale", 1.0))
         for val, btn in getattr(self, "hs_icon_btns", {}).items():
