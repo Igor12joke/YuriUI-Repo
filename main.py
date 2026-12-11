@@ -68,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.2.4"
+YURIUI_VERSION = "4.2.5"
 
 # --- DPI_CONFIG_DEFAULTS_START ---
 DEFAULT_DPI_CONFIG = {
@@ -2833,7 +2833,7 @@ class _AnimSnapCard(QWidget):
             p.save()
             p.setOpacity(max(0.0, min(1.0, self.icon_alpha)))
             p.fillRect(0, 0, w, h, QColor(22, 26, 40, 215))
-            side = max(24, min(self.icon_fixed_side, min(w, h)))
+            side = max(28, int(min(w, h) * 0.78))
             ix = (w - side) // 2
             iy = (h - side) // 2
             p.drawPixmap(QRect(ix, iy, side, side), self.icon_pm)
