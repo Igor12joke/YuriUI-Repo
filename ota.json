@@ -1,9 +1,9 @@
 {
-  "version": "4.2.3",
-  "changelog": "YuriUI 4.2.3: Плавные кривые OutQuart/OutCubic на открытии и закрытии без резких стартовых рывков",
+  "version": "4.2.4",
+  "changelog": "YuriUI 4.2.4: Морфинг скруглённого фона без растяжения иконки + скорость возврата зависит от резкости свайпа вверх",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
   "extra_files": [
     "setup_dpi.py"
   ],
-  "notes": "YuriUI 4.2.3"
+  "notes": "YuriUI 4.2.4"
 }

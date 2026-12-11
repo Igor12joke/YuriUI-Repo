@@ -68,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.2.3"
+YURIUI_VERSION = "4.2.4"
 
 # --- DPI_CONFIG_DEFAULTS_START ---
 DEFAULT_DPI_CONFIG = {
@@ -2797,7 +2797,7 @@ class _RecentsStackView(QWidget):
 
 
 class _AnimSnapCard(QWidget):
-    """Lightweight 60-FPS GPU/Painter proxy card (OutCirc morph + icon rotation/fade)."""
+    """Lightweight 60-FPS GPU/Painter proxy card: squircle background morphs without stretching icon."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -2805,6 +2805,7 @@ class _AnimSnapCard(QWidget):
         self.icon_pm = QPixmap()
         self.icon_alpha = 0.0
         self.icon_rot = 0.0
+        self.icon_fixed_side = 52
         self.is_closing = False
         self.radius = 22.0
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
@@ -2820,19 +2821,19 @@ class _AnimSnapCard(QWidget):
         r = min(self.radius, w / 2.0, h / 2.0)
         path.addRoundedRect(QRectF(0, 0, w, h), r, r)
         p.setClipPath(path)
+
+        p.fillRect(0, 0, w, h, QColor(20, 24, 36))
         if not self.app_pm.isNull():
+            app_op = max(0.0, min(1.0, 1.0 - self.icon_alpha * 0.88))
+            p.save()
+            p.setOpacity(app_op)
             p.drawPixmap(QRect(0, 0, w, h), self.app_pm)
-        else:
-            p.fillRect(0, 0, w, h, QColor(20, 24, 36))
+            p.restore()
         if self.icon_alpha > 0.02 and not self.icon_pm.isNull():
             p.save()
             p.setOpacity(max(0.0, min(1.0, self.icon_alpha)))
-            p.fillRect(0, 0, w, h, QColor(18, 22, 34, 195))
-            side = max(24, int(min(w, h) * 0.84))
-            if abs(self.icon_rot) > 0.2:
-                p.translate(w / 2.0, h / 2.0)
-                p.rotate(self.icon_rot)
-                p.translate(-w / 2.0, -h / 2.0)
+            p.fillRect(0, 0, w, h, QColor(22, 26, 40, 215))
+            side = max(24, min(self.icon_fixed_side, min(w, h)))
             ix = (w - side) // 2
             iy = (h - side) // 2
             p.drawPixmap(QRect(ix, iy, side, side), self.icon_pm)
@@ -5706,11 +5707,11 @@ class YuriUIWindow(QMainWindow):
         ow = max(1, origin.width())
         denom = max(1, self.W - ow)
         t = max(0.0, min(1.0, (rect.width() - ow) / denom))
-        # Open: slower icon fade + 90deg spin; Close: faster icon reappear (0.2s feel)
-        fade_span = 0.62 if not card.is_closing else 0.76
+        fade_span = 0.45 if not card.is_closing else 0.55
         card.icon_alpha = max(0.0, min(1.0, 1.0 - t / fade_span)) if t < fade_span else 0.0
-        card.icon_rot = 18.0 * min(1.0, t / fade_span)
-        card.radius = max(0.0, 24.0 * (1.0 - t))
+        card.icon_rot = 0.0
+        card.icon_fixed_side = max(32, int(min(ow, origin.height()) * 0.82))
+        card.radius = max(0.0, 22.0 * (1.0 - t))
         card.update()
 
     def _pause_bg_timers(self, container):
@@ -6042,7 +6043,7 @@ class YuriUIWindow(QMainWindow):
         elif dy > 75 or vel_y > 420 or (abs(dx) < 8 and abs(dy) <= 8):
             force = max(0.0, dy) + vel_y * 0.25
             bounce = min(0.45, 0.12 + (force / 10.0) * 0.004)
-            self.gesture_go_home(overshoot=bounce)
+            self.gesture_go_home(overshoot=bounce, vel_y=vel_y)
         else:
             vn = self.current_view
             cur = self._active_target_widget()
@@ -6084,7 +6085,7 @@ class YuriUIWindow(QMainWindow):
             self.view_anims[vn] = anim
             anim.start()
 
-    def gesture_go_home(self, overshoot: float = 0.18):
+    def gesture_go_home(self, overshoot: float = 0.18, vel_y: float = 0.0):
         if self.cc_open:
             self.close_cc()
         if self.nc_open:
@@ -6128,10 +6129,15 @@ class YuriUIWindow(QMainWindow):
         open_ratio = cur_geo.height() / max(1.0, float(self.H))
         mid_juggle_close = (0.45 <= open_ratio <= 0.75)
         dist_ratio = min(1.0, max(0.22, (cur_geo.height() - origin.height()) / max(1, self.H - origin.height())))
-        close_dur = self._anim_dur(max(280, int(520 * dist_ratio)))
+        speed_norm = max(0.0, min(1.0, float(vel_y) / 1800.0))
+        base_close_ms = 500.0 - 290.0 * speed_norm
+        close_dur = self._anim_dur(max(135, int(base_close_ms * dist_ratio)))
 
         if mid_juggle_close:
             close_curve = QEasingCurve(QEasingCurve.Type.OutCubic)
+        elif speed_norm >= 0.25:
+            close_curve = QEasingCurve(QEasingCurve.Type.OutBack)
+            close_curve.setOvershoot(min(0.85, max(overshoot, 0.22 + 0.60 * speed_norm)))
         else:
             close_curve = QEasingCurve(QEasingCurve.Type.OutQuart)
 
