@@ -68,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.2.2"
+YURIUI_VERSION = "4.2.3"
 
 # --- DPI_CONFIG_DEFAULTS_START ---
 DEFAULT_DPI_CONFIG = {
@@ -5707,9 +5707,9 @@ class YuriUIWindow(QMainWindow):
         denom = max(1, self.W - ow)
         t = max(0.0, min(1.0, (rect.width() - ow) / denom))
         # Open: slower icon fade + 90deg spin; Close: faster icon reappear (0.2s feel)
-        fade_span = 0.58 if not card.is_closing else 0.72
+        fade_span = 0.62 if not card.is_closing else 0.76
         card.icon_alpha = max(0.0, min(1.0, 1.0 - t / fade_span)) if t < fade_span else 0.0
-        card.icon_rot = 45.0 * min(1.0, t / fade_span)
+        card.icon_rot = 18.0 * min(1.0, t / fade_span)
         card.radius = max(0.0, 24.0 * (1.0 - t))
         card.update()
 
@@ -5914,7 +5914,7 @@ class YuriUIWindow(QMainWindow):
         self.toast_banner.raise_()
 
         dist_ratio = min(1.0, max(0.24, abs(end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
-        open_dur = self._anim_dur(max(260, int((400 if catching else 480) * dist_ratio)))
+        open_dur = self._anim_dur(max(280, int((420 if catching else 500) * dist_ratio)))
 
         if view_name != "home" and self.home_view.isVisible():
             if self.home_anim is not None:
@@ -5925,13 +5925,13 @@ class YuriUIWindow(QMainWindow):
             a_h_geo.setDuration(open_dur)
             a_h_geo.setStartValue(self.home_view.pos())
             a_h_geo.setEndValue(QPoint(0, 52))
-            a_h_geo.setEasingCurve(QEasingCurve.Type.OutCirc)
+            a_h_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
             self.home_anim = a_h_geo
             a_h_geo.start()
 
         anim = QPropertyAnimation(card, b"geometry", self)
         anim.setDuration(open_dur)
-        anim.setEasingCurve(QEasingCurve.Type.OutCirc)
+        anim.setEasingCurve(QEasingCurve.Type.OutQuart)
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
 
@@ -6131,9 +6131,9 @@ class YuriUIWindow(QMainWindow):
         close_dur = self._anim_dur(max(280, int(520 * dist_ratio)))
 
         if mid_juggle_close:
-            close_curve = QEasingCurve(QEasingCurve.Type.OutCirc)
+            close_curve = QEasingCurve(QEasingCurve.Type.OutCubic)
         else:
-            close_curve = QEasingCurve(QEasingCurve.Type.OutCirc)
+            close_curve = QEasingCurve(QEasingCurve.Type.OutQuart)
 
         anim = None
 
@@ -6179,7 +6179,7 @@ class YuriUIWindow(QMainWindow):
         a_h_geo.setDuration(close_dur)
         a_h_geo.setStartValue(self.home_view.pos())
         a_h_geo.setEndValue(QPoint(0, 40))
-        a_h_geo.setEasingCurve(QEasingCurve.Type.OutCirc)
+        a_h_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.home_anim = a_h_geo
         a_h_geo.start()
 
