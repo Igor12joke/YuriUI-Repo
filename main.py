@@ -68,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.2.1"
+YURIUI_VERSION = "4.2.2"
 
 # --- DPI_CONFIG_DEFAULTS_START ---
 DEFAULT_DPI_CONFIG = {
@@ -5707,9 +5707,9 @@ class YuriUIWindow(QMainWindow):
         denom = max(1, self.W - ow)
         t = max(0.0, min(1.0, (rect.width() - ow) / denom))
         # Open: slower icon fade + 90deg spin; Close: faster icon reappear (0.2s feel)
-        fade_span = 0.56 if not card.is_closing else 0.48
+        fade_span = 0.58 if not card.is_closing else 0.72
         card.icon_alpha = max(0.0, min(1.0, 1.0 - t / fade_span)) if t < fade_span else 0.0
-        card.icon_rot = 90.0 * min(1.0, t / fade_span)
+        card.icon_rot = 45.0 * min(1.0, t / fade_span)
         card.radius = max(0.0, 24.0 * (1.0 - t))
         card.update()
 
@@ -5914,7 +5914,7 @@ class YuriUIWindow(QMainWindow):
         self.toast_banner.raise_()
 
         dist_ratio = min(1.0, max(0.24, abs(end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
-        open_dur = self._anim_dur(max(160, int((310 if catching else 380) * dist_ratio)))
+        open_dur = self._anim_dur(max(260, int((400 if catching else 480) * dist_ratio)))
 
         if view_name != "home" and self.home_view.isVisible():
             if self.home_anim is not None:
@@ -5967,7 +5967,7 @@ class YuriUIWindow(QMainWindow):
         anim.finished.connect(on_open_done)
         self.view_anims[view_name] = anim
         anim.start()
-        QTimer.singleShot(open_dur + 80, on_open_done)
+        QTimer.singleShot(open_dur + 220, on_open_done)
 
     def on_pill_start(self):
         if self.cc_open or self.nc_open or self.current_view == "home":
@@ -6128,7 +6128,7 @@ class YuriUIWindow(QMainWindow):
         open_ratio = cur_geo.height() / max(1.0, float(self.H))
         mid_juggle_close = (0.45 <= open_ratio <= 0.75)
         dist_ratio = min(1.0, max(0.22, (cur_geo.height() - origin.height()) / max(1, self.H - origin.height())))
-        close_dur = self._anim_dur(max(150, int(340 * dist_ratio)))
+        close_dur = self._anim_dur(max(280, int(520 * dist_ratio)))
 
         if mid_juggle_close:
             close_curve = QEasingCurve(QEasingCurve.Type.OutCirc)
@@ -6200,7 +6200,7 @@ class YuriUIWindow(QMainWindow):
         anim.finished.connect(finish_close)
         self.view_anims[vn] = anim
         anim.start()
-        QTimer.singleShot(close_dur + 80, finish_close)
+        QTimer.singleShot(close_dur + 220, finish_close)
 
     def show_toast(self, sender: str, text: str):
         self.notifications.insert(0, {"sender": sender, "text": text, "time": time.strftime("%H:%M")})

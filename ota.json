@@ -1,9 +1,9 @@
 {
-  "version": "4.2.1",
-  "changelog": "YuriUI 4.2.1: Анимации открытия/закрытия приложений по физике OutCirc + плавный поворот и проявление иконки (по проекту TurboWarp)",
+  "version": "4.2.2",
+  "changelog": "YuriUI 4.2.2: Плавное замедление OutCirc при закрытии приложений без резких рывков",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
   "extra_files": [
     "setup_dpi.py"
   ],
-  "notes": "YuriUI 4.2.1"
+  "notes": "YuriUI 4.2.2"
 }
