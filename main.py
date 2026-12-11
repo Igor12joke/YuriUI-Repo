@@ -35,7 +35,7 @@ from PyQt6.QtCore import (
     pyqtSignal,
     pyqtSlot,
 )
-from PyQt6.QtGui import QColor, QFont, QIcon, QKeyEvent, QPainter, QPainterPath, QLinearGradient, QRadialGradient, QPen, QBrush, QPixmap
+from PyQt6.QtGui import QColor, QFont, QIcon, QKeyEvent, QPainter, QPainterPath, QLinearGradient, QRadialGradient, QPen, QBrush, QPixmap, QSurfaceFormat
 try:
     from PyQt6.QtWebChannel import QWebChannel
     from PyQt6.QtWebEngineWidgets import QWebEngineView
@@ -68,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.1.8"
+YURIUI_VERSION = "4.2.0"
 
 # --- DPI_CONFIG_DEFAULTS_START ---
 DEFAULT_DPI_CONFIG = {
@@ -84,6 +84,8 @@ DEFAULT_DPI_CONFIG = {
     "gesture_bar_h": 38,
     "clock_font_pt": 12,
     "bat_font_pt": 10,
+    "hw_accel": True,
+    "gl_backend": "auto",
 }
 # --- DPI_CONFIG_DEFAULTS_END ---
 
@@ -104,6 +106,74 @@ def load_dpi_config() -> dict:
         except Exception:
             pass
     return cfg
+
+
+def is_termux_env() -> bool:
+    if os.environ.get("TERMUX_VERSION"):
+        return True
+    if "com.termux" in os.environ.get("PREFIX", ""):
+        return True
+    if os.path.exists("/data/data/com.termux"):
+        return True
+    return False
+
+
+def configure_hardware_acceleration(dpi_cfg: dict):
+    """Настройка аппаратного ускорения GPU/OpenGL/WebEngine (включая Termux / proot)."""
+    hw = bool(dpi_cfg.get("hw_accel", True))
+    if "--software-gl" in sys.argv[1:]:
+        hw = False
+    backend = str(dpi_cfg.get("gl_backend", "auto")).lower()
+    in_termux = is_termux_env()
+
+    if not hw or backend == "software":
+        os.environ.setdefault("LIBGL_ALWAYS_SOFTWARE", "1")
+        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (
+            "--disable-gpu --renderer-process-limit=1 "
+            "--disable-features=SpareRendererForSitePerProcess,BackForwardCache "
+            "--js-flags=--max-old-space-size=64"
+        )
+        return
+
+    # Auto-detect VirGL socket in Termux / proot
+    virgl_sockets = (
+        "/tmp/.virgl_test",
+        "/data/data/com.termux/files/usr/tmp/.virgl_test",
+    )
+    has_virgl = any(os.path.exists(s) for s in virgl_sockets)
+    if backend == "virpipe" or (backend == "auto" and in_termux and has_virgl):
+        os.environ.setdefault("GALLIUM_DRIVER", "virpipe")
+        os.environ.setdefault("MESA_GL_VERSION_OVERRIDE", "4.3")
+        os.environ.setdefault("MESA_GLSL_VERSION_OVERRIDE", "430")
+    elif backend == "gles":
+        os.environ.setdefault("QT_OPENGL", "es2")
+        os.environ.setdefault("QT_XCB_GL_INTEGRATION", "xcb_egl")
+
+    os.environ.setdefault("QSG_RENDER_LOOP", "threaded")
+
+    gpu_flags = (
+        "--ignore-gpu-blocklist --enable-gpu-rasterization "
+        "--enable-accelerated-2d-canvas --enable-oop-rasterization "
+        "--renderer-process-limit=1 "
+        "--disable-features=SpareRendererForSitePerProcess,BackForwardCache "
+        "--js-flags=--max-old-space-size=64"
+    )
+    if in_termux or backend in ("virpipe", "gles"):
+        gpu_flags = "--no-sandbox --disable-gpu-sandbox " + gpu_flags
+    if backend == "gles":
+        gpu_flags = "--use-gl=angle --use-angle=gles " + gpu_flags
+
+    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = gpu_flags
+
+    try:
+        fmt = QSurfaceFormat()
+        fmt.setSwapBehavior(QSurfaceFormat.SwapBehavior.DoubleBuffer)
+        fmt.setSwapInterval(1)
+        if backend == "gles":
+            fmt.setRenderableType(QSurfaceFormat.RenderableType.OpenGLES)
+        QSurfaceFormat.setDefaultFormat(fmt)
+    except Exception:
+        pass
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
@@ -1190,76 +1260,82 @@ class OtaInstallWorker(QThread):
         self.download_url = download_url
         self.target_dir = target_dir
 
+    def _download_with_curl(self, url: str, dest: Path) -> bool:
+        curl_bin = shutil.which("curl")
+        if curl_bin:
+            res = subprocess.run(
+                [curl_bin, "-fsSL", "--connect-timeout", "12", "--max-time", "60", "-H", "Cache-Control: no-cache", url, "-o", str(dest)],
+                capture_output=True,
+                text=True,
+            )
+            if res.returncode == 0 and dest.exists() and dest.stat().st_size > 0:
+                return True
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "YuriUI-OTA/4.2", "Cache-Control": "no-cache"})
+            with urllib.request.urlopen(req, timeout=45) as resp:
+                dest.write_bytes(resp.read())
+            return dest.exists() and dest.stat().st_size > 0
+        except Exception:
+            return False
+
+    def _safe_sync_tree(self, src_root: Path):
+        preserve_top = {"yuriui_data", "dpi_config.json", ".git", "main.py.bak", "__pycache__"}
+        for item in src_root.iterdir():
+            if item.name in preserve_top:
+                continue
+            dst = self.target_dir / item.name
+            if item.is_dir():
+                for sub_root, dirs, files in os.walk(item):
+                    rel = Path(sub_root).relative_to(item)
+                    if rel.parts and rel.parts[0] in preserve_top:
+                        continue
+                    (dst / rel).mkdir(parents=True, exist_ok=True)
+                    for fn in files:
+                        shutil.copy2(Path(sub_root) / fn, dst / rel / fn)
+            else:
+                shutil.copy2(item, dst)
+
     def run(self):
         try:
-            payload = None
-            # Bypass raw CDN cache for main.py via GitHub Contents API when downloading from OTA_GITHUB_REPO
-            if not self.download_url.lower().endswith(".zip") and OTA_GITHUB_REPO in self.download_url:
-                for branch in ("master", "main"):
-                    api_url = f"https://api.github.com/repos/{OTA_GITHUB_REPO}/contents/main.py?ref={branch}"
-                    try:
-                        req = urllib.request.Request(
-                            api_url,
-                            headers={
-                                "User-Agent": "YuriUI-OTA/3.2",
-                                "Accept": "application/vnd.github.raw+json",
-                                "Cache-Control": "no-cache",
-                            },
-                        )
-                        with urllib.request.urlopen(req, timeout=25) as resp:
-                            payload = resp.read()
-                        if payload:
-                            break
-                    except Exception:
-                        payload = None
-            if not payload:
-                dl_u = self.download_url + ("&" if "?" in self.download_url else "?") + f"t={int(time.time())}"
-                req = urllib.request.Request(dl_u, headers={"User-Agent": "YuriUI-OTA/3.2", "Cache-Control": "no-cache"})
-                with urllib.request.urlopen(req, timeout=30) as resp:
-                    payload = resp.read()
             main_file = self.target_dir / "main.py"
             if main_file.exists():
                 (self.target_dir / "main.py.bak").write_bytes(main_file.read_bytes())
 
-            if self.download_url.lower().endswith(".zip"):
-                fd, tmp = tempfile.mkstemp(suffix=".zip")
-                os.close(fd)
-                Path(tmp).write_bytes(payload)
-                with zipfile.ZipFile(tmp, "r") as zf:
-                    zf.extractall(self.target_dir)
-                try:
-                    os.remove(tmp)
-                except Exception:
-                    pass
-            else:
-                main_file.write_bytes(payload)
-                if OTA_GITHUB_REPO in self.download_url:
-                    for _extra in ("setup_dpi.py",):
-                        _epayload = None
-                        for _br in ("master", "main"):
-                            for _u, _hdrs in (
-                                (
-                                    f"https://api.github.com/repos/{OTA_GITHUB_REPO}/contents/{_extra}?ref={_br}",
-                                    {"User-Agent": "YuriUI-OTA/3.2", "Accept": "application/vnd.github.raw+json", "Cache-Control": "no-cache"},
-                                ),
-                                (
-                                    f"https://raw.githubusercontent.com/{OTA_GITHUB_REPO}/{_br}/{_extra}?t={int(time.time())}",
-                                    {"User-Agent": "YuriUI-OTA/3.2", "Cache-Control": "no-cache"},
-                                ),
-                            ):
-                                try:
-                                    _req = urllib.request.Request(_u, headers=_hdrs)
-                                    with urllib.request.urlopen(_req, timeout=20) as _resp:
-                                        _epayload = _resp.read()
-                                    if _epayload:
-                                        break
-                                except Exception:
-                                    _epayload = None
-                            if _epayload:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                tmp_path = Path(tmpdir)
+                zip_file = tmp_path / "ota_repo.zip"
+                synced = False
+
+                if OTA_GITHUB_REPO in self.download_url and not self.download_url.lower().endswith(".zip"):
+                    for branch in ("master", "main"):
+                        arch_url = f"https://codeload.github.com/{OTA_GITHUB_REPO}/zip/refs/heads/{branch}?t={int(time.time())}"
+                        if self._download_with_curl(arch_url, zip_file):
+                            extract_dir = tmp_path / "extracted"
+                            with zipfile.ZipFile(zip_file, "r") as zf:
+                                zf.extractall(extract_dir)
+                            subdirs = [d for d in extract_dir.iterdir() if d.is_dir()]
+                            src_root = subdirs[0] if len(subdirs) == 1 else extract_dir
+                            if (src_root / "main.py").exists():
+                                self._safe_sync_tree(src_root)
+                                synced = True
                                 break
-                        if _epayload:
-                            (self.target_dir / _extra).write_bytes(_epayload)
-            self.finished_install.emit(True, "Обновление установлено! Перезапуск...")
+
+                if not synced:
+                    dl_u = self.download_url + ("&" if "?" in self.download_url else "?") + f"t={int(time.time())}"
+                    if self.download_url.lower().endswith(".zip"):
+                        if not self._download_with_curl(dl_u, zip_file):
+                            raise RuntimeError("curl download failed")
+                        extract_dir = tmp_path / "extracted_zip"
+                        with zipfile.ZipFile(zip_file, "r") as zf:
+                            zf.extractall(extract_dir)
+                        self._safe_sync_tree(extract_dir)
+                    else:
+                        dl_main = tmp_path / "main.py"
+                        if not self._download_with_curl(dl_u, dl_main):
+                            raise RuntimeError("curl download failed")
+                        shutil.copy2(dl_main, main_file)
+
+            self.finished_install.emit(True, "Обновление через curl установлено! Перезапуск...")
         except Exception as exc:
             self.finished_install.emit(False, f"Ошибка OTA: {exc}")
 
@@ -6826,6 +6902,7 @@ if __name__ == "__main__":
     _scale_val = float(_cli_dpi) if _cli_dpi else float(_dpi_cfg.get("dpi_scale", 1.0))
     if "QT_SCALE_FACTOR" not in os.environ and abs(_scale_val - 1.0) > 0.01:
         os.environ["QT_SCALE_FACTOR"] = f"{max(0.5, min(3.0, _scale_val)):.3f}".rstrip("0").rstrip(".")
+    configure_hardware_acceleration(_dpi_cfg)
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
     )

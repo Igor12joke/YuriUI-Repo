@@ -28,6 +28,8 @@ DEFAULT_CFG = {
     "gesture_bar_h": 38,
     "clock_font_pt": 12,
     "bat_font_pt": 10,
+    "hw_accel": True,
+    "gl_backend": "auto",
 }
 
 PRESETS = [
@@ -37,9 +39,42 @@ PRESETS = [
     ("2560 x 1440 (2K QHD)", 2560, 1440),
     ("2560 x 1600 (2K 16:10)", 2560, 1600),
     ("3840 x 2160 (4K UHD)", 3840, 2160),
+    ("1220 x 2712 (POCO X7 Pro)", 1220, 2712),
     ("420 x 740 (YuriUI Phone Window)", 420, 740),
     ("1080 x 1920 (Portrait FHD)", 1080, 1920),
 ]
+
+GL_BACKENDS = [
+    ("Auto (Termux VirGL / Native GPU)", "auto"),
+    ("VirGL Pipe (Termux virgl_test_server)", "virpipe"),
+    ("OpenGL ES / ANGLE (Termux-X11 EGL)", "gles"),
+    ("Software (llvmpipe fallback)", "software"),
+]
+
+
+def save_and_patch(cfg: dict) -> bool:
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2)
+        f.write("\n")
+
+    if os.path.exists(MAIN_PATH):
+        with open(MAIN_PATH, "r", encoding="utf-8") as f:
+            src = f.read()
+        pattern = re.compile(
+            r"# --- DPI_CONFIG_DEFAULTS_START ---.*?# --- DPI_CONFIG_DEFAULTS_END ---",
+            re.DOTALL,
+        )
+        replacement = (
+            "# --- DPI_CONFIG_DEFAULTS_START ---\n"
+            f"DEFAULT_DPI_CONFIG = {json.dumps(cfg, indent=4).replace('true', 'True').replace('false', 'False')}\n"
+            "# --- DPI_CONFIG_DEFAULTS_END ---"
+        )
+        if pattern.search(src):
+            new_src = pattern.sub(lambda _m: replacement, src, count=1)
+            with open(MAIN_PATH, "w", encoding="utf-8") as f:
+                f.write(new_src)
+            return True
+    return False
 
 
 class SimulatedScreenPreview(QWidget):
@@ -69,7 +104,6 @@ class SimulatedScreenPreview(QWidget):
         dpi = max(0.5, float(self.cfg.get("dpi_scale", 1.0)))
         fullscreen = bool(self.cfg.get("fullscreen", False))
 
-        # Fit simulated monitor inside preview panel
         margin = 24
         avail_w = max(120, w - margin * 2)
         avail_h = max(120, h - margin * 2 - 44)
@@ -79,7 +113,6 @@ class SimulatedScreenPreview(QWidget):
         dx = (w - disp_w) / 2.0
         dy = (h - 44 - disp_h) / 2.0 + 12.0
 
-        # Monitor frame
         bezel = QRectF(dx - 6, dy - 6, disp_w + 12, disp_h + 12)
         p.setPen(QPen(QColor(255, 255, 255, 42), 1.5))
         p.setBrush(QColor("#141928"))
@@ -91,7 +124,6 @@ class SimulatedScreenPreview(QWidget):
         p.save()
         p.setClipPath(scr_path)
 
-        # Desktop backdrop if windowed, or YuriOS wallpaper if fullscreen
         if fullscreen:
             bg = QLinearGradient(dx, dy, dx + disp_w, dy + disp_h)
             bg.setColorAt(0.0, QColor("#18254a"))
@@ -103,7 +135,6 @@ class SimulatedScreenPreview(QWidget):
             logical_h = phys_h / dpi
         else:
             p.fillRect(screen_rect, QColor("#111622"))
-            # Subtle desktop grid
             p.setPen(QPen(QColor(255, 255, 255, 14), 1))
             step = max(18.0, 48.0 * fit_scale)
             gx = dx + step
@@ -115,7 +146,6 @@ class SimulatedScreenPreview(QWidget):
                 p.drawLine(int(dx), int(gy), int(dx + disp_w), int(gy))
                 gy += step
 
-            # Phone window inside desktop (420x740 logical * dpi)
             win_phys_w = min(phys_w * 0.92, 420 * dpi)
             win_phys_h = min(phys_h * 0.92, 740 * dpi)
             uw = win_phys_w * fit_scale
@@ -135,7 +165,6 @@ class SimulatedScreenPreview(QWidget):
             bg.setColorAt(1.0, QColor("#0f434a"))
             p.fillRect(ui_rect, bg)
 
-        # Effective scale from logical UI px -> preview screen px
         px_scale = dpi * fit_scale
 
         sb_h = max(24, int(self.cfg.get("sb_height", 40))) * px_scale
@@ -149,11 +178,9 @@ class SimulatedScreenPreview(QWidget):
 
         ux, uy, uw, uh = ui_rect.x(), ui_rect.y(), ui_rect.width(), ui_rect.height()
 
-        # Status bar zone
         sb_rect = QRectF(ux, uy, uw, min(uh * 0.25, sb_h))
         if self.show_guides:
             p.fillRect(sb_rect, QColor(56, 226, 199, 28))
-            # Padding highlight bands
             p.fillRect(QRectF(ux, uy, pad_l, sb_rect.height()), QColor(76, 102, 245, 70))
             p.fillRect(QRectF(ux + uw - pad_r, uy, pad_r, sb_rect.height()), QColor(76, 102, 245, 70))
             p.fillRect(QRectF(ux, uy, uw, pad_t), QColor(245, 158, 11, 75))
@@ -161,7 +188,6 @@ class SimulatedScreenPreview(QWidget):
             p.setPen(QPen(QColor(56, 226, 199, 170), 1, Qt.PenStyle.DashLine))
             p.drawLine(int(ux), int(uy + sb_rect.height()), int(ux + uw), int(uy + sb_rect.height()))
 
-        # Clock & Battery inside padded status bar box
         inner_y = uy + pad_t
         inner_h = max(8.0, sb_rect.height() - pad_t - pad_b)
         p.setPen(QColor("#ffffff"))
@@ -182,7 +208,6 @@ class SimulatedScreenPreview(QWidget):
         p.setFont(QFont("Sans", max(5, int(round(bat_pt))), QFont.Weight.Bold))
         p.drawText(bat_rect, Qt.AlignmentFlag.AlignCenter, "100%")
 
-        # Sample app icons grid (to show DPI scaling visually)
         grid_top = uy + sb_rect.height() + 18 * px_scale
         icon_sz = max(14.0, min(uw * 0.16, 54.0 * px_scale))
         cols = 4 if not fullscreen else max(4, min(8, int(logical_w // 150)))
@@ -198,7 +223,6 @@ class SimulatedScreenPreview(QWidget):
                 p.setPen(QPen(QColor(255, 255, 255, 90), 1))
                 p.drawRoundedRect(QRectF(ix, iy, icon_sz, icon_sz), icon_sz * 0.28, icon_sz * 0.28)
 
-        # Liquid Glass Dock
         dock_h = max(18.0, min(68.0 * px_scale, uh * 0.16))
         dock_w = min(uw * 0.88, max(uw * 0.52, 340.0 * px_scale))
         dock_rect = QRectF(ux + (uw - dock_w) / 2.0, uy + uh - gp_h - dock_h - 6 * px_scale, dock_w, dock_h)
@@ -206,7 +230,6 @@ class SimulatedScreenPreview(QWidget):
         p.setPen(QPen(QColor(255, 255, 255, 145), 1.2))
         p.drawRoundedRect(dock_rect, dock_h * 0.36, dock_h * 0.36)
 
-        # Gesture bar zone
         gp_rect = QRectF(ux, uy + uh - gp_h, uw, gp_h)
         if self.show_guides:
             p.fillRect(gp_rect, QColor(139, 92, 246, 34))
@@ -219,14 +242,12 @@ class SimulatedScreenPreview(QWidget):
 
         p.restore()
 
-        # Bottom live telemetry line
-        mode_txt = "FULLSCREEN (YuriOS)" if fullscreen else "WINDOWED"
+        mode_txt = "FULLSCREEN" if fullscreen else "WINDOWED"
+        hw_txt = f"GPU:{self.cfg.get('gl_backend', 'auto')}" if self.cfg.get("hw_accel", True) else "SW"
         info_txt = (
-            f"Target: {phys_w}x{phys_h}  |  DPI: {dpi:.2f}x  |  "
-            f"Logical UI: {int(round(logical_w))}x{int(round(logical_h))}  |  "
-            f"{mode_txt}  |  SB: {int(self.cfg['sb_height'])}px "
-            f"(L{int(self.cfg['sb_pad_left'])} T{int(self.cfg['sb_pad_top'])} "
-            f"R{int(self.cfg['sb_pad_right'])} B{int(self.cfg['sb_pad_bottom'])})"
+            f"{phys_w}x{phys_h} | DPI {dpi:.2f}x | "
+            f"UI {int(round(logical_w))}x{int(round(logical_h))} | "
+            f"{mode_txt} | {hw_txt} | SB {int(self.cfg['sb_height'])}px"
         )
         p.setPen(QColor("#94a3b8"))
         p.setFont(QFont("Monospace", 9, QFont.Weight.Bold))
@@ -236,8 +257,8 @@ class SimulatedScreenPreview(QWidget):
 class DpiSetupWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("YuriUI DPI, Fullscreen & Status Bar Patcher")
-        self.resize(1080, 680)
+        self.setWindowTitle("YuriUI DPI, Fullscreen & Termux GPU Patcher")
+        self.resize(1080, 700)
         self.cfg = self._load_cfg()
 
         self.setStyleSheet(
@@ -257,7 +278,6 @@ class DpiSetupWindow(QMainWindow):
         main_lay.setContentsMargins(14, 14, 14, 14)
         main_lay.setSpacing(14)
 
-        # Left: Visual Screen Simulator
         left_panel = QFrame()
         left_panel.setProperty("class", "panel")
         lp_lay = QVBoxLayout(left_panel)
@@ -279,7 +299,6 @@ class DpiSetupWindow(QMainWindow):
         lp_lay.addWidget(self.preview, 1)
         main_lay.addWidget(left_panel, 3)
 
-        # Right: Controls & Patcher
         right_scroll = QScrollArea()
         right_scroll.setWidgetResizable(True)
         right_scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -287,13 +306,12 @@ class DpiSetupWindow(QMainWindow):
         right_panel.setProperty("class", "panel")
         rp_lay = QVBoxLayout(right_panel)
         rp_lay.setContentsMargins(16, 16, 16, 16)
-        rp_lay.setSpacing(12)
+        rp_lay.setSpacing(11)
 
-        title = QLabel("DPI & Layout Patcher")
+        title = QLabel("DPI, Layout & GPU Patcher")
         title.setFont(QFont("Sans", 15, QFont.Weight.Bold))
         rp_lay.addWidget(title)
 
-        # Resolution selector
         res_lbl = QLabel("Target Resolution (for Patch Preview & Fullscreen)")
         res_lbl.setStyleSheet("color: #94a3b8; font-size: 11px; font-weight: bold;")
         rp_lay.addWidget(res_lbl)
@@ -320,12 +338,11 @@ class DpiSetupWindow(QMainWindow):
         wh_row.addWidget(btn_detect)
         rp_lay.addLayout(wh_row)
 
-        # DPI Scale
         dpi_row = QHBoxLayout()
         dpi_lbl = QLabel("DPI Scale Factor")
         dpi_lbl.setStyleSheet("color: #94a3b8; font-size: 11px; font-weight: bold;")
         self.dpi_spin = QDoubleSpinBox()
-        self.dpi_spin.setRange(0.50, 3.00)
+        self.dpi_spin.setRange(0.50, 3.50)
         self.dpi_spin.setSingleStep(0.05)
         self.dpi_spin.setDecimals(2)
         self.dpi_spin.setValue(float(self.cfg["dpi_scale"]))
@@ -335,26 +352,41 @@ class DpiSetupWindow(QMainWindow):
         rp_lay.addLayout(dpi_row)
 
         self.dpi_sld = QSlider(Qt.Orientation.Horizontal)
-        self.dpi_sld.setRange(50, 300)
+        self.dpi_sld.setRange(50, 350)
         self.dpi_sld.setValue(int(round(float(self.cfg["dpi_scale"]) * 100)))
         rp_lay.addWidget(self.dpi_sld)
 
         dpi_chips = QHBoxLayout()
-        for val in (1.0, 1.25, 1.5, 1.75, 2.0):
+        for val in (1.0, 1.25, 1.5, 2.0, 2.9):
             b = QPushButton(f"{val:g}x")
             b.clicked.connect(lambda _, v=val: self.dpi_spin.setValue(v))
             dpi_chips.addWidget(b)
         rp_lay.addLayout(dpi_chips)
 
-        # Fullscreen toggle
         self.fs_chk = QCheckBox("Enable YuriOS Fullscreen Mode by Default")
         self.fs_chk.setChecked(bool(self.cfg["fullscreen"]))
         self.fs_chk.setStyleSheet("font-weight: bold; color: #38e2c7;")
         rp_lay.addWidget(self.fs_chk)
 
-        # Status bar & padding controls
+        # Hardware Acceleration (Termux / GPU)
+        self.hw_chk = QCheckBox("Hardware GPU Acceleration (Termux / WebEngine)")
+        self.hw_chk.setChecked(bool(self.cfg.get("hw_accel", True)))
+        self.hw_chk.setStyleSheet("font-weight: bold; color: #93c5fd;")
+        rp_lay.addWidget(self.hw_chk)
+
+        self.gl_cb = QComboBox()
+        for label, key in GL_BACKENDS:
+            self.gl_cb.addItem(label, key)
+        cur_gl = str(self.cfg.get("gl_backend", "auto"))
+        for i in range(self.gl_cb.count()):
+            if self.gl_cb.itemData(i) == cur_gl:
+                self.gl_cb.setCurrentIndex(i)
+                break
+        self.gl_cb.currentIndexChanged.connect(self._sync_preview)
+        rp_lay.addWidget(self.gl_cb)
+
         sb_hdr = QLabel("Status Bar & Padding (px)")
-        sb_hdr.setStyleSheet("color: #94a3b8; font-size: 11px; font-weight: bold; margin-top: 4px;")
+        sb_hdr.setStyleSheet("color: #94a3b8; font-size: 11px; font-weight: bold; margin-top: 2px;")
         rp_lay.addWidget(sb_hdr)
 
         grid = QGridLayout()
@@ -410,12 +442,12 @@ class DpiSetupWindow(QMainWindow):
         right_scroll.setWidget(right_panel)
         main_lay.addWidget(right_scroll, 2)
 
-        # Wire signals
         self.w_spin.valueChanged.connect(self._sync_preview)
         self.h_spin.valueChanged.connect(self._sync_preview)
         self.dpi_spin.valueChanged.connect(self._on_dpi_spin)
         self.dpi_sld.valueChanged.connect(self._on_dpi_sld)
         self.fs_chk.toggled.connect(self._sync_preview)
+        self.hw_chk.toggled.connect(self._sync_preview)
 
         self._select_matching_preset()
         self._sync_preview()
@@ -438,6 +470,8 @@ class DpiSetupWindow(QMainWindow):
             "fullscreen": bool(self.fs_chk.isChecked()),
             "target_width": int(self.w_spin.value()),
             "target_height": int(self.h_spin.value()),
+            "hw_accel": bool(self.hw_chk.isChecked()),
+            "gl_backend": str(self.gl_cb.currentData() or "auto"),
         }
         for key, sp in self.spin_map.items():
             cfg[key] = int(sp.value())
@@ -462,6 +496,13 @@ class DpiSetupWindow(QMainWindow):
             self.h_spin.setValue(ph)
             self.w_spin.blockSignals(False)
             self.h_spin.blockSignals(False)
+            if (pw, ph) == (1220, 2712):
+                self.dpi_spin.setValue(2.9)
+                self.fs_chk.setChecked(True)
+                self.spin_map["sb_height"].setValue(44)
+                self.spin_map["sb_pad_left"].setValue(24)
+                self.spin_map["sb_pad_right"].setValue(24)
+                self.spin_map["sb_pad_top"].setValue(10)
             self._sync_preview()
 
     def _detect_screen(self):
@@ -491,32 +532,10 @@ class DpiSetupWindow(QMainWindow):
 
     def _apply_patch(self):
         cfg = self._collect_cfg()
-        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-            json.dump(cfg, f, indent=2)
-            f.write("\n")
-
-        patched_main = False
-        if os.path.exists(MAIN_PATH):
-            with open(MAIN_PATH, "r", encoding="utf-8") as f:
-                src = f.read()
-            pattern = re.compile(
-                r"# --- DPI_CONFIG_DEFAULTS_START ---.*?# --- DPI_CONFIG_DEFAULTS_END ---",
-                re.DOTALL,
-            )
-            replacement = (
-                "# --- DPI_CONFIG_DEFAULTS_START ---\n"
-                f"DEFAULT_DPI_CONFIG = {json.dumps(cfg, indent=4).replace('true', 'True').replace('false', 'False')}\n"
-                "# --- DPI_CONFIG_DEFAULTS_END ---"
-            )
-            if pattern.search(src):
-                new_src = pattern.sub(lambda _m: replacement, src, count=1)
-                with open(MAIN_PATH, "w", encoding="utf-8") as f:
-                    f.write(new_src)
-                patched_main = True
-
+        patched_main = save_and_patch(cfg)
         msg = f"Saved dpi_config.json for {cfg['target_width']}x{cfg['target_height']} @ {cfg['dpi_scale']:.2f}x"
         if patched_main:
-            msg += " and patched DEFAULT_DPI_CONFIG in main.py!"
+            msg += " and patched main.py!"
         self.status_lbl.setText(msg)
 
     def _launch_yuriui(self):
@@ -534,14 +553,44 @@ class DpiSetupWindow(QMainWindow):
         self.h_spin.setValue(self.cfg["target_height"])
         self.dpi_spin.setValue(self.cfg["dpi_scale"])
         self.fs_chk.setChecked(self.cfg["fullscreen"])
+        self.hw_chk.setChecked(self.cfg["hw_accel"])
+        self.gl_cb.setCurrentIndex(0)
         for k, sp in self.spin_map.items():
-            sp.setValue(int(self.cfg[k]))
+            if k in self.cfg:
+                sp.setValue(int(self.cfg[k]))
         self._select_matching_preset()
         self._sync_preview()
         self.status_lbl.setText("Reset to defaults (click Apply Patch to save).")
 
 
+def run_cli_setup():
+    print("=== YuriUI Display & Termux GPU Setup (CLI Mode) ===")
+    print("1) POCO X7 Pro Fullscreen (1220x2712 @ 2.9x, Termux GPU)")
+    print("2) YuriOS 1280x800 Fullscreen (@ 1.0x)")
+    print("3) Full HD 1920x1080 Fullscreen (@ 1.25x)")
+    print("4) Desktop Windowed (420x740 @ 1.0x)")
+    choice = input("Select preset [1-4, default 1]: ").strip() or "1"
+    cfg = dict(DEFAULT_CFG)
+    if choice == "1":
+        cfg.update({
+            "dpi_scale": 2.9, "fullscreen": True,
+            "target_width": 1220, "target_height": 2712,
+            "sb_height": 44, "sb_pad_left": 24, "sb_pad_top": 10,
+            "sb_pad_right": 24, "sb_pad_bottom": 4, "gesture_bar_h": 36,
+            "hw_accel": True, "gl_backend": "auto",
+        })
+    elif choice == "2":
+        cfg.update({"dpi_scale": 1.0, "fullscreen": True, "target_width": 1280, "target_height": 800})
+    elif choice == "3":
+        cfg.update({"dpi_scale": 1.25, "fullscreen": True, "target_width": 1920, "target_height": 1080})
+    patched = save_and_patch(cfg)
+    print(f"Saved {CONFIG_PATH} (patched main.py: {patched})")
+
+
 if __name__ == "__main__":
+    if "--cli" in sys.argv[1:] or (not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY")):
+        run_cli_setup()
+        sys.exit(0)
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
     )

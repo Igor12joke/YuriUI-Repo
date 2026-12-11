@@ -1,9 +1,9 @@
 {
-  "version": "4.1.8",
-  "changelog": "YuriUI 4.1.8: OTA-обновление теперь автоматически скачивает и обновляет setup_dpi.py",
+  "version": "4.2.0",
+  "changelog": "YuriUI 4.2.0: Полное OTA-обновление через curl с сохранением yuriui_data и dpi_config.json",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
   "extra_files": [
     "setup_dpi.py"
   ],
-  "notes": "YuriUI 4.1.8"
+  "notes": "YuriUI 4.2.0"
 }
