@@ -68,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.2.0"
+YURIUI_VERSION = "4.2.1"
 
 # --- DPI_CONFIG_DEFAULTS_START ---
 DEFAULT_DPI_CONFIG = {
@@ -2797,14 +2797,16 @@ class _RecentsStackView(QWidget):
 
 
 class _AnimSnapCard(QWidget):
-    """Lightweight 60-FPS GPU/Painter proxy card so child layouts never thrash during open/close."""
+    """Lightweight 60-FPS GPU/Painter proxy card (OutCirc morph + icon rotation/fade)."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.app_pm = QPixmap()
         self.icon_pm = QPixmap()
         self.icon_alpha = 0.0
-        self.radius = 16.0
+        self.icon_rot = 0.0
+        self.is_closing = False
+        self.radius = 22.0
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
 
     def paintEvent(self, event):
@@ -2825,8 +2827,12 @@ class _AnimSnapCard(QWidget):
         if self.icon_alpha > 0.02 and not self.icon_pm.isNull():
             p.save()
             p.setOpacity(max(0.0, min(1.0, self.icon_alpha)))
-            p.fillRect(0, 0, w, h, QColor(18, 22, 34, 180))
-            side = max(24, int(min(w, h) * 0.86))
+            p.fillRect(0, 0, w, h, QColor(18, 22, 34, 195))
+            side = max(24, int(min(w, h) * 0.84))
+            if abs(self.icon_rot) > 0.2:
+                p.translate(w / 2.0, h / 2.0)
+                p.rotate(self.icon_rot)
+                p.translate(-w / 2.0, -h / 2.0)
             ix = (w - side) // 2
             iy = (h - side) // 2
             p.drawPixmap(QRect(ix, iy, side, side), self.icon_pm)
@@ -5700,8 +5706,11 @@ class YuriUIWindow(QMainWindow):
         ow = max(1, origin.width())
         denom = max(1, self.W - ow)
         t = max(0.0, min(1.0, (rect.width() - ow) / denom))
-        card.icon_alpha = max(0.0, min(1.0, 1.0 - t / 0.42)) if t < 0.42 else 0.0
-        card.radius = 22.0 - 6.0 * t
+        # Open: slower icon fade + 90deg spin; Close: faster icon reappear (0.2s feel)
+        fade_span = 0.56 if not card.is_closing else 0.48
+        card.icon_alpha = max(0.0, min(1.0, 1.0 - t / fade_span)) if t < fade_span else 0.0
+        card.icon_rot = 90.0 * min(1.0, t / fade_span)
+        card.radius = max(0.0, 24.0 * (1.0 - t))
         card.update()
 
     def _pause_bg_timers(self, container):
@@ -5895,6 +5904,7 @@ class YuriUIWindow(QMainWindow):
         card.icon_pm = pm_ic if (pm_ic is not None and not pm_ic.isNull()) else QPixmap()
 
         target.hide()
+        card.is_closing = False
         card.setGeometry(start_geo)
         self._sync_snap_card(view_name, start_geo)
         card.show()
@@ -5904,7 +5914,7 @@ class YuriUIWindow(QMainWindow):
         self.toast_banner.raise_()
 
         dist_ratio = min(1.0, max(0.24, abs(end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
-        open_dur = self._anim_dur(max(130, int((250 if catching else 295) * dist_ratio)))
+        open_dur = self._anim_dur(max(160, int((310 if catching else 380) * dist_ratio)))
 
         if view_name != "home" and self.home_view.isVisible():
             if self.home_anim is not None:
@@ -5915,13 +5925,13 @@ class YuriUIWindow(QMainWindow):
             a_h_geo.setDuration(open_dur)
             a_h_geo.setStartValue(self.home_view.pos())
             a_h_geo.setEndValue(QPoint(0, 52))
-            a_h_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
+            a_h_geo.setEasingCurve(QEasingCurve.Type.OutCirc)
             self.home_anim = a_h_geo
             a_h_geo.start()
 
         anim = QPropertyAnimation(card, b"geometry", self)
         anim.setDuration(open_dur)
-        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        anim.setEasingCurve(QEasingCurve.Type.OutCirc)
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
 
@@ -6118,13 +6128,12 @@ class YuriUIWindow(QMainWindow):
         open_ratio = cur_geo.height() / max(1.0, float(self.H))
         mid_juggle_close = (0.45 <= open_ratio <= 0.75)
         dist_ratio = min(1.0, max(0.22, (cur_geo.height() - origin.height()) / max(1, self.H - origin.height())))
-        close_dur = self._anim_dur(max(125, int(265 * dist_ratio)))
+        close_dur = self._anim_dur(max(150, int(340 * dist_ratio)))
 
         if mid_juggle_close:
-            close_curve = QEasingCurve(QEasingCurve.Type.InOutCubic)
+            close_curve = QEasingCurve(QEasingCurve.Type.OutCirc)
         else:
-            close_curve = QEasingCurve(QEasingCurve.Type.OutBack)
-            close_curve.setOvershoot(min(0.16, overshoot) * dist_ratio)
+            close_curve = QEasingCurve(QEasingCurve.Type.OutCirc)
 
         anim = None
 
@@ -6170,10 +6179,11 @@ class YuriUIWindow(QMainWindow):
         a_h_geo.setDuration(close_dur)
         a_h_geo.setStartValue(self.home_view.pos())
         a_h_geo.setEndValue(QPoint(0, 40))
-        a_h_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
+        a_h_geo.setEasingCurve(QEasingCurve.Type.OutCirc)
         self.home_anim = a_h_geo
         a_h_geo.start()
 
+        card.is_closing = True
         card.setGeometry(cur_geo)
         self._sync_snap_card(vn, cur_geo)
         card.show()
