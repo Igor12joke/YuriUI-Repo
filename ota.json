@@ -1,9 +1,9 @@
 {
-  "version": "4.3.7",
-  "changelog": "YuriUI 4.3.7: Раздельные режимы --pc (Windows 11 рабочий стол + Пуск + панель задач) и --tablet (Android планшет + панель навигации)",
+  "version": "4.3.8",
+  "changelog": "YuriUI 4.3.8: Чистый Windows 11 рабочий стол для --pc (без таблички Win11 UI, обои Bloom, меню Пуск с поиском, панель задач)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
   "extra_files": [
     "setup_dpi.py"
   ],
-  "notes": "YuriUI 4.3.7"
+  "notes": "YuriUI 4.3.8"
 }

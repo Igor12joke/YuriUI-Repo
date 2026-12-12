@@ -68,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.3.7"
+YURIUI_VERSION = "4.3.8"
 
 HYPEROS_ANIM_CONFIG = {
     "time_allTmp": 0.25,
@@ -1430,6 +1430,31 @@ class WallpaperCanvas(QWidget):
             sx = max(0, (scaled.width() - w) // 2)
             sy = max(0, (scaled.height() - h) // 2)
             p.drawPixmap(0, 0, scaled, sx, sy, w, h)
+            return
+
+        if getattr(self.parent(), "pc_mode", False):
+            bg = QLinearGradient(0, 0, w, h)
+            bg.setColorAt(0.0, QColor(4, 12, 32))
+            bg.setColorAt(0.5, QColor(9, 28, 72))
+            bg.setColorAt(1.0, QColor(5, 16, 42))
+            p.fillRect(0, 0, w, h, bg)
+            cx, cy = w * 0.52, h * 0.46
+            for idx, (rx, ry, ang, col) in enumerate((
+                (w * 0.24, h * 0.34, -22, QColor(37, 99, 235, 120)),
+                (w * 0.20, h * 0.30, 18, QColor(56, 189, 248, 105)),
+                (w * 0.16, h * 0.24, 52, QColor(99, 102, 241, 115)),
+                (w * 0.14, h * 0.20, -55, QColor(14, 165, 233, 130)),
+            )):
+                p.save()
+                p.translate(cx, cy)
+                p.rotate(ang)
+                grad = QRadialGradient(0, 0, max(rx, ry))
+                grad.setColorAt(0.0, col)
+                grad.setColorAt(1.0, QColor(col.red(), col.green(), col.blue(), 0))
+                p.setBrush(grad)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.drawEllipse(QPointF(0, 0), rx, ry)
+                p.restore()
             return
 
         if self.dark:
@@ -3870,52 +3895,66 @@ class YuriUIWindow(QMainWindow):
 
         # Windows 11-style Bottom Taskbar (PC Mode)
         self.win_taskbar = QFrame(self.canvas)
-        self.win_taskbar.setGeometry(0, self.H - 48, self.W, 48)
+        self.win_taskbar.setGeometry(0, self.H - 46, self.W, 46)
         self.win_taskbar.setStyleSheet(
-            "background: rgba(16, 22, 36, 0.92); "
-            "border-top: 1px solid rgba(255, 255, 255, 0.14);"
+            "background: rgba(20, 24, 34, 0.90); "
+            "border-top: 1px solid rgba(255, 255, 255, 0.12);"
         )
         wtb_lay = QHBoxLayout(self.win_taskbar)
-        wtb_lay.setContentsMargins(12, 5, 12, 5)
-        wtb_lay.setSpacing(8)
-        self.win_tb_mode_lbl = QLabel("Win11 UI")
-        self.win_tb_mode_lbl.setStyleSheet("color: #7cc4ff; font-size: 11px; font-weight: bold; background: rgba(255,255,255,0.08); border-radius: 8px; padding: 4px 10px; border: none;")
-        wtb_lay.addWidget(self.win_tb_mode_lbl)
+        wtb_lay.setContentsMargins(14, 4, 14, 4)
+        wtb_lay.setSpacing(6)
         wtb_lay.addStretch()
 
-        self.win_start_btn = QPushButton("Start")
-        self.win_start_btn.setFixedHeight(36)
+        win_logo_pm = QPixmap(20, 20)
+        win_logo_pm.fill(Qt.GlobalColor.transparent)
+        wp = QPainter(win_logo_pm)
+        wp.setRenderHint(QPainter.RenderHint.Antialiasing)
+        wp.setPen(Qt.PenStyle.NoPen)
+        wp.setBrush(QColor("#38bdf8"))
+        wp.drawRoundedRect(1, 1, 8, 8, 1.5, 1.5)
+        wp.drawRoundedRect(11, 1, 8, 8, 1.5, 1.5)
+        wp.setBrush(QColor("#2563eb"))
+        wp.drawRoundedRect(1, 11, 8, 8, 1.5, 1.5)
+        wp.drawRoundedRect(11, 11, 8, 8, 1.5, 1.5)
+        wp.end()
+
+        self.win_start_btn = QPushButton("")
+        self.win_start_btn.setFixedSize(38, 36)
+        self.win_start_btn.setIcon(QIcon(win_logo_pm))
+        self.win_start_btn.setIconSize(QSize(20, 20))
         self.win_start_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.win_start_btn.setStyleSheet("background: #2563eb; color: #fff; border-radius: 9px; padding: 0 14px; font-weight: bold; font-size: 12px; border: 1px solid rgba(147,197,253,0.45);")
+        self.win_start_btn.setStyleSheet("QPushButton { background: rgba(255,255,255,0.06); border-radius: 6px; border: none; } QPushButton:hover { background: rgba(255,255,255,0.16); }")
         self.win_start_btn.clicked.connect(self.toggle_win_start_menu)
         wtb_lay.addWidget(self.win_start_btn)
 
+        self.win_tb_search = QPushButton("Search")
+        self.win_tb_files = QPushButton("Explorer")
+        self.win_tb_browser = QPushButton("Browser")
         self.win_tb_set = QPushButton("Settings")
-        self.win_tb_wal = QPushButton("Wallet")
-        self.win_tb_sto = QPushButton("Store")
         self.win_tb_rec = QPushButton("Task View")
         for wb, act_fn in (
+            (self.win_tb_search, lambda: (self.toggle_win_start_menu(), self.win_start_search.setFocus() if self.win_start_menu.isVisible() else None)),
+            (self.win_tb_files, lambda: (self.win_start_menu.hide(), self._launch_app_by_key("files"))),
+            (self.win_tb_browser, lambda: (self.win_start_menu.hide(), self._launch_app_by_key("browser"))),
             (self.win_tb_set, lambda: (self.win_start_menu.hide(), self.animate_to_view("settings", self.win_tb_set))),
-            (self.win_tb_wal, lambda: (self.win_start_menu.hide(), self.animate_to_view("wallet", self.win_tb_wal))),
-            (self.win_tb_sto, lambda: (self.win_start_menu.hide(), self.animate_to_view("store", self.win_tb_sto))),
             (self.win_tb_rec, lambda: (self.win_start_menu.hide(), self.open_recents())),
         ):
             wb.setFixedHeight(36)
             wb.setCursor(Qt.CursorShape.PointingHandCursor)
-            wb.setStyleSheet("background: rgba(255,255,255,0.11); color: #eef2ff; border-radius: 9px; padding: 0 12px; font-weight: bold; font-size: 11px; border: none;")
+            wb.setStyleSheet("QPushButton { background: rgba(255,255,255,0.06); color: #f1f5f9; border-radius: 6px; padding: 0 12px; font-weight: 600; font-size: 11px; border: none; } QPushButton:hover { background: rgba(255,255,255,0.15); }")
             wb.clicked.connect(act_fn)
             wtb_lay.addWidget(wb)
 
         wtb_lay.addStretch()
-        self.win_tray_cc = QPushButton("CC")
+        self.win_tray_cc = QPushButton("NET | VOL")
         self.win_tray_cc.setFixedHeight(34)
         self.win_tray_cc.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.win_tray_cc.setStyleSheet("background: rgba(255,255,255,0.10); color: #dbeafe; border-radius: 8px; padding: 0 10px; font-weight: bold; font-size: 11px; border: none;")
+        self.win_tray_cc.setStyleSheet("QPushButton { background: transparent; color: #e2e8f0; border-radius: 6px; padding: 0 10px; font-weight: 600; font-size: 10px; border: none; } QPushButton:hover { background: rgba(255,255,255,0.12); }")
         self.win_tray_cc.clicked.connect(lambda: self.close_cc() if self.cc_open else self.open_cc())
         self.win_tray_clk = QPushButton("12:00")
         self.win_tray_clk.setFixedHeight(36)
         self.win_tray_clk.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.win_tray_clk.setStyleSheet("background: transparent; color: #f8fafc; border-radius: 8px; padding: 0 8px; font-weight: bold; font-size: 10px; border: none;")
+        self.win_tray_clk.setStyleSheet("QPushButton { background: transparent; color: #f8fafc; border-radius: 6px; padding: 0 8px; font-weight: 600; font-size: 10px; border: none; } QPushButton:hover { background: rgba(255,255,255,0.12); }")
         self.win_tray_clk.clicked.connect(lambda: self.close_nc() if self.nc_open else self.open_nc())
         wtb_lay.addWidget(self.win_tray_cc)
         wtb_lay.addWidget(self.win_tray_clk)
@@ -3925,15 +3964,21 @@ class YuriUIWindow(QMainWindow):
         self.win_start_menu = QFrame(self.canvas)
         self.win_start_menu.setGeometry(max(16, (self.W - 560) // 2), max(16, self.H - 496), min(560, self.W - 32), 440)
         self.win_start_menu.setStyleSheet(
-            "background: rgba(20, 27, 45, 0.96); "
-            "border-radius: 18px; "
-            "border: 1px solid rgba(255, 255, 255, 0.20);"
+            "background: rgba(24, 28, 38, 0.96); "
+            "border-radius: 10px; "
+            "border: 1px solid rgba(255, 255, 255, 0.14);"
         )
         wsm_lay = QVBoxLayout(self.win_start_menu)
-        wsm_lay.setContentsMargins(18, 14, 18, 14)
-        wsm_lay.setSpacing(10)
-        self.win_start_hdr = QLabel("YuriUI Start")
-        self.win_start_hdr.setStyleSheet("color: #fff; font-size: 15px; font-weight: bold; background: transparent; border: none;")
+        wsm_lay.setContentsMargins(20, 16, 20, 14)
+        wsm_lay.setSpacing(12)
+        self.win_start_search = QLineEdit()
+        self.win_start_search.setFixedHeight(36)
+        self.win_start_search.setPlaceholderText("Type here to search...")
+        self.win_start_search.setStyleSheet("background: rgba(12,15,24,0.92); color: #f8fafc; border-radius: 18px; padding: 0 14px; border: 1px solid rgba(255,255,255,0.14); font-size: 12px;")
+        self.win_start_search.textChanged.connect(lambda _: self._populate_win_start_menu())
+        wsm_lay.addWidget(self.win_start_search)
+        self.win_start_hdr = QLabel("Pinned")
+        self.win_start_hdr.setStyleSheet("color: #e2e8f0; font-size: 12px; font-weight: bold; background: transparent; border: none;")
         wsm_lay.addWidget(self.win_start_hdr)
         wsm_sc = QScrollArea()
         wsm_sc.setWidgetResizable(True)
@@ -3947,19 +3992,23 @@ class YuriUIWindow(QMainWindow):
         wsm_lay.addWidget(wsm_sc, 1)
         wsm_foot = QHBoxLayout()
         wsm_foot.setSpacing(8)
+        self.win_sm_user = QLabel("User")
+        self.win_sm_user.setStyleSheet("color: #cbd5e1; font-size: 11px; font-weight: bold; background: transparent; border: none;")
+        wsm_foot.addWidget(self.win_sm_user)
+        wsm_foot.addStretch()
         self.win_sm_tab = QPushButton("Tablet")
         self.win_sm_mob = QPushButton("Mobile")
         self.win_sm_xmb = QPushButton("XMB")
-        self.win_sm_pwr = QPushButton("Exit")
+        self.win_sm_pwr = QPushButton("Shut down")
         for fb, act_fn, bg in (
-            (self.win_sm_tab, lambda: (self.win_start_menu.hide(), self.set_ui_mode("tablet")), "rgba(255,255,255,0.14)"),
-            (self.win_sm_mob, lambda: (self.win_start_menu.hide(), self.set_ui_mode("mobile")), "rgba(255,255,255,0.14)"),
-            (self.win_sm_xmb, lambda: (self.win_start_menu.hide(), self.set_ui_mode("xmb")), "rgba(76,102,245,0.75)"),
+            (self.win_sm_tab, lambda: (self.win_start_menu.hide(), self.set_ui_mode("tablet")), "rgba(255,255,255,0.10)"),
+            (self.win_sm_mob, lambda: (self.win_start_menu.hide(), self.set_ui_mode("mobile")), "rgba(255,255,255,0.10)"),
+            (self.win_sm_xmb, lambda: (self.win_start_menu.hide(), self.set_ui_mode("xmb")), "rgba(255,255,255,0.10)"),
             (self.win_sm_pwr, lambda: self.close(), "rgba(224,49,90,0.88)"),
         ):
-            fb.setFixedHeight(32)
+            fb.setFixedHeight(30)
             fb.setCursor(Qt.CursorShape.PointingHandCursor)
-            fb.setStyleSheet(f"background: {bg}; color: #fff; border-radius: 9px; padding: 0 12px; font-weight: bold; font-size: 11px; border: none;")
+            fb.setStyleSheet(f"background: {bg}; color: #fff; border-radius: 6px; padding: 0 11px; font-weight: 600; font-size: 11px; border: none;")
             fb.clicked.connect(act_fn)
             wsm_foot.addWidget(fb)
         wsm_lay.addLayout(wsm_foot)
@@ -4172,16 +4221,17 @@ class YuriUIWindow(QMainWindow):
         if hasattr(self, "xmb_view"):
             self.xmb_view.refresh_catalog()
             self.xmb_view.update()
-        if hasattr(self, "win_start_btn"):
-            self.win_start_btn.setText({"ru": "Пуск", "uk": "Пуск", "en": "Start"}.get(lang, "Start"))
-            self.win_tb_set.setText({"ru": "Настройки", "uk": "Налаштування", "en": "Settings"}.get(lang, "Settings"))
-            self.win_tb_wal.setText({"ru": "Кошелёк", "uk": "Гаманець", "en": "Wallet"}.get(lang, "Wallet"))
-            self.win_tb_sto.setText("YuriStore")
+        if hasattr(self, "win_tb_search"):
+            self.win_tb_search.setText({"ru": "Поиск", "uk": "Пошук", "en": "Search"}.get(lang, "Search"))
+            self.win_tb_files.setText({"ru": "Проводник", "uk": "Провідник", "en": "Explorer"}.get(lang, "Explorer"))
+            self.win_tb_browser.setText({"ru": "Браузер", "uk": "Браузер", "en": "Browser"}.get(lang, "Browser"))
+            self.win_tb_set.setText({"ru": "Параметры", "uk": "Параметри", "en": "Settings"}.get(lang, "Settings"))
             self.win_tb_rec.setText({"ru": "Окна", "uk": "Вікна", "en": "Task View"}.get(lang, "Task View"))
-            self.win_start_hdr.setText({"ru": "Меню Пуск — YuriUI", "uk": "Меню Пуск — YuriUI", "en": "YuriUI Start Menu"}.get(lang, "YuriUI Start Menu"))
+            self.win_start_search.setPlaceholderText({"ru": "Поиск приложений...", "uk": "Пошук програм...", "en": "Type here to search..."}.get(lang, "Type here to search..."))
+            self.win_start_hdr.setText({"ru": "Закреплено", "uk": "Закріплено", "en": "Pinned"}.get(lang, "Pinned"))
             self.win_sm_tab.setText({"ru": "Планшет", "uk": "Планшет", "en": "Tablet"}.get(lang, "Tablet"))
             self.win_sm_mob.setText({"ru": "Телефон", "uk": "Телефон", "en": "Mobile"}.get(lang, "Mobile"))
-            self.win_sm_pwr.setText({"ru": "Выход", "uk": "Вихід", "en": "Exit"}.get(lang, "Exit"))
+            self.win_sm_pwr.setText({"ru": "Завершение", "uk": "Вимкнення", "en": "Shut down"}.get(lang, "Shut down"))
         if hasattr(self, "and_btn_back"):
             self.and_btn_back.setText({"ru": "< Назад", "uk": "< Назад", "en": "< Back"}.get(lang, "< Back"))
             self.and_btn_home.setText({"ru": "O Домой", "uk": "O Додому", "en": "O Home"}.get(lang, "O Home"))
@@ -5137,6 +5187,8 @@ class YuriUIWindow(QMainWindow):
         hs_lay.addStretch()
         self.settings_stack.addWidget(p_home)
         self._refresh_home_settings_btns()
+        self.canvas._blur_cache = None
+        self.canvas.update()
         self._refresh_ui_mode_btns()
 
         # === Page 5: Display (Wallpaper, Theme, Glass Style) ===
@@ -6939,6 +6991,46 @@ class YuriUIWindow(QMainWindow):
             if hasattr(self, "win_taskbar"):
                 self.win_taskbar.show()
                 self.win_taskbar.raise_()
+        if getattr(self, "pc_mode", False) and not getattr(self, "xmb_mode", False):
+            if hasattr(self, "win_start_menu"):
+                self.win_start_menu.hide()
+            self.home_view.hide()
+            self.status_bar.hide()
+            self.gesture_pill.hide()
+            target.setGeometry(end_geo)
+            target.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+            self._resume_bg_timers(target)
+            self._touch_app_lru(view_name)
+            target.show()
+            target.raise_()
+            if hasattr(self, "pc_win_bar"):
+                self.pc_win_bar.show()
+                self.pc_win_bar.raise_()
+            if hasattr(self, "win_taskbar"):
+                self.win_taskbar.show()
+                self.win_taskbar.raise_()
+            if target.layout():
+                target.layout().setSizeConstraint(target.layout().SizeConstraint.SetDefaultConstraint)
+                target.layout().activate()
+            wv = getattr(target, "_yuri_webview", None)
+            if wv is not None and wv.isVisible():
+                wv.setGeometry(0, 0, target.width(), target.height())
+                wv.update()
+            return
+        if getattr(self, "pc_mode", False) and not getattr(self, "xmb_mode", False):
+            self._stop_view_anim(vn)
+            cur.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+            self._pause_bg_timers(cur)
+            cur.hide()
+            self.closing_view = ""
+            self.closing_app_id = ""
+            self.current_view = "home"
+            self.current_app_id = ""
+            self.pc_win_bar.hide()
+            self.home_view.show()
+            self.win_taskbar.show()
+            self.win_taskbar.raise_()
+            return
         if getattr(self, "xmb_mode", False):
             if hasattr(self, "xmb_view"):
                 self.xmb_view.set_paused(True)
@@ -8142,10 +8234,16 @@ class YuriUIWindow(QMainWindow):
 
     def _view_end_geo(self) -> QRect:
         if getattr(self, "pc_mode", False) and not getattr(self, "xmb_mode", False):
-            return QRect(0, 38, self.W, max(200, self.H - 38 - 48))
+            return QRect(0, 38, self.W, max(200, self.H - 38 - 46))
         if getattr(self, "tablet_mode", False) and not getattr(self, "xmb_mode", False):
             return QRect(0, 40, self.W, max(200, self.H - 40 - 44))
         return QRect(0, 0, self.W, self.H)
+
+    def _launch_app_by_key(self, key_id: str):
+        for a in self.state.get("apps", []):
+            if str(a.get("id", "")).lower() == key_id.lower():
+                self.launch_app(a, None)
+                return
 
     def _populate_win_start_menu(self):
         if not hasattr(self, "win_start_grid"):
@@ -8154,13 +8252,18 @@ class YuriUIWindow(QMainWindow):
             it = self.win_start_grid.takeAt(0)
             if it.widget():
                 it.widget().deleteLater()
-        apps = list(self.state.get("apps", []))
+        q = self.win_start_search.text().strip().lower() if hasattr(self, "win_start_search") else ""
+        apps = [a for a in self.state.get("apps", []) if not q or q in self.display_app_name(a).lower()]
         for idx, a in enumerate(apps):
             name = self.display_app_name(a)
             btn = QPushButton(name)
-            btn.setFixedHeight(42)
+            btn.setFixedHeight(46)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.setStyleSheet("background: rgba(255,255,255,0.10); color: #f8fafc; border-radius: 10px; padding: 0 10px; font-weight: bold; font-size: 11px; text-align: left; border: 1px solid rgba(255,255,255,0.08);")
+            ic = a.get("icon", "")
+            if ic and os.path.exists(ic):
+                btn.setIcon(QIcon(ic))
+                btn.setIconSize(QSize(24, 24))
+            btn.setStyleSheet("QPushButton { background: rgba(255,255,255,0.06); color: #f8fafc; border-radius: 6px; padding: 0 10px; font-weight: 600; font-size: 11px; text-align: left; border: none; } QPushButton:hover { background: rgba(255,255,255,0.16); }")
             btn.clicked.connect(lambda _, app_obj=a: (self.win_start_menu.hide(), self.launch_app(app_obj, None)))
             self.win_start_grid.addWidget(btn, idx // 3, idx % 3)
 
@@ -8230,7 +8333,7 @@ class YuriUIWindow(QMainWindow):
         gp_h = max(20, int(self.dpi_cfg.get("gesture_bar_h", 38)))
         self.gesture_pill.setGeometry(0, self.H - gp_h, self.W, gp_h)
         self.pc_win_bar.setGeometry(0, 0, self.W, 38)
-        self.win_taskbar.setGeometry(0, self.H - 48, self.W, 48)
+        self.win_taskbar.setGeometry(0, self.H - 46, self.W, 46)
         self.android_nav_bar.setGeometry(0, self.H - 44, self.W, 44)
         self.osk.setGeometry(6, self.H - 234, self.W - 12, 194)
         self.vol_hud.setGeometry(self.W - 52, (self.H - 160) // 2, 40, 160)
