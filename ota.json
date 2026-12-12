@@ -1,9 +1,9 @@
 {
-  "version": "4.3.8",
-  "changelog": "YuriUI 4.3.8: Чистый Windows 11 рабочий стол для --pc (без таблички Win11 UI, обои Bloom, меню Пуск с поиском, панель задач)",
+  "version": "4.3.9",
+  "changelog": "YuriUI 4.3.9: Плавающие окна в --pc, левый таскбар без Task View, список запущенных прог и компактные иконки слева",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
   "extra_files": [
     "setup_dpi.py"
   ],
-  "notes": "YuriUI 4.3.8"
+  "notes": "YuriUI 4.3.9"
 }
