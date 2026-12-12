@@ -68,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.3.9"
+YURIUI_VERSION = "4.4.0"
 
 HYPEROS_ANIM_CONFIG = {
     "time_allTmp": 0.25,
@@ -3256,9 +3256,7 @@ XMB_I18N = {
         "set_cc": ("Центр управления", "Настройки шторки"),
         "set_lock": ("Блокировка", "PIN-код и экран блокировки"),
         "set_ota": ("Обновления OTA", "Проверка и установка обновлений"),
-        "set_pc": ("Режим ПК (Windows)", "Рабочий стол и панель задач"),
         "set_tab": ("Планшет (Android)", "Широкий планшетный интерфейс"),
-        "set_ui": ("Обычный режим (Смартфон)", "Переключиться в мобильный лаунчер"),
         "set_quit": ("Выход", "Закрыть YuriUI"),
     },
     "uk": {
@@ -3284,9 +3282,6 @@ XMB_I18N = {
         "set_cc": ("Центр керування", "Налаштування шторки"),
         "set_lock": ("Блокування", "PIN-код і екран блокування"),
         "set_ota": ("Оновлення OTA", "Перевірка та встановлення оновлень"),
-        "set_pc": ("Режим ПК (Windows)", "Робочий стіл і панель завдань"),
-        "set_tab": ("Планшет (Android)", "Широкий планшетний інтерфейс"),
-        "set_ui": ("Звичайний режим (Смартфон)", "Перемкнутися на мобільний лаунчер"),
         "set_quit": ("Вихід", "Закрити YuriUI"),
     },
     "en": {
@@ -3312,9 +3307,6 @@ XMB_I18N = {
         "set_cc": ("Control Center", "Control panel settings"),
         "set_lock": ("Lock Screen", "PIN code and lock screen"),
         "set_ota": ("OTA Updates", "Check and install updates"),
-        "set_pc": ("PC Mode (Windows)", "Desktop icons, Start menu & taskbar"),
-        "set_tab": ("Tablet Mode (Android)", "Wide tablet UI with nav bar"),
-        "set_ui": ("Mobile Mode (Launcher)", "Switch to mobile phone launcher"),
         "set_quit": ("Exit", "Close YuriUI"),
     },
 }
@@ -3397,9 +3389,6 @@ class XmbConsoleView(QWidget):
             {"title": xt["set_cc"][0], "sub": xt["set_cc"][1], "settings_idx": 6, "badge": "CC"},
             {"title": xt["set_lock"][0], "sub": xt["set_lock"][1], "settings_idx": 7, "badge": "PIN"},
             {"title": xt["set_ota"][0], "sub": xt["set_ota"][1], "settings_idx": 8, "badge": "OTA"},
-            {"title": xt["set_pc"][0], "sub": xt["set_pc"][1], "action": "mode_pc", "badge": "WIN"},
-            {"title": xt["set_tab"][0], "sub": xt["set_tab"][1], "action": "mode_tablet", "badge": "TAB"},
-            {"title": xt["set_ui"][0], "sub": xt["set_ui"][1], "action": "toggle_xmb", "badge": "UI"},
             {"title": xt["set_quit"][0], "sub": xt["set_quit"][1], "action": "quit", "badge": "PWR"},
         ]
 
@@ -3437,15 +3426,6 @@ class XmbConsoleView(QWidget):
             return
         it = items[self.item_idx]
         act = it.get("action", "")
-        if act == "mode_pc":
-            self.win.set_ui_mode("pc")
-            return
-        if act == "mode_tablet":
-            self.win.set_ui_mode("tablet")
-            return
-        if act == "toggle_xmb":
-            self.win.set_ui_mode("mobile")
-            return
         if act == "quit":
             self.win.close()
             return
@@ -4009,21 +3989,12 @@ class YuriUIWindow(QMainWindow):
         self.win_sm_user.setStyleSheet("color: #cbd5e1; font-size: 11px; font-weight: bold; background: transparent; border: none;")
         wsm_foot.addWidget(self.win_sm_user)
         wsm_foot.addStretch()
-        self.win_sm_tab = QPushButton("Tablet")
-        self.win_sm_mob = QPushButton("Mobile")
-        self.win_sm_xmb = QPushButton("XMB")
         self.win_sm_pwr = QPushButton("Shut down")
-        for fb, act_fn, bg in (
-            (self.win_sm_tab, lambda: (self.win_start_menu.hide(), self.set_ui_mode("tablet")), "rgba(255,255,255,0.10)"),
-            (self.win_sm_mob, lambda: (self.win_start_menu.hide(), self.set_ui_mode("mobile")), "rgba(255,255,255,0.10)"),
-            (self.win_sm_xmb, lambda: (self.win_start_menu.hide(), self.set_ui_mode("xmb")), "rgba(255,255,255,0.10)"),
-            (self.win_sm_pwr, lambda: self.close(), "rgba(224,49,90,0.88)"),
-        ):
-            fb.setFixedHeight(30)
-            fb.setCursor(Qt.CursorShape.PointingHandCursor)
-            fb.setStyleSheet(f"background: {bg}; color: #fff; border-radius: 6px; padding: 0 11px; font-weight: 600; font-size: 11px; border: none;")
-            fb.clicked.connect(act_fn)
-            wsm_foot.addWidget(fb)
+        self.win_sm_pwr.setFixedHeight(30)
+        self.win_sm_pwr.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.win_sm_pwr.setStyleSheet("background: rgba(224,49,90,0.88); color: #fff; border-radius: 6px; padding: 0 12px; font-weight: 600; font-size: 11px; border: none;")
+        self.win_sm_pwr.clicked.connect(lambda: self.close())
+        wsm_foot.addWidget(self.win_sm_pwr)
         wsm_lay.addLayout(wsm_foot)
         self.win_start_menu.hide()
 
@@ -4241,17 +4212,11 @@ class YuriUIWindow(QMainWindow):
             self.win_tb_set.setText({"ru": "Параметры", "uk": "Параметри", "en": "Settings"}.get(lang, "Settings"))
             self.win_start_search.setPlaceholderText({"ru": "Поиск приложений...", "uk": "Пошук програм...", "en": "Type here to search..."}.get(lang, "Type here to search..."))
             self.win_start_hdr.setText({"ru": "Закреплено", "uk": "Закріплено", "en": "Pinned"}.get(lang, "Pinned"))
-            self.win_sm_tab.setText({"ru": "Планшет", "uk": "Планшет", "en": "Tablet"}.get(lang, "Tablet"))
-            self.win_sm_mob.setText({"ru": "Телефон", "uk": "Телефон", "en": "Mobile"}.get(lang, "Mobile"))
             self.win_sm_pwr.setText({"ru": "Завершение", "uk": "Вимкнення", "en": "Shut down"}.get(lang, "Shut down"))
         if hasattr(self, "and_btn_back"):
             self.and_btn_back.setText({"ru": "< Назад", "uk": "< Назад", "en": "< Back"}.get(lang, "< Back"))
             self.and_btn_home.setText({"ru": "O Домой", "uk": "O Додому", "en": "O Home"}.get(lang, "O Home"))
             self.and_btn_rec.setText({"ru": "[] Недавние", "uk": "[] Недавні", "en": "[] Recents"}.get(lang, "[] Recents"))
-        if hasattr(self, "btn_mode_mobile"):
-            self.btn_mode_mobile.setText({"ru": "Телефон", "uk": "Телефон", "en": "Mobile"}.get(lang, "Mobile"))
-        if hasattr(self, "ui_mode_lbl"):
-            self.ui_mode_lbl.setText({"ru": "Режим интерфейса", "uk": "Режим інтерфейсу", "en": "Interface Mode"}.get(lang, "Interface Mode"))
         # Language buttons highlight (Settings + Setup)
         for code_k, btn in getattr(self, 'lang_btns_settings', {}).items():
             active = (code_k == lang)
@@ -4365,18 +4330,8 @@ class YuriUIWindow(QMainWindow):
         self.home_widget_lbl.setStyleSheet("color: #fff; font-size: 12px; font-weight: bold; background: transparent; border: none;")
         self.home_widget_bal = QLabel(f"{self.state.get('balance', 0)} YP")
         self.home_widget_bal.setStyleSheet("color: #38e2c7; font-size: 12px; font-weight: bold; background: transparent; border: none;")
-        self.btn_mode_mobile = QPushButton("Mobile")
-        self.btn_mode_xmb = QPushButton("XMB")
-        for mb, mname in ((self.btn_mode_mobile, "mobile"), (self.btn_mode_xmb, "xmb")):
-            mb.setFixedHeight(22)
-            mb.setCursor(Qt.CursorShape.PointingHandCursor)
-            mb.setStyleSheet("background: rgba(255,255,255,0.18); color: #fff; border-radius: 8px; padding: 0 9px; font-size: 10px; font-weight: bold; border: none;")
-            mb.clicked.connect(lambda _, m=mname: self.set_ui_mode(m))
-            mb.setVisible(getattr(self, "desktop_mode", False))
         hw_lay.addWidget(self.home_widget_lbl)
         hw_lay.addStretch()
-        hw_lay.addWidget(self.btn_mode_mobile)
-        hw_lay.addWidget(self.btn_mode_xmb)
         hw_lay.addWidget(self.home_widget_bal)
         lay.addWidget(self.home_widget)
 
@@ -5182,20 +5137,7 @@ class YuriUIWindow(QMainWindow):
             r_grid.addWidget(b, 1)
             self.hs_grid_btns[val] = b
         hs_lay.addLayout(r_grid)
-        self.ui_mode_lbl = QLabel("Interface Mode")
-        self.ui_mode_lbl.setStyleSheet("font-size: 13px; font-weight: bold; opacity: 0.85; background: transparent; padding-top: 8px;")
-        hs_lay.addWidget(self.ui_mode_lbl)
-        r_uim = QHBoxLayout()
-        r_uim.setSpacing(6)
-        self.hs_uimode_btns = {}
-        for val, lbl in (("mobile", "Mobile"), ("tablet", "Tablet"), ("pc", "PC"), ("xmb", "XMB")):
-            b = QPushButton(lbl)
-            b.setFixedHeight(44)
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.clicked.connect(lambda _, v=val: self.set_ui_mode(v))
-            r_uim.addWidget(b, 1)
-            self.hs_uimode_btns[val] = b
-        hs_lay.addLayout(r_uim)
+
         hs_lay.addStretch()
         self.settings_stack.addWidget(p_home)
         self._refresh_home_settings_btns()
@@ -8521,9 +8463,6 @@ class YuriUIWindow(QMainWindow):
             self.dock_widget.setFixedWidth(min(400, self.W - 20))
         if hasattr(self, "home_widget"):
             self.home_widget.setVisible(not self.pc_mode)
-        if hasattr(self, "btn_mode_mobile"):
-            self.btn_mode_mobile.setVisible(self.tablet_mode)
-            self.btn_mode_xmb.setVisible(self.tablet_mode)
         self.refresh_apps_grid()
 
     def set_ui_mode(self, mode: str):
