@@ -1,9 +1,9 @@
 {
-  "version": "4.4.1",
-  "changelog": "YuriUI 4.4.1: Фикс отступов и разрешения игр в --pc/--tablet, передача YURI_UI_MODE и WASD-геймпада в игры",
+  "version": "4.4.2",
+  "changelog": "YuriUI 4.4.2: Адаптация Yandere 3D (Mobile/Tablet/PC/XMB) и нативный геймпад в играх",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
   "extra_files": [
     "setup_dpi.py"
   ],
-  "notes": "YuriUI 4.4.1"
+  "notes": "YuriUI 4.4.2"
 }

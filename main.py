@@ -68,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.4.1"
+YURIUI_VERSION = "4.4.2"
 
 HYPEROS_ANIM_CONFIG = {
     "time_allTmp": 0.25,
@@ -8118,6 +8118,14 @@ class YuriUIWindow(QMainWindow):
     def _on_gamepad_mouse(self, dx: float, dy: float):
         if self.current_view == "home" or not hasattr(self, "pad_cursor"):
             return
+        cur = self._active_target_widget()
+        nw = getattr(cur, "_yuri_native_widget", None) if cur else None
+        if nw is not None and hasattr(nw, "on_gamepad_look"):
+            try:
+                if nw.on_gamepad_look(dx, dy):
+                    return
+            except Exception:
+                pass
         nx = max(0, min(self.W - 8, int(self.pad_cursor_pos.x() + dx)))
         ny = max(0, min(self.H - 8, int(self.pad_cursor_pos.y() + dy)))
         self.pad_cursor_pos = QPoint(nx, ny)
@@ -8194,7 +8202,16 @@ class YuriUIWindow(QMainWindow):
         if self.current_view != "home":
             if act == "back":
                 self.gesture_go_home()
-            elif act in ("confirm", "click"):
+                return
+            cur = self._active_target_widget()
+            nw = getattr(cur, "_yuri_native_widget", None) if cur else None
+            if nw is not None and hasattr(nw, "on_gamepad_action"):
+                try:
+                    if nw.on_gamepad_action(act):
+                        return
+                except Exception:
+                    pass
+            if act in ("confirm", "click"):
                 self._dispatch_pad_click()
             elif act in ("up", "down", "left", "right"):
                 cur = self._active_target_widget()
