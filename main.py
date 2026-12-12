@@ -68,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.4.0"
+YURIUI_VERSION = "4.4.1"
 
 HYPEROS_ANIM_CONFIG = {
     "time_allTmp": 0.25,
@@ -1001,6 +1001,12 @@ class YuriNativeAPI:
 
     def get_lang(self) -> str:
         return str(self.window.state.get("lang", "ru"))
+
+    def get_ui_mode(self) -> str:
+        return str(getattr(self.window, "ui_mode", "mobile"))
+
+    def is_gamepad_connected(self) -> bool:
+        return bool(hasattr(self.window, "gamepad") and self.window.gamepad.is_connected())
 
     def get_data_dir(self) -> Path:
         DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -8047,7 +8053,7 @@ class YuriUIWindow(QMainWindow):
         container.setGeometry(0, 0, self.W, self.H)
         container.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 16px; }} QLabel {{ background: transparent; color: {fg}; }}")
         c_lay = QVBoxLayout(container)
-        c_lay.setContentsMargins(0, 0, 0, 0) if getattr(self, 'xmb_mode', False) else c_lay.setContentsMargins(0, 42, 0, 40)
+        c_lay.setContentsMargins(0, 0, 0, 0) if (getattr(self, 'xmb_mode', False) or getattr(self, 'pc_mode', False) or getattr(self, 'tablet_mode', False)) else c_lay.setContentsMargins(0, 42, 0, 40)
         container.hide()
 
         code_txt = app_info.get("html", "")
@@ -8083,7 +8089,17 @@ class YuriUIWindow(QMainWindow):
         container._yuri_channel = ch
         container._yuri_bridge = br
         c_lay.addWidget(wv)
-        inject = f"<script>{BRIDGE_PRELOAD_JS}</script>"
+        ui_m = getattr(self, "ui_mode", "mobile")
+        has_pad = bool(hasattr(self, "gamepad") and self.gamepad.is_connected())
+        mode_js = (
+            f"window.YURI_UI_MODE={json.dumps(ui_m)};"
+            f"window.YURI_IS_PC={json.dumps(ui_m == 'pc')};"
+            f"window.YURI_IS_TABLET={json.dumps(ui_m == 'tablet')};"
+            f"window.YURI_IS_CONSOLE={json.dumps(ui_m == 'xmb')};"
+            f"window.YURI_HAS_GAMEPAD={json.dumps(has_pad)};"
+            "document.documentElement.dataset.yuriMode=window.YURI_UI_MODE;"
+        )
+        inject = f"<script>{mode_js}{BRIDGE_PRELOAD_JS}</script>"
         html = code_txt.replace("<head>", "<head>" + inject, 1) if "<head>" in code_txt else (inject + code_txt)
         wv.setHtml(html)
         self.app_views[vkey] = container
@@ -8180,6 +8196,23 @@ class YuriUIWindow(QMainWindow):
                 self.gesture_go_home()
             elif act in ("confirm", "click"):
                 self._dispatch_pad_click()
+            elif act in ("up", "down", "left", "right"):
+                cur = self._active_target_widget()
+                wv = getattr(cur, "_yuri_webview", None) if cur else None
+                tgt = (wv.focusProxy() or wv) if wv is not None else (getattr(cur, "_yuri_native_widget", None) or cur)
+                kmap = {
+                    "up": (Qt.Key.Key_W, "w"),
+                    "down": (Qt.Key.Key_S, "s"),
+                    "left": (Qt.Key.Key_A, "a"),
+                    "right": (Qt.Key.Key_D, "d"),
+                }
+                if tgt is not None and act in kmap:
+                    qk, ch = kmap[act]
+                    try:
+                        QApplication.sendEvent(tgt, QKeyEvent(QEvent.Type.KeyPress, qk, Qt.KeyboardModifier.NoModifier, ch))
+                        QApplication.sendEvent(tgt, QKeyEvent(QEvent.Type.KeyRelease, qk, Qt.KeyboardModifier.NoModifier, ch))
+                    except Exception:
+                        pass
             return
         if not self.xmb_mode:
             return
