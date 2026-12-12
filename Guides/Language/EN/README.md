@@ -8,11 +8,11 @@ Repository: [Igor12joke/YuriUI-Repo](https://github.com/Igor12joke/YuriUI-Repo)
 
 ## Key Features
 
-* **Three Glass Styles (`Liquid Glass` / `Frozen Glass` / `Soft Glass`)**: live wallpaper blur, specular highlights, and glow across Control Center, Notification Center, and Dock.
-* **60-FPS Animations & iOS-style Stacked Recents**: smooth open/close from app icons with mid-flight interruption, configurable speed (`1X | 2X | 3X`), icon size (`50% | 100% | 150%`), and grid (`4X5 | 4X6 | 5X6`).
-* **YFS (Yuri File System)**: isolated `yuriui_data/YFS/` workspace (`Documents`, `Downloads`, `Music`, `Pictures`, `System`) shared by Files, Terminal, Browser, and Music.
-* **YuriStore (18 `.ypkg` apps) + OTA**: built-in app store with auto-updates (including **QEMU Headless**, **Music**, **Camera**, **Terminal**, **Yandere 3D**, **BytesFree**, and more).
-* **YuriPay**: built-in wallet with `YP` currency, transfers, promo codes, and anti-cheat protection.
+- **Three Glass Styles (`Liquid Glass` / `Frozen Glass` / `Soft Glass`)**: live wallpaper blur, specular highlights, and glow across Control Center, Notification Center, and Dock.
+- **60-FPS Animations & iOS-style Stacked Recents**: smooth open/close from app icons with mid-flight interruption, configurable speed (`1X | 2X | 3X`), icon size (`50% | 100% | 150%`), and grid (`4X5 | 4X6 | 5X6`).
+- **YFS (Yuri File System)**: isolated `yuriui_data/YFS/` workspace (`Documents`, `Downloads`, `Music`, `Pictures`, `System`) shared by Files, Terminal, Browser, and Music.
+- **YuriStore (18 `.ypkg` apps) + OTA**: built-in app store with auto-updates (including **QEMU Headless**, **Music**, **Camera**, **Terminal**, **Yandere 3D**, **BytesFree**, and more).
+- **YuriPay**: built-in wallet with `YP` currency, transfers, promo codes, and anti-cheat protection.
 
 ## Installation
 
@@ -67,8 +67,8 @@ Run **without root** using **Termux:X11** and `proot-distro` (Debian).
 
 #### 1. Install Required Android Apps
 Download and install from GitHub / F-Droid (avoid the outdated Google Play version):
-* **Termux**
-* **Termux:X11**
+- **Termux**
+- **Termux:X11**
 
 #### 2. Set Up Termux & Install Debian (No Root)
 Open **Termux** and run:
@@ -106,24 +106,47 @@ export QTWEBENGINE_DISABLE_SANDBOX=1
 cd YuriUI-Repo && python3 main.py
 ```
 
+### Windows 11 (Available Now — Confirmed Stable)
+
+YuriUI is tested and **runs stably on Windows 11**, including the main Liquid Glass shell, WebEngine apps, animation stack, and console XMB mode (`--xmb` / `F10`).
+
+#### 1. Install Python 3.11+ and Git
+Install **Python 3.11 or 3.12 (64-bit)** from [python.org](https://www.python.org/downloads/windows/) (make sure **Add python.exe to PATH** is checked) or via `winget` in PowerShell:
+```powershell
+winget install Python.Python.3.12
+winget install Git.Git
+```
+
+#### 2. Clone & Run (PowerShell)
+```powershell
+git clone https://github.com/Igor12joke/YuriUI-Repo.git
+cd YuriUI-Repo
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+python main.py
+```
+
+*(To launch directly in XMB console mode, run `python main.py --xmb` or press `F10` inside YuriUI.)*
+
 ### Other Platforms
 
 | Platform | Status | Notes |
 | :--- | :--- | :--- |
 | **Linux** | Ready | See guide above |
 | **Termux (Non-Root, Android)** | Ready | See guide above (`Termux:X11` + `proot-distro`) |
-| **Windows** | Soon | Native installer / Python 3.11+ runner |
+| **Windows 11** | Ready (Stable) | Tested and verified, see guide above (Python 3.11+) |
 | **macOS** | Soon | Apple Silicon & Intel support via PyQt6 |
 | **iOS** | Soon | Planned |
 ## Hotkeys & Gestures
 
-* **`X`** — close active app or overlay.
-* **`Esc`** — lock screen.
-* **`+` / `-`** — volume up / down.
-* **Bottom Gesture Pill** — drag up to go home; drag and hold for **Recents**.
-* **Status Bar** — tap/pull clock for Notification Center, battery for Control Center.
+- **`X`** — close active app or overlay.
+- **`Esc`** — lock screen.
+- **`+` / `-`** — volume up / down.
+- **Bottom Gesture Pill** — drag up to go home; drag and hold for **Recents**.
+- **Status Bar** — tap/pull clock for Notification Center, battery for Control Center.
 
-* **QEMU Setup (Linux & Windows)**: [Guides/Language/EN/QEMU.md](QEMU.md)
+- **QEMU Setup (Linux & Windows)**: [Guides/Language/EN/QEMU.md](QEMU.md)
 
 ## Emergency Update
 
