@@ -1,9 +1,9 @@
 {
-  "version": "4.3.5",
-  "changelog": "YuriUI 4.3.5: Полная мультиязычность XMB (RU / UK / EN) с живым переключением языка",
+  "version": "4.3.6",
+  "changelog": "YuriUI 4.3.6: Режим ПК / Планшет (--pc / --tablet / F11) с широкой сеткой, центрированным доком и оконной панелью",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
   "extra_files": [
     "setup_dpi.py"
   ],
-  "notes": "YuriUI 4.3.5"
+  "notes": "YuriUI 4.3.6"
 }

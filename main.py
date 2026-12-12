@@ -68,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.3.5"
+YURIUI_VERSION = "4.3.6"
 
 HYPEROS_ANIM_CONFIG = {
     "time_allTmp": 0.25,
@@ -3231,6 +3231,7 @@ XMB_I18N = {
         "set_cc": ("Центр управления", "Настройки шторки"),
         "set_lock": ("Блокировка", "PIN-код и экран блокировки"),
         "set_ota": ("Обновления OTA", "Проверка и установка обновлений"),
+        "set_pc": ("Режим ПК / Планшет", "Переключиться в планшетный интерфейс"),
         "set_ui": ("Обычный режим (Смартфон)", "Переключиться в мобильный лаунчер"),
         "set_quit": ("Выход", "Закрыть YuriUI"),
     },
@@ -3257,6 +3258,7 @@ XMB_I18N = {
         "set_cc": ("Центр керування", "Налаштування шторки"),
         "set_lock": ("Блокування", "PIN-код і екран блокування"),
         "set_ota": ("Оновлення OTA", "Перевірка та встановлення оновлень"),
+        "set_pc": ("Режим ПК / Планшет", "Перемкнутися на планшетний інтерфейс"),
         "set_ui": ("Звичайний режим (Смартфон)", "Перемкнутися на мобільний лаунчер"),
         "set_quit": ("Вихід", "Закрити YuriUI"),
     },
@@ -3283,6 +3285,7 @@ XMB_I18N = {
         "set_cc": ("Control Center", "Control panel settings"),
         "set_lock": ("Lock Screen", "PIN code and lock screen"),
         "set_ota": ("OTA Updates", "Check and install updates"),
+        "set_pc": ("PC / Tablet Mode", "Switch to wide tablet & desktop UI"),
         "set_ui": ("Mobile Mode (Launcher)", "Switch to mobile phone launcher"),
         "set_quit": ("Exit", "Close YuriUI"),
     },
@@ -3366,6 +3369,7 @@ class XmbConsoleView(QWidget):
             {"title": xt["set_cc"][0], "sub": xt["set_cc"][1], "settings_idx": 6, "badge": "CC"},
             {"title": xt["set_lock"][0], "sub": xt["set_lock"][1], "settings_idx": 7, "badge": "PIN"},
             {"title": xt["set_ota"][0], "sub": xt["set_ota"][1], "settings_idx": 8, "badge": "OTA"},
+            {"title": xt["set_pc"][0], "sub": xt["set_pc"][1], "action": "toggle_desktop", "badge": "PC"},
             {"title": xt["set_ui"][0], "sub": xt["set_ui"][1], "action": "toggle_xmb", "badge": "UI"},
             {"title": xt["set_quit"][0], "sub": xt["set_quit"][1], "action": "quit", "badge": "PWR"},
         ]
@@ -3404,8 +3408,11 @@ class XmbConsoleView(QWidget):
             return
         it = items[self.item_idx]
         act = it.get("action", "")
+        if act == "toggle_desktop":
+            self.win.set_ui_mode("desktop")
+            return
         if act == "toggle_xmb":
-            self.win.toggle_xmb_mode(False)
+            self.win.set_ui_mode("mobile")
             return
         if act == "quit":
             self.win.close()
@@ -3592,7 +3599,9 @@ class YuriUIWindow(QMainWindow):
         self.dpi_cfg = load_dpi_config()
         self.setWindowTitle(f"YuriUI V{YURIUI_VERSION}")
         self.xmb_cli = any(a in sys.argv[1:] for a in ("--xmb", "--handheld"))
-        self.xmb_mode = bool(self.xmb_cli or self.dpi_cfg.get("xmb_mode", False) or self.state.get("xmb_mode", False))
+        self.desktop_cli = any(a in sys.argv[1:] for a in ("--pc", "--tablet", "--desktop"))
+        self.xmb_mode = bool(self.xmb_cli or (not self.desktop_cli and (self.dpi_cfg.get("xmb_mode", False) or self.state.get("xmb_mode", False))))
+        self.desktop_mode = bool(not self.xmb_mode and (self.desktop_cli or self.dpi_cfg.get("desktop_mode", False) or self.state.get("desktop_mode", False)))
         self.is_yurios = is_yurios_fullscreen()
         scr = QApplication.primaryScreen()
         if self.is_yurios:
@@ -3602,7 +3611,7 @@ class YuriUIWindow(QMainWindow):
             self.setWindowFlags(self.windowFlags() | Qt.WindowType.FramelessWindowHint)
             self.setFixedSize(self.W, self.H)
             self.move(geom.topLeft())
-        elif self.xmb_mode:
+        elif self.xmb_mode or self.desktop_mode:
             avail = scr.availableGeometry() if scr else QRect(0, 0, 1280, 720)
             self.W = min(1280, max(720, avail.width() - 40))
             self.H = min(720, max(480, avail.height() - 60))
@@ -3800,6 +3809,40 @@ class YuriUIWindow(QMainWindow):
         self.gesture_pill = GesturePill(self.on_pill_start, self.on_pill_move, self.on_pill_end, self.canvas)
         self.gesture_pill.setGeometry(0, self.H - gp_h, self.W, gp_h)
 
+        # PC / Tablet Window Top Bar (shown when desktop_mode is active and an app/view is open)
+        self.pc_win_bar = QFrame(self.canvas)
+        self.pc_win_bar.setGeometry(0, 38, self.W, 38)
+        self.pc_win_bar.setStyleSheet(
+            "background: rgba(18, 24, 40, 0.88); "
+            "border-bottom: 1px solid rgba(255, 255, 255, 0.14);"
+        )
+        pwb_lay = QHBoxLayout(self.pc_win_bar)
+        pwb_lay.setContentsMargins(14, 4, 14, 4)
+        pwb_lay.setSpacing(8)
+        self.pc_btn_home = QPushButton("< Home")
+        self.pc_btn_home.setFixedHeight(28)
+        self.pc_btn_home.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.pc_btn_home.setStyleSheet("background: rgba(255,255,255,0.14); color: #fff; border-radius: 9px; padding: 0 12px; font-weight: bold; font-size: 11px; border: none;")
+        self.pc_btn_home.clicked.connect(lambda: self.gesture_go_home())
+        self.pc_btn_recents = QPushButton("Recents")
+        self.pc_btn_recents.setFixedHeight(28)
+        self.pc_btn_recents.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.pc_btn_recents.setStyleSheet("background: rgba(76,102,245,0.85); color: #fff; border-radius: 9px; padding: 0 12px; font-weight: bold; font-size: 11px; border: none;")
+        self.pc_btn_recents.clicked.connect(lambda: (self.gesture_go_home(), self.open_recents()))
+        self.pc_win_title = QLabel("YuriUI")
+        self.pc_win_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.pc_win_title.setStyleSheet("color: #f0f4ff; font-size: 12px; font-weight: bold; background: transparent; border: none;")
+        self.pc_btn_close = QPushButton("X")
+        self.pc_btn_close.setFixedSize(28, 28)
+        self.pc_btn_close.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.pc_btn_close.setStyleSheet("background: rgba(224,49,90,0.9); color: #fff; border-radius: 9px; font-weight: bold; font-size: 11px; border: none;")
+        self.pc_btn_close.clicked.connect(lambda: self.gesture_go_home())
+        pwb_lay.addWidget(self.pc_btn_home)
+        pwb_lay.addWidget(self.pc_btn_recents)
+        pwb_lay.addWidget(self.pc_win_title, 1)
+        pwb_lay.addWidget(self.pc_btn_close)
+        self.pc_win_bar.hide()
+
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update_clock)
         self.timer.start(1000)
@@ -3838,6 +3881,9 @@ class YuriUIWindow(QMainWindow):
         self.vol_hide_timer.setSingleShot(True)
         self.vol_hide_timer.timeout.connect(self.vol_hud.hide)
 
+        if self.desktop_mode:
+            self.gesture_pill.hide()
+            self.home_view.setGeometry(0, 40, self.W, max(200, self.H - 40))
         if self.xmb_mode:
             self.status_bar.hide()
             self.gesture_pill.hide()
@@ -3965,6 +4011,13 @@ class YuriUIWindow(QMainWindow):
         if hasattr(self, "xmb_view"):
             self.xmb_view.refresh_catalog()
             self.xmb_view.update()
+        if hasattr(self, "pc_btn_home"):
+            self.pc_btn_home.setText({"ru": "< Домой", "uk": "< Додому", "en": "< Home"}.get(lang, "< Home"))
+            self.pc_btn_recents.setText({"ru": "Недавние", "uk": "Недавні", "en": "Recents"}.get(lang, "Recents"))
+        if hasattr(self, "btn_mode_mobile"):
+            self.btn_mode_mobile.setText({"ru": "Телефон", "uk": "Телефон", "en": "Mobile"}.get(lang, "Mobile"))
+        if hasattr(self, "ui_mode_lbl"):
+            self.ui_mode_lbl.setText({"ru": "Режим интерфейса", "uk": "Режим інтерфейсу", "en": "Interface Mode"}.get(lang, "Interface Mode"))
         # Language buttons highlight (Settings + Setup)
         for code_k, btn in getattr(self, 'lang_btns_settings', {}).items():
             active = (code_k == lang)
@@ -4078,8 +4131,18 @@ class YuriUIWindow(QMainWindow):
         self.home_widget_lbl.setStyleSheet("color: #fff; font-size: 12px; font-weight: bold; background: transparent; border: none;")
         self.home_widget_bal = QLabel(f"{self.state.get('balance', 0)} YP")
         self.home_widget_bal.setStyleSheet("color: #38e2c7; font-size: 12px; font-weight: bold; background: transparent; border: none;")
+        self.btn_mode_mobile = QPushButton("Mobile")
+        self.btn_mode_xmb = QPushButton("XMB")
+        for mb, mname in ((self.btn_mode_mobile, "mobile"), (self.btn_mode_xmb, "xmb")):
+            mb.setFixedHeight(22)
+            mb.setCursor(Qt.CursorShape.PointingHandCursor)
+            mb.setStyleSheet("background: rgba(255,255,255,0.18); color: #fff; border-radius: 8px; padding: 0 9px; font-size: 10px; font-weight: bold; border: none;")
+            mb.clicked.connect(lambda _, m=mname: self.set_ui_mode(m))
+            mb.setVisible(getattr(self, "desktop_mode", False))
         hw_lay.addWidget(self.home_widget_lbl)
         hw_lay.addStretch()
+        hw_lay.addWidget(self.btn_mode_mobile)
+        hw_lay.addWidget(self.btn_mode_xmb)
         hw_lay.addWidget(self.home_widget_bal)
         lay.addWidget(self.home_widget)
 
@@ -4131,7 +4194,8 @@ class YuriUIWindow(QMainWindow):
         d_lay.addWidget(b_set)
         d_lay.addWidget(b_wal)
         d_lay.addWidget(b_store)
-        lay.addWidget(dock)
+        dock.setFixedWidth(min(400, self.W - 20))
+        lay.addWidget(dock, 0, Qt.AlignmentFlag.AlignHCenter)
 
     def build_store_view(self):
         lay = QVBoxLayout(self.store_view)
@@ -4884,9 +4948,24 @@ class YuriUIWindow(QMainWindow):
             r_grid.addWidget(b, 1)
             self.hs_grid_btns[val] = b
         hs_lay.addLayout(r_grid)
+        self.ui_mode_lbl = QLabel("Interface Mode")
+        self.ui_mode_lbl.setStyleSheet("font-size: 13px; font-weight: bold; opacity: 0.85; background: transparent; padding-top: 8px;")
+        hs_lay.addWidget(self.ui_mode_lbl)
+        r_uim = QHBoxLayout()
+        r_uim.setSpacing(6)
+        self.hs_uimode_btns = {}
+        for val, lbl in (("mobile", "Mobile"), ("desktop", "PC / Tablet"), ("xmb", "XMB")):
+            b = QPushButton(lbl)
+            b.setFixedHeight(44)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _, v=val: self.set_ui_mode(v))
+            r_uim.addWidget(b, 1)
+            self.hs_uimode_btns[val] = b
+        hs_lay.addLayout(r_uim)
         hs_lay.addStretch()
         self.settings_stack.addWidget(p_home)
         self._refresh_home_settings_btns()
+        self._refresh_ui_mode_btns()
 
         # === Page 5: Display (Wallpaper, Theme, Glass Style) ===
         p_disp, disp_lay = self._make_settings_subpage("set_display")
@@ -6671,8 +6750,21 @@ class YuriUIWindow(QMainWindow):
         self.current_view = view_name
         if view_name == "app":
             self.current_app_id = app_id
-        end_geo = QRect(0, 0, self.W, self.H)
+        end_geo = self._view_end_geo()
 
+        if getattr(self, "desktop_mode", False) and not getattr(self, "xmb_mode", False) and hasattr(self, "pc_win_bar"):
+            title_map = {"settings": self.tr("set_title"), "store": "YuriStore", "wallet": self.tr("wallet_title")}
+            v_title = title_map.get(view_name, "")
+            if not v_title and view_name.startswith("app:"):
+                aid_key = view_name[4:]
+                for a in self.state.get("apps", []):
+                    if str(a.get("id", "")) == aid_key:
+                        v_title = self.display_app_name(a)
+                        break
+            self.pc_win_title.setText(v_title or "YuriUI")
+            self.pc_win_bar.show()
+            self.pc_win_bar.raise_()
+            self.status_bar.raise_()
         if getattr(self, "xmb_mode", False):
             if hasattr(self, "xmb_view"):
                 self.xmb_view.set_paused(True)
@@ -6777,8 +6869,12 @@ class YuriUIWindow(QMainWindow):
                     self.pad_cursor.show()
                     self.pad_cursor.raise_()
             else:
+                if getattr(self, "desktop_mode", False) and hasattr(self, "pc_win_bar"):
+                    self.pc_win_bar.show()
+                    self.pc_win_bar.raise_()
                 self.status_bar.raise_()
-                self.gesture_pill.raise_()
+                if not getattr(self, "desktop_mode", False):
+                    self.gesture_pill.raise_()
             if target.layout():
                 target.layout().setSizeConstraint(target.layout().SizeConstraint.SetDefaultConstraint)
                 target.layout().activate()
@@ -6880,7 +6976,7 @@ class YuriUIWindow(QMainWindow):
             w = drag_w if (drag_w is not None and drag_w.isVisible()) else (card if card.isVisible() else cur)
             self._stop_view_anim(vn)
             token = self.view_tokens.get(vn, 0)
-            end_geo = QRect(0, 0, self.W, self.H)
+            end_geo = self._view_end_geo()
             anim = QPropertyAnimation(w, b"geometry", self)
             anim.setDuration(self._anim_dur(280))
             anim.setStartValue(w.geometry())
@@ -6900,8 +6996,12 @@ class YuriUIWindow(QMainWindow):
                 cur.setGeometry(end_geo)
                 cur.show()
                 cur.raise_()
+                if getattr(self, "desktop_mode", False) and hasattr(self, "pc_win_bar"):
+                    self.pc_win_bar.show()
+                    self.pc_win_bar.raise_()
                 self.status_bar.raise_()
-                self.gesture_pill.raise_()
+                if not getattr(self, "desktop_mode", False):
+                    self.gesture_pill.raise_()
                 if cur.layout():
                     cur.layout().setSizeConstraint(cur.layout().SizeConstraint.SetDefaultConstraint)
                     cur.layout().activate()
@@ -6920,6 +7020,8 @@ class YuriUIWindow(QMainWindow):
             return
         if hasattr(self, 'osk'):
             self.osk.hide()
+        if hasattr(self, "pc_win_bar"):
+            self.pc_win_bar.hide()
         if self.current_view == "home":
             return
         vn = self.current_view
@@ -7560,15 +7662,20 @@ class YuriUIWindow(QMainWindow):
 
     def refresh_apps_grid(self):
         apps = self.state.get("apps", [])
-        grid_key = str(self.state.get("app_grid", "4x5")).lower()
-        cols, rows = (4, 6) if grid_key == "4x6" else ((5, 6) if grid_key == "5x6" else (4, 5))
+        is_desk = getattr(self, "desktop_mode", False) and self.W >= 700
+        if is_desk:
+            cols = 7 if self.W >= 1040 else 6
+            rows = 3
+        else:
+            grid_key = str(self.state.get("app_grid", "4x5")).lower()
+            cols, rows = (4, 6) if grid_key == "4x6" else ((5, 6) if grid_key == "5x6" else (4, 5))
         per_page = cols * rows
         total_pages = max(1, (len(apps) + per_page - 1) // per_page)
-        compact = self.H < 680 or rows >= 6
+        compact = (not is_desk) and (self.H < 680 or rows >= 6)
         icon_scale = float(self.state.get("icon_scale", 1.0))
-        base_bsz = 50 if compact else 62
-        box_w = max(62, (self.W - 28) // cols)
-        avail_h = max(360, self.H - 220)
+        base_bsz = 66 if is_desk else (50 if compact else 62)
+        box_w = max(62, (self.W - (64 if is_desk else 28)) // cols)
+        avail_h = max(320, self.H - (210 if is_desk else 220))
         box_h = max(64, avail_h // rows)
         max_icon_for_cell = max(24, min(box_w - 10, box_h - 24))
         bsz = max(24, min(max_icon_for_cell, int(round(base_bsz * icon_scale))))
@@ -7828,15 +7935,85 @@ class YuriUIWindow(QMainWindow):
         elif act == "confirm":
             self.xmb_view.activate_selected()
 
-    def toggle_xmb_mode(self, enable: bool | None = None):
-        target_mode = (not self.xmb_mode) if enable is None else bool(enable)
-        self.xmb_mode = target_mode
-        self.state["xmb_mode"] = target_mode
+    def _view_end_geo(self) -> QRect:
+        if getattr(self, "desktop_mode", False) and not getattr(self, "xmb_mode", False):
+            return QRect(0, 76, self.W, max(200, self.H - 76))
+        return QRect(0, 0, self.W, self.H)
+
+    def _refresh_ui_mode_btns(self):
+        btns = getattr(self, "hs_uimode_btns", {})
+        if not btns:
+            return
+        cur = "xmb" if getattr(self, "xmb_mode", False) else ("desktop" if getattr(self, "desktop_mode", False) else "mobile")
+        for k, b in btns.items():
+            act = (k == cur)
+            b.setStyleSheet(
+                "background: #4c66f5; color: #fff; border-radius: 14px; font-weight: bold;"
+                if act else
+                "background: rgba(255,255,255,0.14); border-radius: 14px; font-weight: bold;"
+            )
+
+    def _apply_shell_geometry(self):
+        scr = QApplication.primaryScreen()
+        if self.is_yurios:
+            geom = scr.geometry() if scr else QRect(0, 0, 1280, 720)
+            self.W = max(420, geom.width())
+            self.H = max(480, geom.height())
+        elif self.xmb_mode or self.desktop_mode:
+            avail = scr.availableGeometry() if scr else QRect(0, 0, 1280, 720)
+            self.W = min(1280, max(720, avail.width() - 40))
+            self.H = min(720, max(480, avail.height() - 60))
+            self.setFixedSize(self.W, self.H)
+        else:
+            avail = scr.availableGeometry() if scr else QRect(0, 0, 1280, 800)
+            self.H = min(740, max(560, avail.height() - 60))
+            self.W = 420 if self.H <= 740 else 460
+            self.setFixedSize(self.W, self.H)
+
+        self.canvas.setGeometry(0, 0, self.W, self.H)
+        hv_h = self.H - (40 if self.desktop_mode else 68)
+        self.home_view.setGeometry(0, 40, self.W, max(200, hv_h))
+        self.xmb_view.setGeometry(0, 0, self.W, self.H)
+        end_geo = self._view_end_geo()
+        for v in (self.wallet_view, self.store_view, self.settings_view, self.app_view):
+            v.setGeometry(end_geo)
+        for av in getattr(self, "app_views", {}).values():
+            av.setGeometry(end_geo)
+        for ov in (self.modal_overlay, self.cc_overlay, self.recents_overlay, self.nc_overlay, self.setup_view, self.lock_overlay, self.pin_setup_overlay):
+            ov.setGeometry(0, 0, self.W, self.H)
+        if hasattr(self, "rec_panel"):
+            self.rec_panel.setGeometry(12, 44, self.W - 24, self.H - 86)
+        sb_h = max(24, int(self.dpi_cfg.get("sb_height", 40)))
+        self.status_bar.setGeometry(0, 0, self.W, sb_h)
+        gp_h = max(20, int(self.dpi_cfg.get("gesture_bar_h", 38)))
+        self.gesture_pill.setGeometry(0, self.H - gp_h, self.W, gp_h)
+        self.pc_win_bar.setGeometry(0, 38, self.W, 38)
+        self.osk.setGeometry(6, self.H - 234, self.W - 12, 194)
+        self.vol_hud.setGeometry(self.W - 52, (self.H - 160) // 2, 40, 160)
+        if hasattr(self, "dock_widget"):
+            self.dock_widget.setFixedWidth(min(400, self.W - 20))
+        if hasattr(self, "btn_mode_mobile"):
+            self.btn_mode_mobile.setVisible(self.desktop_mode)
+            self.btn_mode_xmb.setVisible(self.desktop_mode)
+        self.refresh_apps_grid()
+
+    def set_ui_mode(self, mode: str):
+        mode = str(mode).lower()
+        if mode not in ("mobile", "desktop", "xmb"):
+            mode = "mobile"
+        if self.current_view != "home":
+            self.gesture_go_home()
+        self.xmb_mode = (mode == "xmb")
+        self.desktop_mode = (mode == "desktop")
+        self.state["xmb_mode"] = self.xmb_mode
+        self.state["desktop_mode"] = self.desktop_mode
         save_state(self.state)
+        self._apply_shell_geometry()
         if self.xmb_mode:
             self.home_view.hide()
             self.status_bar.hide()
             self.gesture_pill.hide()
+            self.pc_win_bar.hide()
             if self.cc_open:
                 self.close_cc()
             if self.nc_open:
@@ -7851,16 +8028,33 @@ class YuriUIWindow(QMainWindow):
             self.xmb_view.hide()
             if hasattr(self, "pad_cursor"):
                 self.pad_cursor.hide()
+            self.pc_win_bar.hide()
             self.home_view.show()
             self.status_bar.show()
             self.status_bar.raise_()
-            self.gesture_pill.show()
-            self.gesture_pill.raise_()
+            if self.desktop_mode:
+                self.gesture_pill.hide()
+            else:
+                self.gesture_pill.show()
+                self.gesture_pill.raise_()
+        self._refresh_ui_mode_btns()
+
+    def toggle_desktop_mode(self, enable: bool | None = None):
+        target = (not getattr(self, "desktop_mode", False)) if enable is None else bool(enable)
+        self.set_ui_mode("desktop" if target else "mobile")
+
+    def toggle_xmb_mode(self, enable: bool | None = None):
+        target_mode = (not self.xmb_mode) if enable is None else bool(enable)
+        self.set_ui_mode("xmb" if target_mode else "mobile")
 
     def keyPressEvent(self, event):
         key = event.key()
         if key == Qt.Key.Key_F10:
             self.toggle_xmb_mode()
+            event.accept()
+            return
+        if key == Qt.Key.Key_F11:
+            self.toggle_desktop_mode()
             event.accept()
             return
         if getattr(self, "xmb_mode", False):
@@ -7916,7 +8110,7 @@ class YuriUIWindow(QMainWindow):
 
 if __name__ == "__main__":
     _dpi_cfg_path = get_dpi_config_path()
-    if not os.path.exists(_dpi_cfg_path) and not any(a in sys.argv[1:] for a in ("--no-dpi-setup", "--xmb", "--handheld")):
+    if not os.path.exists(_dpi_cfg_path) and not any(a in sys.argv[1:] for a in ("--no-dpi-setup", "--xmb", "--handheld", "--pc", "--tablet", "--desktop")):
         _setup_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "setup_dpi.py")
         sys.stderr.write(f"[YuriUI] Missing {_dpi_cfg_path}. Launching display setup utility...\n")
         sys.stderr.flush()
