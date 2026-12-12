@@ -68,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.3.4"
+YURIUI_VERSION = "4.3.5"
 
 HYPEROS_ANIM_CONFIG = {
     "time_allTmp": 0.25,
@@ -3207,6 +3207,88 @@ class _XmbColdBootOverlay(QWidget):
         p.restore()
         p.end()
 
+XMB_I18N = {
+    "ru": {
+        "installed_desc": "Установленное приложение",
+        "builtin_desc": "Встроенное приложение YuriUI",
+        "store_title": "Магазин YuriStore",
+        "store_sub": "Установка игр и программ",
+        "wallet_title": "Кошелёк",
+        "wallet_sub": "Баланс YP и транзакции",
+        "games_store_title": "Магазин игр (YuriStore)",
+        "games_store_sub": "Скачать сторонние игры и программы",
+        "cat_games": "Игры",
+        "cat_apps": "Приложения",
+        "cat_settings": "Настройки",
+        "open_hint": "Enter / A - Открыть",
+        "controls_hint": "Стрелки: Навигация   |   Enter / A: Открыть   |   Esc / B: Назад в XMB   |   F10: Режим UI",
+        "set_all": ("Все настройки", "Главное меню настроек"),
+        "set_about": ("О системе", "Версия YuriUI, железо, статус"),
+        "set_lang": ("Язык", "Выбор языка интерфейса"),
+        "set_apps": ("Приложения", "Управление установленными программами"),
+        "set_home": ("Рабочий стол", "Обои и оформление"),
+        "set_disp": ("Дисплей и DPI", "Масштаб и ускорение GPU"),
+        "set_cc": ("Центр управления", "Настройки шторки"),
+        "set_lock": ("Блокировка", "PIN-код и экран блокировки"),
+        "set_ota": ("Обновления OTA", "Проверка и установка обновлений"),
+        "set_ui": ("Обычный режим (Смартфон)", "Переключиться в мобильный лаунчер"),
+        "set_quit": ("Выход", "Закрыть YuriUI"),
+    },
+    "uk": {
+        "installed_desc": "Встановлений застосунок",
+        "builtin_desc": "Вбудований застосунок YuriUI",
+        "store_title": "Магазин YuriStore",
+        "store_sub": "Встановлення ігор та програм",
+        "wallet_title": "Гаманець",
+        "wallet_sub": "Баланс YP та транзакції",
+        "games_store_title": "Магазин ігор (YuriStore)",
+        "games_store_sub": "Завантажити сторонні ігри та програми",
+        "cat_games": "Ігри",
+        "cat_apps": "Застосунки",
+        "cat_settings": "Налаштування",
+        "open_hint": "Enter / A - Відкрити",
+        "controls_hint": "Стрілки: Навігація   |   Enter / A: Відкрити   |   Esc / B: Назад у XMB   |   F10: Режим UI",
+        "set_all": ("Усі налаштування", "Головне меню налаштувань"),
+        "set_about": ("Про систему", "Версія YuriUI, залізо, статус"),
+        "set_lang": ("Мова", "Вибір мови інтерфейсу"),
+        "set_apps": ("Застосунки", "Керування встановленими програмами"),
+        "set_home": ("Робочий стіл", "Шпалери та оформлення"),
+        "set_disp": ("Дисплей і DPI", "Масштаб та прискорення GPU"),
+        "set_cc": ("Центр керування", "Налаштування шторки"),
+        "set_lock": ("Блокування", "PIN-код і екран блокування"),
+        "set_ota": ("Оновлення OTA", "Перевірка та встановлення оновлень"),
+        "set_ui": ("Звичайний режим (Смартфон)", "Перемкнутися на мобільний лаунчер"),
+        "set_quit": ("Вихід", "Закрити YuriUI"),
+    },
+    "en": {
+        "installed_desc": "Installed app",
+        "builtin_desc": "Built-in YuriUI app",
+        "store_title": "YuriStore",
+        "store_sub": "Install games and apps",
+        "wallet_title": "Wallet",
+        "wallet_sub": "YP balance and transactions",
+        "games_store_title": "Game Store (YuriStore)",
+        "games_store_sub": "Download third-party games and apps",
+        "cat_games": "Games",
+        "cat_apps": "Apps",
+        "cat_settings": "Settings",
+        "open_hint": "Enter / A - Open",
+        "controls_hint": "Arrows: Navigate   |   Enter / A: Open   |   Esc / B: Back to XMB   |   F10: UI Mode",
+        "set_all": ("All Settings", "Main settings menu"),
+        "set_about": ("About System", "YuriUI version, hardware, status"),
+        "set_lang": ("Language", "Interface language"),
+        "set_apps": ("Applications", "Manage installed apps"),
+        "set_home": ("Home Screen", "Wallpapers and appearance"),
+        "set_disp": ("Display & DPI", "Scaling and GPU acceleration"),
+        "set_cc": ("Control Center", "Control panel settings"),
+        "set_lock": ("Lock Screen", "PIN code and lock screen"),
+        "set_ota": ("OTA Updates", "Check and install updates"),
+        "set_ui": ("Mobile Mode (Launcher)", "Switch to mobile phone launcher"),
+        "set_quit": ("Exit", "Close YuriUI"),
+    },
+}
+
+
 class XmbConsoleView(QWidget):
     """PS3 CrossMediaBar (XMB) console interface for TrimUI Smart Pro S and handhelds."""
 
@@ -3232,7 +3314,13 @@ class XmbConsoleView(QWidget):
         elif not self._anim_timer.isActive():
             self._anim_timer.start(16)
 
+    def _xt(self) -> dict:
+        lang = str(self.win.state.get("lang", "ru"))
+        return XMB_I18N.get(lang, XMB_I18N["ru"])
+
     def refresh_catalog(self):
+        lang = str(self.win.state.get("lang", "ru"))
+        xt = self._xt()
         all_apps = list(self.win.state.get("apps", []))
         builtin_keys = {"browser", "notes", "calc", "clock", "files"}
         game_items = []
@@ -3241,9 +3329,13 @@ class XmbConsoleView(QWidget):
         for a in all_apps:
             aid = str(a.get("id", ""))
             name = self.win.display_app_name(a)
+            descs = a.get("descs")
+            app_desc = descs.get(lang) if isinstance(descs, dict) else None
+            if not app_desc:
+                app_desc = a.get("desc") or xt["installed_desc"]
             item = {
                 "title": name,
-                "sub": str(a.get("desc", "Установленное приложение")) if aid not in builtin_keys else "Встроенное приложение YuriUI",
+                "sub": str(app_desc) if aid not in builtin_keys else xt["builtin_desc"],
                 "app_info": a,
                 "badge": "APP" if aid not in builtin_keys else aid[:3].upper(),
             }
@@ -3252,36 +3344,36 @@ class XmbConsoleView(QWidget):
             else:
                 game_items.append(item)
 
-        apps_items.append({"title": "Магазин YuriStore", "sub": "Установка игр и программ", "view": "store", "aid": "", "badge": "PKG"})
-        apps_items.append({"title": "Кошелёк", "sub": "Баланс YP и транзакции", "view": "wallet", "aid": "", "badge": "YP"})
+        apps_items.append({"title": xt["store_title"], "sub": xt["store_sub"], "view": "store", "aid": "", "badge": "PKG"})
+        apps_items.append({"title": xt["wallet_title"], "sub": xt["wallet_sub"], "view": "wallet", "aid": "", "badge": "YP"})
 
         if not game_items:
             game_items.append({
-                "title": "Магазин игр (YuriStore)",
-                "sub": "Скачать сторонние игры и программы",
+                "title": xt["games_store_title"],
+                "sub": xt["games_store_sub"],
                 "view": "store",
                 "aid": "",
                 "badge": "GET",
             })
 
         settings_items = [
-            {"title": "Все настройки", "sub": "Главное меню настроек", "settings_idx": 0, "badge": "SET"},
-            {"title": "О системе", "sub": "Версия YuriUI, железо, статус", "settings_idx": 1, "badge": "INF"},
-            {"title": "Язык", "sub": "Выбор языка интерфейса", "settings_idx": 2, "badge": "LNG"},
-            {"title": "Приложения", "sub": "Управление установленными программами", "settings_idx": 3, "badge": "APP"},
-            {"title": "Рабочий стол", "sub": "Обои и оформление", "settings_idx": 4, "badge": "BG"},
-            {"title": "Дисплей и DPI", "sub": "Масштаб и ускорение GPU", "settings_idx": 5, "badge": "DSP"},
-            {"title": "Центр управления", "sub": "Настройки шторки", "settings_idx": 6, "badge": "CC"},
-            {"title": "Блокировка", "sub": "PIN-код и экран блокировки", "settings_idx": 7, "badge": "PIN"},
-            {"title": "Обновления OTA", "sub": "Проверка и установка обновлений", "settings_idx": 8, "badge": "OTA"},
-            {"title": "Обычный режим (Смартфон)", "sub": "Переключиться в мобильный лаунчер", "action": "toggle_xmb", "badge": "UI"},
-            {"title": "Выход", "sub": "Закрыть YuriUI", "action": "quit", "badge": "PWR"},
+            {"title": xt["set_all"][0], "sub": xt["set_all"][1], "settings_idx": 0, "badge": "SET"},
+            {"title": xt["set_about"][0], "sub": xt["set_about"][1], "settings_idx": 1, "badge": "INF"},
+            {"title": xt["set_lang"][0], "sub": xt["set_lang"][1], "settings_idx": 2, "badge": "LNG"},
+            {"title": xt["set_apps"][0], "sub": xt["set_apps"][1], "settings_idx": 3, "badge": "APP"},
+            {"title": xt["set_home"][0], "sub": xt["set_home"][1], "settings_idx": 4, "badge": "BG"},
+            {"title": xt["set_disp"][0], "sub": xt["set_disp"][1], "settings_idx": 5, "badge": "DSP"},
+            {"title": xt["set_cc"][0], "sub": xt["set_cc"][1], "settings_idx": 6, "badge": "CC"},
+            {"title": xt["set_lock"][0], "sub": xt["set_lock"][1], "settings_idx": 7, "badge": "PIN"},
+            {"title": xt["set_ota"][0], "sub": xt["set_ota"][1], "settings_idx": 8, "badge": "OTA"},
+            {"title": xt["set_ui"][0], "sub": xt["set_ui"][1], "action": "toggle_xmb", "badge": "UI"},
+            {"title": xt["set_quit"][0], "sub": xt["set_quit"][1], "action": "quit", "badge": "PWR"},
         ]
 
         self.categories = [
-            {"id": "games", "title": "Игры", "tag": "GAME", "items": game_items},
-            {"id": "apps", "title": "Приложения", "tag": "APPS", "items": apps_items},
-            {"id": "settings", "title": "Настройки", "tag": "CFG", "items": settings_items},
+            {"id": "games", "title": xt["cat_games"], "tag": "GAME", "items": game_items},
+            {"id": "apps", "title": xt["cat_apps"], "tag": "APPS", "items": apps_items},
+            {"id": "settings", "title": xt["cat_settings"], "tag": "CFG", "items": settings_items},
         ]
         self.cat_idx = max(0, min(self.cat_idx, len(self.categories) - 1))
         cur_items = self.categories[self.cat_idx]["items"]
@@ -3480,7 +3572,7 @@ class XmbConsoleView(QWidget):
             p.setFont(QFont("Sans", 11))
             p.drawText(QRect(card_x + 18, card_y + 56, card_w - 36, 48), Qt.TextFlag.TextWordWrap, sel.get("sub", ""))
             p.setPen(QColor(125, 215, 255))
-            p.drawText(QRect(card_x + 18, card_y + 108, card_w - 36, 26), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, "Enter / A — Открыть")
+            p.drawText(QRect(card_x + 18, card_y + 108, card_w - 36, 26), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self._xt()["open_hint"])
 
         # Bottom controls hint bar
         p.setPen(QColor(210, 228, 255, 175))
@@ -3488,7 +3580,7 @@ class XmbConsoleView(QWidget):
         p.drawText(
             QRect(24, h - 34, w - 48, 24),
             Qt.AlignmentFlag.AlignCenter,
-            "Стрелки: Навигация   |   Enter / Space: Открыть   |   Esc / Backspace: Назад в XMB   |   F10: Режим UI",
+            self._xt()["controls_hint"],
         )
         p.end()
 
@@ -3870,6 +3962,9 @@ class YuriUIWindow(QMainWindow):
 
     def apply_language(self):
         lang = self.state.get("lang", "ru")
+        if hasattr(self, "xmb_view"):
+            self.xmb_view.refresh_catalog()
+            self.xmb_view.update()
         # Language buttons highlight (Settings + Setup)
         for code_k, btn in getattr(self, 'lang_btns_settings', {}).items():
             active = (code_k == lang)
