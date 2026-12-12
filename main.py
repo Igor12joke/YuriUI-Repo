@@ -56,7 +56,7 @@ from PyQt6.QtWidgets import (
     QListWidget,
     QMainWindow,
     QPlainTextEdit,
-    QPushButton,
+    QAbstractButton, QPushButton,
     QScrollArea,
     QSlider,
     QStackedLayout,
@@ -68,7 +68,34 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.2.5"
+YURIUI_VERSION = "4.3.4"
+
+HYPEROS_ANIM_CONFIG = {
+    "time_allTmp": 0.25,
+    "valScaleApp": 90,
+    "valScaleWallpaper": 128,
+    "cubic_ratioParam": (0.00, 0.54, 1.00, 1.00),
+    "cubic_allParam": (0.00, 0.33, 1.00, 1.00),
+    "timeHidingIconAppTmp": 0.30,
+    "delayHidingIconAppTmp": 0.00,
+    "positionIconOpening": "top",
+    "sizeIconOpening": "100%",
+    "valTimeTransform": 0.40,
+    "valDampingTransform": 0,
+    "timeScale": 0.40,
+    "valDampingScale": 0,
+    "valEasing": 0,
+    "timeShowingIconAppTmp": 0.32,
+    "delayShowingIconAppTmp": 0.26,
+    "sensitivityNavBarValue": 0.20,
+    "maxDragNavValue": 150.0,
+}
+
+
+def _make_bezier_curve(x1: float, y1: float, x2: float, y2: float) -> QEasingCurve:
+    c = QEasingCurve(QEasingCurve.Type.BezierSpline)
+    c.addCubicBezierSegment(QPointF(x1, y1), QPointF(x2, y2), QPointF(1.0, 1.0))
+    return c
 
 # --- DPI_CONFIG_DEFAULTS_START ---
 DEFAULT_DPI_CONFIG = {
@@ -2807,6 +2834,8 @@ class _AnimSnapCard(QWidget):
         self.icon_rot = 0.0
         self.icon_fixed_side = 52
         self.is_closing = False
+        self.anim_start_ms = 0.0
+        self.anim_dur_ms = 400.0
         self.radius = 22.0
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
 
@@ -2823,16 +2852,18 @@ class _AnimSnapCard(QWidget):
         p.setClipPath(path)
 
         p.fillRect(0, 0, w, h, QColor(20, 24, 36))
+        ia = max(0.0, min(1.0, self.icon_alpha))
         if not self.app_pm.isNull():
-            app_op = max(0.0, min(1.0, 1.0 - self.icon_alpha * 0.88))
+            app_op = max(0.0, min(1.0, 1.0 - ia))
+            if app_op > 0.01:
+                p.save()
+                p.setOpacity(app_op)
+                p.drawPixmap(QRect(0, 0, w, h), self.app_pm)
+                p.restore()
+        if ia > 0.01 and not self.icon_pm.isNull():
             p.save()
-            p.setOpacity(app_op)
-            p.drawPixmap(QRect(0, 0, w, h), self.app_pm)
-            p.restore()
-        if self.icon_alpha > 0.02 and not self.icon_pm.isNull():
-            p.save()
-            p.setOpacity(max(0.0, min(1.0, self.icon_alpha)))
-            p.fillRect(0, 0, w, h, QColor(22, 26, 40, 215))
+            p.setOpacity(ia)
+            p.fillRect(0, 0, w, h, QColor(22, 26, 40, int(185 * ia)))
             side = max(28, int(min(w, h) * 0.78))
             ix = (w - side) // 2
             iy = (h - side) // 2
@@ -2857,21 +2888,633 @@ def is_yurios_fullscreen() -> bool:
     return False
 
 
+
+
+import fcntl
+import struct
+
+
+def _probe_gamepad(fd: int, idx: int) -> tuple[bool, bool]:
+    """Return (is_real_gamepad, is_xbox_layout)."""
+    is_xbox = False
+    try:
+        sys_name_p = f"/sys/class/input/js{idx}/device/name"
+        if os.path.exists(sys_name_p):
+            dev_name = Path(sys_name_p).read_text(encoding="utf-8", errors="ignore").strip().lower()
+            if any(bad in dev_name for bad in ("accelerometer", "lis3lv02dl", "gyro", "touchpad", "mouse", "keyboard")):
+                return False, False
+            if any(xb in dev_name for xb in ("xbox", "x-box", "microsoft", "xinput")):
+                is_xbox = True
+        buf = bytearray(1)
+        fcntl.ioctl(fd, 0x80016A12, buf)
+        if buf[0] < 4:
+            return False, False
+    except Exception:
+        pass
+    return True, is_xbox
+
+
+class LinuxGamepadPoller(QObject):
+    """Zero-dependency Linux /dev/input/js* multi-device poller + Right Stick mouse & L2/R2 click."""
+
+    action = pyqtSignal(str)
+    mouse_delta = pyqtSignal(float, float)
+    status_changed = pyqtSignal(bool)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._fds = {}
+        self._axes = {}
+        self._is_xbox = {}
+        self._trig_down = {}
+        self._last_dir = ""
+        self._last_dir_ms = 0.0
+        self._scan_ms = 0.0
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._poll)
+        self._timer.start(16)
+        self._scan_devices()
+
+    def is_connected(self) -> bool:
+        return bool(self._fds)
+
+    def _scan_devices(self):
+        had = bool(self._fds)
+        for idx in range(8):
+            path = f"/dev/input/js{idx}"
+            if path in self._fds:
+                continue
+            if os.path.exists(path):
+                try:
+                    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+                    ok, is_xb = _probe_gamepad(fd, idx)
+                    if not ok:
+                        os.close(fd)
+                        continue
+                    self._fds[path] = fd
+                    self._axes[path] = {}
+                    self._is_xbox[path] = is_xb
+                except Exception:
+                    pass
+        has_now = bool(self._fds)
+        if has_now != had:
+            self.status_changed.emit(has_now)
+
+    def _close_path(self, path: str):
+        fd = self._fds.pop(path, None)
+        self._axes.pop(path, None)
+        self._is_xbox.pop(path, None)
+        if fd is not None:
+            try:
+                os.close(fd)
+            except Exception:
+                pass
+        if not self._fds:
+            self.status_changed.emit(False)
+
+    def _emit_dir(self, d: str, now_ms: float):
+        if not d:
+            self._last_dir = ""
+            return
+        if d != self._last_dir or (now_ms - self._last_dir_ms) >= 180.0:
+            self._last_dir = d
+            self._last_dir_ms = now_ms
+            self.action.emit(d)
+
+    def _poll(self):
+        now_ms = time.monotonic() * 1000.0
+        if (now_ms - self._scan_ms) >= 1500.0:
+            self._scan_ms = now_ms
+            self._scan_devices()
+        if not self._fds:
+            return
+
+        held_any = ""
+        rmx, rmy = 0.0, 0.0
+        for path in list(self._fds.keys()):
+            fd = self._fds.get(path)
+            if fd is None:
+                continue
+            axes = self._axes.setdefault(path, {})
+            is_xb = self._is_xbox.get(path, False)
+            rx_ax, ry_ax = (3, 4) if is_xb else (2, 3)
+
+            while True:
+                try:
+                    raw = os.read(fd, 8)
+                except BlockingIOError:
+                    break
+                except OSError:
+                    self._close_path(path)
+                    break
+                if len(raw) < 8:
+                    break
+                _ts, val, ev_type, num = struct.unpack("IhBB", raw)
+                base_type = ev_type & ~0x80
+                is_init = bool(ev_type & 0x80)
+                if base_type == 2:
+                    if is_init:
+                        continue
+                    axes[num] = val
+                    if is_xb and num in (2, 5):
+                        tkey = f"{path}:{num}"
+                        if val > 12000 and not self._trig_down.get(tkey, False):
+                            self._trig_down[tkey] = True
+                            self.action.emit("click")
+                        elif val <= 8000:
+                            self._trig_down[tkey] = False
+                    if num in (0, 6) or (not is_xb and num == 4):
+                        if val < -18000:
+                            self._emit_dir("left", now_ms)
+                        elif val > 18000:
+                            self._emit_dir("right", now_ms)
+                    elif num in (1, 7) or (not is_xb and num == 5):
+                        if val < -18000:
+                            self._emit_dir("up", now_ms)
+                        elif val > 18000:
+                            self._emit_dir("down", now_ms)
+                elif base_type == 1 and not is_init and val == 1:
+                    if num == 0:
+                        self.action.emit("confirm")
+                    elif num == 1:
+                        self.action.emit("back")
+                    elif num in (6, 7):
+                        self.action.emit("click")
+                    elif num in (8, 10, 12):
+                        self.action.emit("home")
+                    elif num == 13:
+                        self._emit_dir("up", now_ms)
+                    elif num == 14:
+                        self._emit_dir("down", now_ms)
+                    elif num == 15:
+                        self._emit_dir("left", now_ms)
+                    elif num == 16:
+                        self._emit_dir("right", now_ms)
+
+            ax = axes.get(6, 0) or (axes.get(4, 0) if not is_xb else 0) or axes.get(0, 0)
+            ay = axes.get(7, 0) or (axes.get(5, 0) if not is_xb else 0) or axes.get(1, 0)
+            if ax < -18000:
+                held_any = "left"
+            elif ax > 18000:
+                held_any = "right"
+            elif ay < -18000:
+                held_any = "up"
+            elif ay > 18000:
+                held_any = "down"
+
+            rx_v = axes.get(rx_ax, 0)
+            ry_v = axes.get(ry_ax, 0)
+            if abs(rx_v) > 4500:
+                rmx += (rx_v / 32767.0) * 11.5
+            if abs(ry_v) > 4500:
+                rmy += (ry_v / 32767.0) * 11.5
+
+        if held_any and (now_ms - self._last_dir_ms) >= 180.0:
+            self._emit_dir(held_any, now_ms)
+        elif not held_any:
+            self._last_dir = ""
+
+        if abs(rmx) > 0.1 or abs(rmy) > 0.1:
+            self.mouse_delta.emit(rmx, rmy)
+
+    def stop(self):
+        self._timer.stop()
+        for path in list(self._fds.keys()):
+            self._close_path(path)
+
+
+class _PadCursorOverlay(QWidget):
+    """Virtual mouse pointer controlled by the gamepad Right Stick inside third-party apps."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(26, 26)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.hide()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        poly = QPainterPath()
+        poly.moveTo(3, 2)
+        poly.lineTo(20, 13)
+        poly.lineTo(12, 15)
+        poly.lineTo(9, 23)
+        poly.closeSubpath()
+        p.setBrush(QColor(255, 255, 255, 240))
+        p.setPen(QPen(QColor(24, 34, 62, 230), 1.8))
+        p.drawPath(poly)
+        p.end()
+
+
+class _XmbColdBootOverlay(QWidget):
+    """PS3-style Cold Boot startup splash: YuriUI - Imaginated Power."""
+
+    finished = pyqtSignal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+        self._start_ms = time.monotonic() * 1000.0
+        self._total_ms = 2700.0
+        self._phase = 0.0
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+        self._timer.start(16)
+
+    def _tick(self):
+        elapsed = time.monotonic() * 1000.0 - self._start_ms
+        self._phase += 0.036
+        if elapsed >= self._total_ms:
+            self._timer.stop()
+            self.hide()
+            self.finished.emit()
+            return
+        self.update()
+
+    def paintEvent(self, event):
+        w, h = self.width(), self.height()
+        if w < 10 or h < 10:
+            return
+        elapsed = time.monotonic() * 1000.0 - self._start_ms
+        t = max(0.0, min(1.0, elapsed / self._total_ms))
+
+        if t < 0.14:
+            g_alpha = t / 0.14
+        elif t > 0.78:
+            g_alpha = max(0.0, 1.0 - (t - 0.78) / 0.22)
+        else:
+            g_alpha = 1.0
+
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setOpacity(g_alpha)
+
+        bg = QLinearGradient(0, 0, w, h)
+        bg.setColorAt(0.0, QColor(4, 10, 24))
+        bg.setColorAt(0.5, QColor(12, 30, 68))
+        bg.setColorAt(1.0, QColor(6, 14, 34))
+        p.fillRect(0, 0, w, h, bg)
+
+        for idx, (amp, freq, spd, al) in enumerate((
+            (44, 0.0042, 1.2, 42),
+            (30, 0.0062, -0.85, 30),
+            (54, 0.0028, 0.65, 20),
+        )):
+            path = QPainterPath()
+            cy = h * (0.54 + idx * 0.05)
+            path.moveTo(0, h)
+            for x in range(0, w + 24, 24):
+                y = cy + math.sin(x * freq + self._phase * spd + idx * 1.1) * amp
+                path.lineTo(x, y)
+            path.lineTo(w, h)
+            path.closeSubpath()
+            p.fillPath(path, QColor(140, 195, 255, al))
+
+        t_title = max(0.0, min(1.0, (t - 0.08) / 0.28))
+        e_title = 1.0 - (1.0 - t_title) ** 3
+        title_y = int(h * 0.36 + (1.0 - e_title) * 22)
+        p.save()
+        p.setOpacity(g_alpha * e_title)
+        p.setPen(QColor(246, 250, 255))
+        p.setFont(QFont("Sans", 38, QFont.Weight.Bold))
+        p.drawText(QRect(0, title_y, w, 58), Qt.AlignmentFlag.AlignCenter, "YuriUI")
+        p.restore()
+
+        t_line = max(0.0, min(1.0, (t - 0.20) / 0.26))
+        e_line = 1.0 - (1.0 - t_line) ** 3
+        line_w = int(220 * e_line)
+        if line_w > 2:
+            p.save()
+            p.setOpacity(g_alpha * e_line * 0.85)
+            lg = QLinearGradient((w - line_w) // 2, 0, (w + line_w) // 2, 0)
+            lg.setColorAt(0.0, QColor(80, 160, 255, 0))
+            lg.setColorAt(0.5, QColor(160, 220, 255, 230))
+            lg.setColorAt(1.0, QColor(80, 160, 255, 0))
+            p.fillRect((w - line_w) // 2, title_y + 62, line_w, 2, lg)
+            p.restore()
+
+        t_sub = max(0.0, min(1.0, (t - 0.26) / 0.30))
+        e_sub = 1.0 - (1.0 - t_sub) ** 3
+        sub_y = title_y + 72 + int((1.0 - e_sub) * 14)
+        p.save()
+        p.setOpacity(g_alpha * e_sub)
+        p.setPen(QColor(175, 218, 255))
+        f_sub = QFont("Sans", 15, QFont.Weight.Medium)
+        f_sub.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3.2)
+        p.setFont(f_sub)
+        p.drawText(QRect(0, sub_y, w, 34), Qt.AlignmentFlag.AlignCenter, "Imaginated Power")
+        p.restore()
+        p.end()
+
+class XmbConsoleView(QWidget):
+    """PS3 CrossMediaBar (XMB) console interface for TrimUI Smart Pro S and handhelds."""
+
+    def __init__(self, win: "YuriUIWindow", parent=None):
+        super().__init__(parent)
+        self.win = win
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.cat_idx = 0
+        self.item_idx = 0
+        self.cat_pos = 0.0
+        self.item_pos = 0.0
+        self.wave_phase = 0.0
+        self.categories = []
+        self.refresh_catalog()
+
+        self._anim_timer = QTimer(self)
+        self._anim_timer.timeout.connect(self._on_tick)
+        self._anim_timer.start(16)
+
+    def set_paused(self, paused: bool):
+        if paused:
+            self._anim_timer.stop()
+        elif not self._anim_timer.isActive():
+            self._anim_timer.start(16)
+
+    def refresh_catalog(self):
+        all_apps = list(self.win.state.get("apps", []))
+        builtin_keys = {"browser", "notes", "calc", "clock", "files"}
+        game_items = []
+        apps_items = []
+
+        for a in all_apps:
+            aid = str(a.get("id", ""))
+            name = self.win.display_app_name(a)
+            item = {
+                "title": name,
+                "sub": str(a.get("desc", "Установленное приложение")) if aid not in builtin_keys else "Встроенное приложение YuriUI",
+                "app_info": a,
+                "badge": "APP" if aid not in builtin_keys else aid[:3].upper(),
+            }
+            if aid in builtin_keys:
+                apps_items.append(item)
+            else:
+                game_items.append(item)
+
+        apps_items.append({"title": "Магазин YuriStore", "sub": "Установка игр и программ", "view": "store", "aid": "", "badge": "PKG"})
+        apps_items.append({"title": "Кошелёк", "sub": "Баланс YP и транзакции", "view": "wallet", "aid": "", "badge": "YP"})
+
+        if not game_items:
+            game_items.append({
+                "title": "Магазин игр (YuriStore)",
+                "sub": "Скачать сторонние игры и программы",
+                "view": "store",
+                "aid": "",
+                "badge": "GET",
+            })
+
+        settings_items = [
+            {"title": "Все настройки", "sub": "Главное меню настроек", "settings_idx": 0, "badge": "SET"},
+            {"title": "О системе", "sub": "Версия YuriUI, железо, статус", "settings_idx": 1, "badge": "INF"},
+            {"title": "Язык", "sub": "Выбор языка интерфейса", "settings_idx": 2, "badge": "LNG"},
+            {"title": "Приложения", "sub": "Управление установленными программами", "settings_idx": 3, "badge": "APP"},
+            {"title": "Рабочий стол", "sub": "Обои и оформление", "settings_idx": 4, "badge": "BG"},
+            {"title": "Дисплей и DPI", "sub": "Масштаб и ускорение GPU", "settings_idx": 5, "badge": "DSP"},
+            {"title": "Центр управления", "sub": "Настройки шторки", "settings_idx": 6, "badge": "CC"},
+            {"title": "Блокировка", "sub": "PIN-код и экран блокировки", "settings_idx": 7, "badge": "PIN"},
+            {"title": "Обновления OTA", "sub": "Проверка и установка обновлений", "settings_idx": 8, "badge": "OTA"},
+            {"title": "Обычный режим (Смартфон)", "sub": "Переключиться в мобильный лаунчер", "action": "toggle_xmb", "badge": "UI"},
+            {"title": "Выход", "sub": "Закрыть YuriUI", "action": "quit", "badge": "PWR"},
+        ]
+
+        self.categories = [
+            {"id": "games", "title": "Игры", "tag": "GAME", "items": game_items},
+            {"id": "apps", "title": "Приложения", "tag": "APPS", "items": apps_items},
+            {"id": "settings", "title": "Настройки", "tag": "CFG", "items": settings_items},
+        ]
+        self.cat_idx = max(0, min(self.cat_idx, len(self.categories) - 1))
+        cur_items = self.categories[self.cat_idx]["items"]
+        self.item_idx = max(0, min(self.item_idx, max(0, len(cur_items) - 1)))
+
+    def move_cat(self, delta: int):
+        if not self.categories:
+            return
+        nxt = max(0, min(len(self.categories) - 1, self.cat_idx + delta))
+        if nxt != self.cat_idx:
+            self.cat_idx = nxt
+            self.item_idx = 0
+            self.item_pos = 0.0
+
+    def move_item(self, delta: int):
+        if not self.categories:
+            return
+        items = self.categories[self.cat_idx]["items"]
+        if not items:
+            return
+        self.item_idx = max(0, min(len(items) - 1, self.item_idx + delta))
+
+    def activate_selected(self):
+        if not self.categories:
+            return
+        items = self.categories[self.cat_idx]["items"]
+        if not items:
+            return
+        it = items[self.item_idx]
+        act = it.get("action", "")
+        if act == "toggle_xmb":
+            self.win.toggle_xmb_mode(False)
+            return
+        if act == "quit":
+            self.win.close()
+            return
+        if "app_info" in it:
+            self.win.launch_app(it["app_info"], None)
+            return
+        if "settings_idx" in it:
+            self.win.animate_to_view("settings", None)
+            s_idx = int(it["settings_idx"])
+            QTimer.singleShot(25, lambda idx=s_idx: self.win._open_settings_page(idx) if hasattr(self.win, "_open_settings_page") else None)
+            return
+        vkey = it.get("view", "")
+        aid = it.get("aid", "")
+        if vkey:
+            self.win.animate_to_view(vkey, None, app_id=aid)
+
+    def _on_tick(self):
+        if not self.isVisible():
+            return
+        self.wave_phase += 0.025
+        self.cat_pos += (self.cat_idx - self.cat_pos) * 0.22
+        self.item_pos += (self.item_idx - self.item_pos) * 0.24
+        self.update()
+
+    def wheelEvent(self, event):
+        dy = event.angleDelta().y()
+        if dy > 0:
+            self.move_item(-1)
+        elif dy < 0:
+            self.move_item(1)
+
+    def mousePressEvent(self, event):
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        px, py = event.position().x(), event.position().y()
+        w, h = self.width(), self.height()
+        cat_y = int(h * 0.24)
+        base_x = int(w * 0.22)
+        cat_step = max(120, int(w * 0.16))
+        if abs(py - cat_y) < 42:
+            for i in range(len(self.categories)):
+                cx = base_x + (i - self.cat_pos) * cat_step
+                if abs(px - cx) < 55:
+                    if i == self.cat_idx:
+                        self.activate_selected()
+                    else:
+                        self.cat_idx = i
+                        self.item_idx = 0
+                        self.item_pos = 0.0
+                    return
+        items = self.categories[self.cat_idx]["items"]
+        item_step = 62
+        for j in range(len(items)):
+            iy = cat_y + 92 + (j - self.item_pos) * item_step
+            if abs(py - iy) < 28 and abs(px - base_x) < 260:
+                if j == self.item_idx:
+                    self.activate_selected()
+                else:
+                    self.item_idx = j
+                return
+
+    def paintEvent(self, event):
+        w, h = self.width(), self.height()
+        if w < 10 or h < 10:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        # PS3 XMB deep gradient background
+        bg = QLinearGradient(0, 0, w, h)
+        bg.setColorAt(0.0, QColor(8, 16, 36))
+        bg.setColorAt(0.55, QColor(14, 34, 72))
+        bg.setColorAt(1.0, QColor(10, 20, 46))
+        p.fillRect(0, 0, w, h, bg)
+
+        # Animated PS3-style flowing wave ribbons
+        for layer_idx, (amp, freq, spd, alpha) in enumerate((
+            (38, 0.0045, 1.0, 34),
+            (26, 0.0062, -0.75, 24),
+            (48, 0.0032, 0.55, 18),
+        )):
+            path = QPainterPath()
+            cy = h * (0.58 + layer_idx * 0.06)
+            path.moveTo(0, h)
+            for x in range(0, w + 24, 24):
+                y = cy + math.sin(x * freq + self.wave_phase * spd + layer_idx * 1.4) * amp
+                path.lineTo(x, y)
+            path.lineTo(w, h)
+            path.closeSubpath()
+            p.fillPath(path, QColor(135, 190, 255, alpha))
+
+        # Top clock & console badge
+        p.setPen(QColor(225, 238, 255, 210))
+        p.setFont(QFont("Sans", 12, QFont.Weight.DemiBold))
+        pad_tag = " · PAD" if (hasattr(self.win, "gamepad") and self.win.gamepad.is_connected()) else ""
+        p.drawText(QRect(24, 14, 360, 28), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, f"YuriUI {YURIUI_VERSION} · XMB{pad_tag}")
+        p.drawText(QRect(w - 220, 14, 196, 28), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, time.strftime("%H:%M"))
+
+        cat_y = int(h * 0.24)
+        base_x = int(w * 0.22)
+        cat_step = max(120, int(w * 0.16))
+
+        # Horizontal categories (CrossMediaBar)
+        for i, cat in enumerate(self.categories):
+            cx = base_x + (i - self.cat_pos) * cat_step
+            dist = abs(i - self.cat_pos)
+            active = (i == self.cat_idx)
+            op = max(0.28, 1.0 - dist * 0.35)
+            p.save()
+            p.setOpacity(op)
+            box_sz = 58 if active else 44
+            bx = int(cx - box_sz / 2)
+            by = int(cat_y - box_sz / 2)
+            p.setBrush(QColor(68, 138, 255, 195 if active else 85))
+            p.setPen(QPen(QColor(190, 224, 255, 220 if active else 80), 1.5))
+            p.drawRoundedRect(QRectF(bx, by, box_sz, box_sz), 16, 16)
+            p.setPen(QColor(255, 255, 255))
+            p.setFont(QFont("Sans", 11 if active else 9, QFont.Weight.Bold))
+            p.drawText(QRect(bx, by, box_sz, box_sz), Qt.AlignmentFlag.AlignCenter, cat["tag"])
+            p.setFont(QFont("Sans", 12 if active else 10, QFont.Weight.Bold if active else QFont.Weight.Normal))
+            p.drawText(QRect(int(cx - 75), by + box_sz + 6, 150, 24), Qt.AlignmentFlag.AlignCenter, cat["title"])
+            p.restore()
+
+        # Vertical items for active category
+        items = self.categories[self.cat_idx]["items"]
+        item_step = 62
+        for j, it in enumerate(items):
+            iy = cat_y + 98 + (j - self.item_pos) * item_step
+            if iy < cat_y + 42 or iy > h - 46:
+                continue
+            dist = abs(j - self.item_pos)
+            selected = (j == self.item_idx)
+            op = max(0.22, 1.0 - dist * 0.22)
+            p.save()
+            p.setOpacity(op)
+            if selected:
+                p.setBrush(QColor(255, 255, 255, 34))
+                p.setPen(QPen(QColor(150, 210, 255, 190), 1.4))
+                p.drawRoundedRect(QRectF(base_x - 36, iy - 24, 340, 48), 14, 14)
+            p.setBrush(QColor(44, 108, 220, 200 if selected else 110))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.drawRoundedRect(QRectF(base_x - 24, iy - 16, 34, 34), 10, 10)
+            p.setPen(QColor(255, 255, 255))
+            p.setFont(QFont("Sans", 8, QFont.Weight.Bold))
+            p.drawText(QRect(base_x - 24, int(iy - 16), 34, 34), Qt.AlignmentFlag.AlignCenter, it.get("badge", "APP"))
+            p.setFont(QFont("Sans", 13 if selected else 11, QFont.Weight.Bold if selected else QFont.Weight.Normal))
+            p.drawText(QRect(base_x + 22, int(iy - 18), 270, 36), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, it["title"])
+            p.restore()
+
+        # Right-side info card for selected item
+        if items and w >= 640:
+            sel = items[self.item_idx]
+            card_x = int(w * 0.58)
+            card_w = int(w * 0.36)
+            card_y = int(h * 0.36)
+            p.setBrush(QColor(16, 28, 56, 175))
+            p.setPen(QPen(QColor(160, 205, 255, 70), 1.2))
+            p.drawRoundedRect(QRectF(card_x, card_y, card_w, 146), 18, 18)
+            p.setPen(QColor(255, 255, 255))
+            p.setFont(QFont("Sans", 15, QFont.Weight.Bold))
+            p.drawText(QRect(card_x + 18, card_y + 18, card_w - 36, 32), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, sel["title"])
+            p.setPen(QColor(185, 210, 245))
+            p.setFont(QFont("Sans", 11))
+            p.drawText(QRect(card_x + 18, card_y + 56, card_w - 36, 48), Qt.TextFlag.TextWordWrap, sel.get("sub", ""))
+            p.setPen(QColor(125, 215, 255))
+            p.drawText(QRect(card_x + 18, card_y + 108, card_w - 36, 26), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, "Enter / A — Открыть")
+
+        # Bottom controls hint bar
+        p.setPen(QColor(210, 228, 255, 175))
+        p.setFont(QFont("Sans", 10))
+        p.drawText(
+            QRect(24, h - 34, w - 48, 24),
+            Qt.AlignmentFlag.AlignCenter,
+            "Стрелки: Навигация   |   Enter / Space: Открыть   |   Esc / Backspace: Назад в XMB   |   F10: Режим UI",
+        )
+        p.end()
+
+
 class YuriUIWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.state = load_state()
         self.dpi_cfg = load_dpi_config()
         self.setWindowTitle(f"YuriUI V{YURIUI_VERSION}")
+        self.xmb_cli = any(a in sys.argv[1:] for a in ("--xmb", "--handheld"))
+        self.xmb_mode = bool(self.xmb_cli or self.dpi_cfg.get("xmb_mode", False) or self.state.get("xmb_mode", False))
         self.is_yurios = is_yurios_fullscreen()
         scr = QApplication.primaryScreen()
         if self.is_yurios:
-            geom = scr.geometry() if scr else QRect(0, 0, 1280, 800)
+            geom = scr.geometry() if scr else QRect(0, 0, 1280, 720)
             self.W = max(420, geom.width())
-            self.H = max(560, geom.height())
+            self.H = max(480, geom.height())
             self.setWindowFlags(self.windowFlags() | Qt.WindowType.FramelessWindowHint)
             self.setFixedSize(self.W, self.H)
             self.move(geom.topLeft())
+        elif self.xmb_mode:
+            avail = scr.availableGeometry() if scr else QRect(0, 0, 1280, 720)
+            self.W = min(1280, max(720, avail.width() - 40))
+            self.H = min(720, max(480, avail.height() - 60))
+            self.setFixedSize(self.W, self.H)
         else:
             avail = scr.availableGeometry() if scr else QRect(0, 0, 1280, 800)
             self.H = min(740, max(560, avail.height() - 60))
@@ -2907,6 +3550,24 @@ class YuriUIWindow(QMainWindow):
         self.home_view = QWidget(self.canvas)
         self.home_view.setGeometry(0, 40, self.W, self.H - 68)
         self.build_home_view()
+
+        # PS3 XMB Console View
+        self.xmb_view = XmbConsoleView(self, self.canvas)
+        self.xmb_view.setGeometry(0, 0, self.W, self.H)
+        if self.xmb_mode:
+            self.home_view.hide()
+            self.xmb_view.show()
+            self.xmb_view.setFocus()
+        else:
+            self.xmb_view.hide()
+
+        self.pad_cursor = _PadCursorOverlay(self.canvas)
+        self.pad_cursor_pos = QPoint(self.W // 2, self.H // 2)
+        self.pad_cursor.move(self.pad_cursor_pos)
+
+        self.gamepad = LinuxGamepadPoller(self)
+        self.gamepad.action.connect(self._on_gamepad_action)
+        self.gamepad.mouse_delta.connect(self._on_gamepad_mouse)
 
         # App Views with explicit solid/glass backgrounds so apps never lose background!
         self._built_views = set()
@@ -3084,6 +3745,14 @@ class YuriUIWindow(QMainWindow):
         self.vol_hide_timer = QTimer(self)
         self.vol_hide_timer.setSingleShot(True)
         self.vol_hide_timer.timeout.connect(self.vol_hud.hide)
+
+        if self.xmb_mode:
+            self.status_bar.hide()
+            self.gesture_pill.hide()
+            self.cold_boot_overlay = _XmbColdBootOverlay(self.canvas)
+            self.cold_boot_overlay.setGeometry(0, 0, self.W, self.H)
+            self.cold_boot_overlay.show()
+            self.cold_boot_overlay.raise_()
 
         self.dim_overlay = QFrame(self.canvas)
         self.dim_overlay.setGeometry(0, 0, self.W, self.H)
@@ -5707,11 +6376,29 @@ class YuriUIWindow(QMainWindow):
         ow = max(1, origin.width())
         denom = max(1, self.W - ow)
         t = max(0.0, min(1.0, (rect.width() - ow) / denom))
-        fade_span = 0.45 if not card.is_closing else 0.55
-        card.icon_alpha = max(0.0, min(1.0, 1.0 - t / fade_span)) if t < fade_span else 0.0
+        rx1, ry1, rx2, ry2 = HYPEROS_ANIM_CONFIG["cubic_ratioParam"]
+        ratio_curve = _make_bezier_curve(rx1, ry1, rx2, ry2)
+        ratio_val = max(0.0, min(1.0, ratio_curve.valueForProgress(t)))
+        if card.anim_start_ms > 0.0:
+            elapsed_ms = max(0.0, time.monotonic() * 1000.0 - card.anim_start_ms)
+            total_ms = max(80.0, float(getattr(card, "anim_dur_ms", 400.0)))
+            if card.is_closing:
+                # Delay proportional to close duration so icon smoothly reaches 1.0 before landing
+                prog = max(0.0, min(1.0, elapsed_ms / total_ms))
+                u = max(0.0, min(1.0, (prog - 0.34) / 0.60))
+                card.icon_alpha = u * u * (3.0 - 2.0 * u)
+            else:
+                elapsed_sec = elapsed_ms / 1000.0
+                dly = HYPEROS_ANIM_CONFIG["delayHidingIconAppTmp"]
+                dur = max(0.05, HYPEROS_ANIM_CONFIG["timeHidingIconAppTmp"])
+                u = max(0.0, min(1.0, 1.0 - (elapsed_sec - dly) / dur))
+                card.icon_alpha = u * u * (3.0 - 2.0 * u)
+        else:
+            fade_span = 0.45 if not card.is_closing else 0.55
+            card.icon_alpha = max(0.0, min(1.0, 1.0 - t / fade_span)) if t < fade_span else 0.0
         card.icon_rot = 0.0
         card.icon_fixed_side = max(32, int(min(ow, origin.height()) * 0.82))
-        card.radius = max(0.0, 22.0 * (1.0 - t))
+        card.radius = max(0.0, 22.0 * (1.0 - ratio_val))
         card.update()
 
     def _pause_bg_timers(self, container):
@@ -5765,14 +6452,19 @@ class YuriUIWindow(QMainWindow):
             self._pause_bg_timers(prev_w)
             prev_w.hide()
         origin = self.view_origins.get(prev_vn, self.last_origin_rect)
+        card.is_closing = True
+        card.anim_start_ms = time.monotonic() * 1000.0
+        card.anim_dur_ms = float(close_dur)
         card.setGeometry(cur_geo)
         card.show()
 
+        cancel_dur = self._anim_dur(int(HYPEROS_ANIM_CONFIG["time_allTmp"] * 1000))
+        card.anim_dur_ms = float(cancel_dur)
         c_anim = QPropertyAnimation(card, b"geometry", self)
-        c_anim.setDuration(self._anim_dur(190))
+        c_anim.setDuration(cancel_dur)
         c_anim.setStartValue(cur_geo)
         c_anim.setEndValue(origin)
-        c_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        c_anim.setEasingCurve(_make_bezier_curve(*HYPEROS_ANIM_CONFIG["cubic_allParam"]))
         c_anim.valueChanged.connect(lambda val, v=prev_vn: self._sync_snap_card(v, val))
 
         def on_cancel_done():
@@ -5886,6 +6578,31 @@ class YuriUIWindow(QMainWindow):
             self.current_app_id = app_id
         end_geo = QRect(0, 0, self.W, self.H)
 
+        if getattr(self, "xmb_mode", False):
+            if hasattr(self, "xmb_view"):
+                self.xmb_view.set_paused(True)
+                self.xmb_view.hide()
+            self.home_view.hide()
+            self.status_bar.hide()
+            self.gesture_pill.hide()
+            target.setGeometry(end_geo)
+            target.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+            self._resume_bg_timers(target)
+            self._touch_app_lru(view_name)
+            target.show()
+            target.raise_()
+            if hasattr(self, "pad_cursor") and self.gamepad.is_connected():
+                self.pad_cursor.show()
+                self.pad_cursor.raise_()
+            if target.layout():
+                target.layout().setSizeConstraint(target.layout().SizeConstraint.SetDefaultConstraint)
+                target.layout().activate()
+            wv = getattr(target, "_yuri_webview", None)
+            if wv is not None and wv.isVisible():
+                wv.setGeometry(0, 0, target.width(), target.height())
+                wv.update()
+            return
+
         # Reuse cached preview on resume when available; grab offscreen only if missing
         cached_pm = self.app_previews.get(view_name) if view_name.startswith("app:") else None
         if cached_pm is not None and not cached_pm.isNull():
@@ -5906,6 +6623,7 @@ class YuriUIWindow(QMainWindow):
 
         target.hide()
         card.is_closing = False
+        card.anim_start_ms = time.monotonic() * 1000.0
         card.setGeometry(start_geo)
         self._sync_snap_card(view_name, start_geo)
         card.show()
@@ -5914,8 +6632,10 @@ class YuriUIWindow(QMainWindow):
         self.gesture_pill.raise_()
         self.toast_banner.raise_()
 
-        dist_ratio = min(1.0, max(0.24, abs(end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
-        open_dur = self._anim_dur(max(280, int((420 if catching else 500) * dist_ratio)))
+        dist_ratio = min(1.0, max(0.28, abs(end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
+        base_open_ms = int(HYPEROS_ANIM_CONFIG["valTimeTransform"] * 1000)
+        open_dur = self._anim_dur(max(240, int((base_open_ms * 0.88 if catching else base_open_ms) * dist_ratio)))
+        card.anim_dur_ms = float(open_dur)
 
         if view_name != "home" and self.home_view.isVisible():
             if self.home_anim is not None:
@@ -5932,7 +6652,7 @@ class YuriUIWindow(QMainWindow):
 
         anim = QPropertyAnimation(card, b"geometry", self)
         anim.setDuration(open_dur)
-        anim.setEasingCurve(QEasingCurve.Type.OutQuart)
+        anim.setEasingCurve(_make_bezier_curve(*HYPEROS_ANIM_CONFIG["cubic_allParam"]))
         anim.setStartValue(start_geo)
         anim.setEndValue(end_geo)
 
@@ -5950,10 +6670,20 @@ class YuriUIWindow(QMainWindow):
             target.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
             self._resume_bg_timers(target)
             self._touch_app_lru(view_name)
+            if getattr(self, "xmb_mode", False) and hasattr(self, "xmb_view"):
+                self.xmb_view.set_paused(True)
+                self.xmb_view.hide()
             target.show()
             target.raise_()
-            self.status_bar.raise_()
-            self.gesture_pill.raise_()
+            if getattr(self, "xmb_mode", False):
+                self.status_bar.hide()
+                self.gesture_pill.hide()
+                if hasattr(self, "pad_cursor") and self.gamepad.is_connected():
+                    self.pad_cursor.show()
+                    self.pad_cursor.raise_()
+            else:
+                self.status_bar.raise_()
+                self.gesture_pill.raise_()
             if target.layout():
                 target.layout().setSizeConstraint(target.layout().SizeConstraint.SetDefaultConstraint)
                 target.layout().activate()
@@ -6004,15 +6734,17 @@ class YuriUIWindow(QMainWindow):
         w.setMinimumSize(0, 0)
         if w.layout():
             w.layout().setSizeConstraint(w.layout().SizeConstraint.SetNoConstraint)
-        progress = max(0.0, min(1.0, dy / 420.0))
+        max_drag = max(120.0, float(HYPEROS_ANIM_CONFIG["maxDragNavValue"]) * 2.2)
+        sens = float(HYPEROS_ANIM_CONFIG["sensitivityNavBarValue"])
+        progress = max(0.0, min(1.0, dy / max_drag))
         full_w, full_h = self.W, self.H
         min_w, min_h = int(full_w * 0.54), int(full_h * 0.54)
         end_w = min(base.width(), min_w)
         end_h = min(base.height(), min_h)
         nw = max(64, int(base.width() + (end_w - base.width()) * progress))
         nh = max(84, int(base.height() + (end_h - base.height()) * progress))
-        cx = int(base.center().x() + dx * 0.42)
-        cy = int(base.center().y() - dy * 0.38)
+        cx = int(base.center().x() + dx * sens * 1.8)
+        cy = int(base.center().y() - dy * sens * 1.6)
         nx = max(-40, min(self.W - nw + 40, cx - nw // 2))
         ny = max(42, min(self.H - 90, cy - nh // 2))
         geo = QRect(nx, ny, nw, nh)
@@ -6099,6 +6831,27 @@ class YuriUIWindow(QMainWindow):
         cur = self._active_target_widget()
         if not cur:
             return
+        if getattr(self, "xmb_mode", False):
+            self._stop_view_anim(vn)
+            cur.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+            self._pause_bg_timers(cur)
+            cur.hide()
+            self.closing_view = ""
+            self.closing_app_id = ""
+            self.current_view = "home"
+            self.current_app_id = ""
+            self.home_view.hide()
+            self.status_bar.hide()
+            self.gesture_pill.hide()
+            if hasattr(self, "pad_cursor"):
+                self.pad_cursor.hide()
+            if hasattr(self, "xmb_view"):
+                self.xmb_view.refresh_catalog()
+                self.xmb_view.set_paused(False)
+                self.xmb_view.show()
+                self.xmb_view.raise_()
+                self.xmb_view.setFocus()
+            return
         card = self._get_snap_card(vn)
         was_card = card.isVisible()
         self._stop_view_anim(vn)
@@ -6130,16 +6883,16 @@ class YuriUIWindow(QMainWindow):
         mid_juggle_close = (0.45 <= open_ratio <= 0.75)
         dist_ratio = min(1.0, max(0.22, (cur_geo.height() - origin.height()) / max(1, self.H - origin.height())))
         speed_norm = max(0.0, min(1.0, float(vel_y) / 1800.0))
-        base_close_ms = 500.0 - 290.0 * speed_norm
+        base_close_ms = (HYPEROS_ANIM_CONFIG["timeScale"] * 1000.0) - 160.0 * speed_norm
         close_dur = self._anim_dur(max(135, int(base_close_ms * dist_ratio)))
 
         if mid_juggle_close:
-            close_curve = QEasingCurve(QEasingCurve.Type.OutCubic)
-        elif speed_norm >= 0.25:
+            close_curve = _make_bezier_curve(*HYPEROS_ANIM_CONFIG["cubic_allParam"])
+        elif speed_norm >= 0.35:
             close_curve = QEasingCurve(QEasingCurve.Type.OutBack)
             close_curve.setOvershoot(min(0.85, max(overshoot, 0.22 + 0.60 * speed_norm)))
         else:
-            close_curve = QEasingCurve(QEasingCurve.Type.OutQuart)
+            close_curve = _make_bezier_curve(*HYPEROS_ANIM_CONFIG["cubic_allParam"])
 
         anim = None
 
@@ -6160,9 +6913,20 @@ class YuriUIWindow(QMainWindow):
                 self.closing_view = ""
                 self.closing_app_id = ""
             if self.current_view == "home":
-                self.home_view.setGeometry(0, 40, self.W, self.H - 68)
-                self.home_view.setGraphicsEffect(None)
-                self.home_view.show()
+                if getattr(self, "xmb_mode", False) and hasattr(self, "xmb_view"):
+                    self.home_view.hide()
+                    self.status_bar.hide()
+                    self.gesture_pill.hide()
+                    if hasattr(self, "pad_cursor"):
+                        self.pad_cursor.hide()
+                    self.xmb_view.refresh_catalog()
+                    self.xmb_view.set_paused(False)
+                    self.xmb_view.show()
+                    self.xmb_view.setFocus()
+                else:
+                    self.home_view.setGeometry(0, 40, self.W, self.H - 68)
+                    self.home_view.setGraphicsEffect(None)
+                    self.home_view.show()
             if anim is not None and self.view_anims.get(vn) is anim:
                 self.view_anims.pop(vn, None)
 
@@ -6190,6 +6954,7 @@ class YuriUIWindow(QMainWindow):
         a_h_geo.start()
 
         card.is_closing = True
+        card.anim_start_ms = time.monotonic() * 1000.0
         card.setGeometry(cur_geo)
         self._sync_snap_card(vn, cur_geo)
         card.show()
@@ -6821,7 +7586,7 @@ class YuriUIWindow(QMainWindow):
         container.setGeometry(0, 0, self.W, self.H)
         container.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 16px; }} QLabel {{ background: transparent; color: {fg}; }}")
         c_lay = QVBoxLayout(container)
-        c_lay.setContentsMargins(0, 42, 0, 40)
+        c_lay.setContentsMargins(0, 0, 0, 0) if getattr(self, 'xmb_mode', False) else c_lay.setContentsMargins(0, 42, 0, 40)
         container.hide()
 
         code_txt = app_info.get("html", "")
@@ -6864,7 +7629,180 @@ class YuriUIWindow(QMainWindow):
         self.app_meta[vkey] = {"info": app_info, "btn": source_widget}
         self.animate_to_view(vkey, source_widget, app_id=aid)
 
+    def _resolve_pad_target(self, gpos: QPoint):
+        target = QApplication.widgetAt(gpos)
+        if target is None:
+            return None
+        fp = target.focusProxy()
+        if fp is not None and fp.isVisible():
+            return fp
+        return target
+
+    def _on_gamepad_mouse(self, dx: float, dy: float):
+        if self.current_view == "home" or not hasattr(self, "pad_cursor"):
+            return
+        nx = max(0, min(self.W - 8, int(self.pad_cursor_pos.x() + dx)))
+        ny = max(0, min(self.H - 8, int(self.pad_cursor_pos.y() + dy)))
+        self.pad_cursor_pos = QPoint(nx, ny)
+        self.pad_cursor.move(nx, ny)
+        if not self.pad_cursor.isVisible():
+            self.pad_cursor.show()
+        self.pad_cursor.raise_()
+        gpos = self.canvas.mapToGlobal(self.pad_cursor_pos)
+        target = self._resolve_pad_target(gpos)
+        if target is not None:
+            lpos = target.mapFromGlobal(gpos)
+            try:
+                ev_mv = QMouseEvent(
+                    QEvent.Type.MouseMove,
+                    QPointF(lpos),
+                    QPointF(gpos),
+                    Qt.MouseButton.NoButton,
+                    Qt.MouseButton.NoButton,
+                    Qt.KeyboardModifier.NoModifier,
+                )
+                QApplication.postEvent(target, ev_mv)
+            except Exception:
+                pass
+
+    def _dispatch_pad_click(self):
+        if self.current_view == "home" or not hasattr(self, "pad_cursor"):
+            return
+        gpos = self.canvas.mapToGlobal(self.pad_cursor_pos)
+        raw_target = QApplication.widgetAt(gpos)
+        if raw_target is None:
+            return
+        # Direct click for any Qt button / custom button ancestor
+        w = raw_target
+        while w is not None and w is not self.canvas:
+            if isinstance(w, QAbstractButton):
+                try:
+                    w.click()
+                    return
+                except Exception:
+                    break
+            w = w.parentWidget()
+        target = self._resolve_pad_target(gpos) or raw_target
+        lpos = target.mapFromGlobal(gpos)
+        try:
+            target.setFocus()
+            ev_down = QMouseEvent(
+                QEvent.Type.MouseButtonPress,
+                QPointF(lpos),
+                QPointF(gpos),
+                Qt.MouseButton.LeftButton,
+                Qt.MouseButton.LeftButton,
+                Qt.KeyboardModifier.NoModifier,
+            )
+            ev_up = QMouseEvent(
+                QEvent.Type.MouseButtonRelease,
+                QPointF(lpos),
+                QPointF(gpos),
+                Qt.MouseButton.LeftButton,
+                Qt.MouseButton.NoButton,
+                Qt.KeyboardModifier.NoModifier,
+            )
+            QApplication.sendEvent(target, ev_down)
+            QApplication.sendEvent(target, ev_up)
+        except Exception:
+            pass
+
+    def _on_gamepad_action(self, act: str):
+        if act == "home":
+            if self.xmb_mode and self.current_view != "home":
+                self.gesture_go_home()
+            else:
+                self.toggle_xmb_mode()
+            return
+        if self.current_view != "home":
+            if act == "back":
+                self.gesture_go_home()
+            elif act in ("confirm", "click"):
+                self._dispatch_pad_click()
+            return
+        if not self.xmb_mode:
+            return
+        if act == "left":
+            self.xmb_view.move_cat(-1)
+        elif act == "right":
+            self.xmb_view.move_cat(1)
+        elif act == "up":
+            self.xmb_view.move_item(-1)
+        elif act == "down":
+            self.xmb_view.move_item(1)
+        elif act == "confirm":
+            self.xmb_view.activate_selected()
+
+    def toggle_xmb_mode(self, enable: bool | None = None):
+        target_mode = (not self.xmb_mode) if enable is None else bool(enable)
+        self.xmb_mode = target_mode
+        self.state["xmb_mode"] = target_mode
+        save_state(self.state)
+        if self.xmb_mode:
+            self.home_view.hide()
+            self.status_bar.hide()
+            self.gesture_pill.hide()
+            if self.cc_open:
+                self.close_cc()
+            if self.nc_open:
+                self.close_nc()
+            self.xmb_view.refresh_catalog()
+            self.xmb_view.set_paused(False)
+            self.xmb_view.show()
+            self.xmb_view.raise_()
+            self.xmb_view.setFocus()
+        else:
+            self.xmb_view.set_paused(True)
+            self.xmb_view.hide()
+            if hasattr(self, "pad_cursor"):
+                self.pad_cursor.hide()
+            self.home_view.show()
+            self.status_bar.show()
+            self.status_bar.raise_()
+            self.gesture_pill.show()
+            self.gesture_pill.raise_()
+
+    def keyPressEvent(self, event):
+        key = event.key()
+        if key == Qt.Key.Key_F10:
+            self.toggle_xmb_mode()
+            event.accept()
+            return
+        if getattr(self, "xmb_mode", False):
+            if self.current_view != "home":
+                if key in (Qt.Key.Key_Escape, Qt.Key.Key_Backspace):
+                    self.gesture_go_home()
+                    event.accept()
+                    return
+            else:
+                if key in (Qt.Key.Key_Left, Qt.Key.Key_A):
+                    self.xmb_view.move_cat(-1)
+                    event.accept()
+                    return
+                if key in (Qt.Key.Key_Right, Qt.Key.Key_D):
+                    self.xmb_view.move_cat(1)
+                    event.accept()
+                    return
+                if key in (Qt.Key.Key_Up, Qt.Key.Key_W):
+                    self.xmb_view.move_item(-1)
+                    event.accept()
+                    return
+                if key in (Qt.Key.Key_Down, Qt.Key.Key_S):
+                    self.xmb_view.move_item(1)
+                    event.accept()
+                    return
+                if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space, Qt.Key.Key_Z):
+                    self.xmb_view.activate_selected()
+                    event.accept()
+                    return
+        super().keyPressEvent(event)
+
     def closeEvent(self, event):
+        if hasattr(self, "gamepad"):
+            try:
+                self.gamepad.stop()
+            except Exception:
+                pass
         if hasattr(self, "_save_timer") and self._save_timer.isActive():
             self._save_timer.stop()
             save_state(self.state)
@@ -6883,7 +7821,7 @@ class YuriUIWindow(QMainWindow):
 
 if __name__ == "__main__":
     _dpi_cfg_path = get_dpi_config_path()
-    if not os.path.exists(_dpi_cfg_path) and "--no-dpi-setup" not in sys.argv[1:]:
+    if not os.path.exists(_dpi_cfg_path) and not any(a in sys.argv[1:] for a in ("--no-dpi-setup", "--xmb", "--handheld")):
         _setup_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "setup_dpi.py")
         sys.stderr.write(f"[YuriUI] Missing {_dpi_cfg_path}. Launching display setup utility...\n")
         sys.stderr.flush()
