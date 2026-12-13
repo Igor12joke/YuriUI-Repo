@@ -1,3 +1,4 @@
+import re
 import gc
 import hashlib
 import hmac
@@ -68,7 +69,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "26.0"
+YURIUI_VERSION = "26.2"
 
 HYPEROS_ANIM_CONFIG = {
     "time_allTmp": 0.25,
