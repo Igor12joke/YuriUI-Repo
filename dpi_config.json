@@ -1,0 +1,16 @@
+{
+  "dpi_scale": 1.0,
+  "fullscreen": false,
+  "target_width": 1280,
+  "target_height": 800,
+  "hw_accel": true,
+  "gl_backend": "auto",
+  "sb_height": 40,
+  "gesture_bar_h": 38,
+  "sb_pad_left": 18,
+  "sb_pad_right": 18,
+  "sb_pad_top": 8,
+  "sb_pad_bottom": 4,
+  "clock_font_pt": 12,
+  "bat_font_pt": 10
+}

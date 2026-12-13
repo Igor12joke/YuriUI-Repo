@@ -1,0 +1,82 @@
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QFont
+from PyQt6.QtWidgets import QGridLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+
+T_CALC = {
+    "ru": {"err": "Ошибка"},
+    "uk": {"err": "Помилка"},
+    "en": {"err": "Error"},
+}
+
+
+class YuriApp(QWidget):
+    def __init__(self, yuri_api, parent=None):
+        super().__init__(parent)
+        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"
+        self.t = T_CALC.get(lang, T_CALC["ru"])
+        self.expr = ""
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(16, 16, 16, 16)
+        lay.setSpacing(10)
+
+        self.hist = QLabel("")
+        self.hist.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self.hist.setStyleSheet("font-size:13px;opacity:0.7;")
+        lay.addWidget(self.hist)
+
+        self.disp = QLabel("0")
+        self.disp.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.disp.setFont(QFont("Sans", 30, QFont.Weight.Bold))
+        self.disp.setFixedHeight(86)
+        self.disp.setStyleSheet("background:rgba(255,255,255,0.08);border-radius:18px;padding:0 16px;")
+        lay.addWidget(self.disp)
+
+        grid = QGridLayout()
+        grid.setSpacing(8)
+        rows = [
+            ["C", "(", ")", "/"],
+            ["7", "8", "9", "*"],
+            ["4", "5", "6", "-"],
+            ["1", "2", "3", "+"],
+            ["0", ".", "DEL", "="],
+        ]
+        for r, row in enumerate(rows):
+            for c, ch in enumerate(row):
+                btn = QPushButton(ch)
+                btn.setFixedHeight(60)
+                btn.setFont(QFont("Sans", 16, QFont.Weight.Bold))
+                if ch in ("/", "*", "-", "+"):
+                    btn.setStyleSheet("background:#4c66f5;color:#fff;border-radius:16px;")
+                elif ch == "=":
+                    btn.setStyleSheet("background:#18bfa5;color:#071514;border-radius:16px;")
+                elif ch in ("C", "DEL"):
+                    btn.setStyleSheet("background:#e0315a;color:#fff;border-radius:16px;")
+                else:
+                    btn.setStyleSheet("background:rgba(255,255,255,0.14);border-radius:16px;")
+                btn.clicked.connect(lambda _, key=ch: self.press(key))
+                grid.addWidget(btn, r, c)
+        lay.addLayout(grid, 1)
+
+    def press(self, key):
+        if key == "C":
+            self.expr = ""
+            self.hist.setText("")
+            self.disp.setText("0")
+        elif key == "DEL":
+            self.expr = self.expr[:-1]
+            self.disp.setText(self.expr or "0")
+        elif key == "=":
+            try:
+                allowed = set("0123456789+-*/.() ")
+                if not self.expr or not set(self.expr) <= allowed:
+                    raise ValueError("bad")
+                res = str(round(eval(self.expr, {"__builtins__": None}, {}), 8)).rstrip("0").rstrip(".")
+                self.hist.setText(self.expr + " =")
+                self.expr = res
+                self.disp.setText(res)
+            except Exception:
+                self.disp.setText(self.t["err"])
+                self.expr = ""
+        else:
+            self.expr += key
+            self.disp.setText(self.expr)

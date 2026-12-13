@@ -68,7 +68,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "4.4.2"
+YURIUI_VERSION = "26.0"
 
 HYPEROS_ANIM_CONFIG = {
     "time_allTmp": 0.25,
@@ -728,7 +728,62 @@ WALLET_SKINS = [
     </svg>"""),
 ]
 
-BASE_SYSTEM_APPS = [{'key': 'notes', 'name': 'Заметки', 'titles': {'ru': 'Заметки', 'uk': 'Нотатки', 'en': 'Notes'}, 'code': 'import json\nfrom pathlib import Path\nfrom PyQt6.QtCore import Qt\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import (\n    QHBoxLayout, QLabel, QLineEdit, QListWidget, QPlainTextEdit,\n    QPushButton, QVBoxLayout, QWidget,\n)\n\nT_NOTES = {\n    "ru": {\n        "title": "Заметки", "new": "+ Новая", "del": "Удалить",\n        "search": "Поиск заметок...", "hdr": "Заголовок", "body": "Текст заметки...",\n        "untitled": "Без названия", "first_t": "Первая заметка", "first_b": "Привет из YuriUI Notes!",\n        "new_t": "Новая заметка",\n    },\n    "uk": {\n        "title": "Нотатки", "new": "+ Нова", "del": "Видалити",\n        "search": "Пошук нотаток...", "hdr": "Заголовок", "body": "Текст нотатки...",\n        "untitled": "Без назви", "first_t": "Перша нотатка", "first_b": "Привіт з YuriUI Notes!",\n        "new_t": "Нова нотатка",\n    },\n    "en": {\n        "title": "Notes", "new": "+ New", "del": "Delete",\n        "search": "Search notes...", "hdr": "Title", "body": "Note text...",\n        "untitled": "Untitled", "first_t": "First Note", "first_b": "Hello from YuriUI Notes!",\n        "new_t": "New Note",\n    },\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        self.api = yuri_api\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_NOTES.get(lang, T_NOTES["ru"])\n        data_dir = yuri_api.get_data_dir() if hasattr(yuri_api, "get_data_dir") else (Path.cwd() / "yuriui_data")\n        self.notes_file = Path(data_dir) / "notes_app.json"\n        self.notes = self._load()\n        self.cur_idx = -1\n\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(16, 16, 16, 16)\n        lay.setSpacing(10)\n\n        top = QHBoxLayout()\n        hdr = QLabel(self.t["title"])\n        hdr.setFont(QFont("Sans", 16, QFont.Weight.Bold))\n        btn_new = QPushButton(self.t["new"])\n        btn_del = QPushButton(self.t["del"])\n        btn_new.setStyleSheet("background:#18bfa5;color:#071514;border-radius:12px;padding:8px 14px;font-weight:bold;")\n        btn_del.setStyleSheet("background:#e0315a;color:#fff;border-radius:12px;padding:8px 14px;font-weight:bold;")\n        btn_new.clicked.connect(self.new_note)\n        btn_del.clicked.connect(self.del_note)\n        top.addWidget(hdr)\n        top.addStretch()\n        top.addWidget(btn_new)\n        top.addWidget(btn_del)\n        lay.addLayout(top)\n\n        self.search_in = QLineEdit()\n        self.search_in.setPlaceholderText(self.t["search"])\n        self.search_in.textChanged.connect(self.refresh_list)\n        lay.addWidget(self.search_in)\n\n        self.list_w = QListWidget()\n        self.list_w.setFixedHeight(140)\n        self.list_w.currentRowChanged.connect(self.select_note)\n        lay.addWidget(self.list_w)\n\n        self.title_in = QLineEdit()\n        self.title_in.setPlaceholderText(self.t["hdr"])\n        self.title_in.textChanged.connect(self.save_current)\n        lay.addWidget(self.title_in)\n\n        self.body_in = QPlainTextEdit()\n        self.body_in.setPlaceholderText(self.t["body"])\n        self.body_in.textChanged.connect(self.save_current)\n        lay.addWidget(self.body_in, 1)\n\n        self.refresh_list()\n        if self.notes:\n            self.list_w.setCurrentRow(0)\n\n    def _load(self):\n        if self.notes_file.exists():\n            try:\n                return json.loads(self.notes_file.read_text(encoding="utf-8"))\n            except Exception:\n                pass\n        return [{"title": self.t["first_t"], "body": self.t["first_b"]}]\n\n    def _persist(self):\n        self.notes_file.parent.mkdir(parents=True, exist_ok=True)\n        self.notes_file.write_text(json.dumps(self.notes, ensure_ascii=False, indent=2), encoding="utf-8")\n\n    def refresh_list(self):\n        q = self.search_in.text().strip().lower()\n        self.list_w.blockSignals(True)\n        self.list_w.clear()\n        self._filtered_indices = []\n        for i, n in enumerate(self.notes):\n            if not q or q in n["title"].lower() or q in n["body"].lower():\n                self._filtered_indices.append(i)\n                self.list_w.addItem(n["title"] or self.t["untitled"])\n        self.list_w.blockSignals(False)\n\n    def select_note(self, row):\n        if 0 <= row < len(self._filtered_indices):\n            self.cur_idx = self._filtered_indices[row]\n            n = self.notes[self.cur_idx]\n            self.title_in.blockSignals(True)\n            self.body_in.blockSignals(True)\n            self.title_in.setText(n["title"])\n            self.body_in.setPlainText(n["body"])\n            self.title_in.blockSignals(False)\n            self.body_in.blockSignals(False)\n\n    def save_current(self):\n        if 0 <= self.cur_idx < len(self.notes):\n            self.notes[self.cur_idx] = {"title": self.title_in.text(), "body": self.body_in.toPlainText()}\n            self._persist()\n            cur_row = self.list_w.currentRow()\n            if cur_row >= 0:\n                self.list_w.item(cur_row).setText(self.title_in.text() or self.t["untitled"])\n\n    def new_note(self):\n        self.notes.insert(0, {"title": self.t["new_t"], "body": ""})\n        self._persist()\n        self.refresh_list()\n        self.list_w.setCurrentRow(0)\n\n    def del_note(self):\n        if 0 <= self.cur_idx < len(self.notes):\n            self.notes.pop(self.cur_idx)\n            self.cur_idx = -1\n            self._persist()\n            self.refresh_list()\n            if self.notes:\n                self.list_w.setCurrentRow(0)\n            else:\n                self.title_in.clear()\n                self.body_in.clear()\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <rect x="30" y="26" width="68" height="76" rx="10" stroke="#cccccc" stroke-width="10"/>\n  <line x1="44" y1="48" x2="84" y2="48" stroke="#cccccc" stroke-width="8" stroke-linecap="round"/>\n  <line x1="44" y1="68" x2="84" y2="68" stroke="#cccccc" stroke-width="8" stroke-linecap="round"/>\n  <line x1="44" y1="88" x2="68" y2="88" stroke="#cccccc" stroke-width="8" stroke-linecap="round"/>\n</svg>'}, {'key': 'calc', 'name': 'Калькулятор', 'titles': {'ru': 'Калькулятор', 'uk': 'Калькулятор', 'en': 'Calculator'}, 'code': 'from PyQt6.QtCore import Qt\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import QGridLayout, QLabel, QPushButton, QVBoxLayout, QWidget\n\nT_CALC = {\n    "ru": {"err": "Ошибка"},\n    "uk": {"err": "Помилка"},\n    "en": {"err": "Error"},\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_CALC.get(lang, T_CALC["ru"])\n        self.expr = ""\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(16, 16, 16, 16)\n        lay.setSpacing(10)\n\n        self.hist = QLabel("")\n        self.hist.setAlignment(Qt.AlignmentFlag.AlignRight)\n        self.hist.setStyleSheet("font-size:13px;opacity:0.7;")\n        lay.addWidget(self.hist)\n\n        self.disp = QLabel("0")\n        self.disp.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)\n        self.disp.setFont(QFont("Sans", 30, QFont.Weight.Bold))\n        self.disp.setFixedHeight(86)\n        self.disp.setStyleSheet("background:rgba(255,255,255,0.08);border-radius:18px;padding:0 16px;")\n        lay.addWidget(self.disp)\n\n        grid = QGridLayout()\n        grid.setSpacing(8)\n        rows = [\n            ["C", "(", ")", "/"],\n            ["7", "8", "9", "*"],\n            ["4", "5", "6", "-"],\n            ["1", "2", "3", "+"],\n            ["0", ".", "DEL", "="],\n        ]\n        for r, row in enumerate(rows):\n            for c, ch in enumerate(row):\n                btn = QPushButton(ch)\n                btn.setFixedHeight(60)\n                btn.setFont(QFont("Sans", 16, QFont.Weight.Bold))\n                if ch in ("/", "*", "-", "+"):\n                    btn.setStyleSheet("background:#4c66f5;color:#fff;border-radius:16px;")\n                elif ch == "=":\n                    btn.setStyleSheet("background:#18bfa5;color:#071514;border-radius:16px;")\n                elif ch in ("C", "DEL"):\n                    btn.setStyleSheet("background:#e0315a;color:#fff;border-radius:16px;")\n                else:\n                    btn.setStyleSheet("background:rgba(255,255,255,0.14);border-radius:16px;")\n                btn.clicked.connect(lambda _, key=ch: self.press(key))\n                grid.addWidget(btn, r, c)\n        lay.addLayout(grid, 1)\n\n    def press(self, key):\n        if key == "C":\n            self.expr = ""\n            self.hist.setText("")\n            self.disp.setText("0")\n        elif key == "DEL":\n            self.expr = self.expr[:-1]\n            self.disp.setText(self.expr or "0")\n        elif key == "=":\n            try:\n                allowed = set("0123456789+-*/.() ")\n                if not self.expr or not set(self.expr) <= allowed:\n                    raise ValueError("bad")\n                res = str(round(eval(self.expr, {"__builtins__": None}, {}), 8)).rstrip("0").rstrip(".")\n                self.hist.setText(self.expr + " =")\n                self.expr = res\n                self.disp.setText(res)\n            except Exception:\n                self.disp.setText(self.t["err"])\n                self.expr = ""\n        else:\n            self.expr += key\n            self.disp.setText(self.expr)\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <line x1="34" y1="44" x2="56" y2="44" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="45" y1="33" x2="45" y2="55" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="72" y1="44" x2="94" y2="44" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="36" y1="76" x2="92" y2="76" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="36" y1="94" x2="92" y2="94" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n</svg>'}, {'key': 'browser', 'name': 'Браузер', 'titles': {'ru': 'Браузер', 'uk': 'Браузер', 'en': 'Browser'}, 'code': 'import urllib.request\nfrom pathlib import Path\nfrom PyQt6.QtCore import QUrl\nfrom PyQt6.QtWebEngineCore import QWebEngineProfile\nfrom PyQt6.QtWebEngineWidgets import QWebEngineView\nfrom PyQt6.QtWidgets import QHBoxLayout, QLineEdit, QPushButton, QTextBrowser, QVBoxLayout, QWidget\n\nT_BR = {\n    "ru": {"go": "Перейти", "ph": "Введите адрес или запрос...", "dl": "Скачано в YFS/Downloads: {f}", "lite": "Lite"},\n    "uk": {"go": "Перейти", "ph": "Введіть адресу або запит...", "dl": "Завантажено в YFS/Downloads: {f}", "lite": "Lite"},\n    "en": {"go": "Go", "ph": "Enter URL or search...", "dl": "Saved to YFS/Downloads: {f}", "lite": "Lite"},\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        self.api = yuri_api\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_BR.get(lang, T_BR["ru"])\n        if hasattr(yuri_api, "get_yfs_dir"):\n            self.dl_dir = Path(yuri_api.get_yfs_dir()) / "Downloads"\n        else:\n            dd = Path(yuri_api.get_data_dir()) if hasattr(yuri_api, "get_data_dir") else (Path.cwd() / "yuriui_data")\n            self.dl_dir = dd / "YFS" / "Downloads"\n        self.dl_dir.mkdir(parents=True, exist_ok=True)\n        self.lite_mode = False\n\n        self.lay = QVBoxLayout(self)\n        self.lay.setContentsMargins(6, 6, 6, 6)\n        self.lay.setSpacing(6)\n\n        bar = QHBoxLayout()\n        b_back = QPushButton("<")\n        b_fwd = QPushButton(">")\n        b_rel = QPushButton("R")\n        self.url_in = QLineEdit("https://www.google.com")\n        self.url_in.setPlaceholderText(self.t["ph"])\n        b_go = QPushButton(self.t["go"])\n        self.b_lite = QPushButton(self.t["lite"])\n        for b in (b_back, b_fwd, b_rel):\n            b.setFixedSize(34, 34)\n            b.setStyleSheet("background:rgba(255,255,255,0.18);border-radius:10px;font-weight:bold;")\n        b_go.setFixedHeight(34)\n        b_go.setStyleSheet("background:#4c66f5;color:#fff;border-radius:10px;padding:0 8px;font-weight:bold;")\n        self.b_lite.setFixedHeight(34)\n        self.b_lite.setStyleSheet("background:rgba(255,255,255,0.16);color:#fff;border-radius:10px;padding:0 8px;font-weight:bold;font-size:11px;")\n        self.url_in.setFixedHeight(34)\n        self.url_in.setStyleSheet("background:rgba(255,255,255,0.12);border-radius:10px;padding:0 8px;")\n\n        bar.addWidget(b_back)\n        bar.addWidget(b_fwd)\n        bar.addWidget(b_rel)\n        bar.addWidget(self.url_in, 1)\n        bar.addWidget(b_go)\n        bar.addWidget(self.b_lite)\n        self.lay.addLayout(bar)\n\n        self.web = None\n        self.lite_view = None\n        self._init_web()\n\n        b_back.clicked.connect(lambda: self.web.back() if self.web else self.lite_view.backward())\n        b_fwd.clicked.connect(lambda: self.web.forward() if self.web else self.lite_view.forward())\n        b_rel.clicked.connect(lambda: self.web.reload() if self.web else self.navigate())\n        b_go.clicked.connect(self.navigate)\n        self.b_lite.clicked.connect(self.toggle_lite)\n        self.url_in.returnPressed.connect(self.navigate)\n        self.navigate()\n\n    def _init_web(self):\n        if self.web is not None:\n            return\n        self.web = QWebEngineView()\n        try:\n            prof = self.web.page().profile()\n            prof.setHttpCacheType(QWebEngineProfile.HttpCacheType.MemoryHttpCache)\n            prof.setHttpCacheMaximumSize(8 * 1024 * 1024)\n            prof.downloadRequested.connect(self._on_download)\n        except Exception:\n            pass\n        self.web.urlChanged.connect(lambda u: self.url_in.setText(u.toString()))\n        self.lay.addWidget(self.web, 1)\n\n    def toggle_lite(self):\n        self.lite_mode = not self.lite_mode\n        if self.lite_mode:\n            if self.web is not None:\n                self.lay.removeWidget(self.web)\n                try:\n                    self.web.page().deleteLater()\n                except Exception:\n                    pass\n                self.web.deleteLater()\n                self.web = None\n            if self.lite_view is None:\n                self.lite_view = QTextBrowser()\n                self.lite_view.setOpenLinks(False)\n                self.lite_view.anchorClicked.connect(lambda u: (self.url_in.setText(u.toString()), self.navigate()))\n                self.lite_view.setStyleSheet("background:#141824;color:#f3f6ff;border-radius:12px;padding:10px;")\n                self.lay.addWidget(self.lite_view, 1)\n            self.b_lite.setStyleSheet("background:#18bfa5;color:#071514;border-radius:10px;padding:0 8px;font-weight:bold;font-size:11px;")\n        else:\n            if self.lite_view is not None:\n                self.lay.removeWidget(self.lite_view)\n                self.lite_view.deleteLater()\n                self.lite_view = None\n            self._init_web()\n            self.b_lite.setStyleSheet("background:rgba(255,255,255,0.16);color:#fff;border-radius:10px;padding:0 8px;font-weight:bold;font-size:11px;")\n        self.navigate()\n\n    def _on_download(self, download):\n        self.dl_dir.mkdir(parents=True, exist_ok=True)\n        fname = download.downloadFileName() or "download.bin"\n        download.setDownloadDirectory(str(self.dl_dir))\n        download.setDownloadFileName(fname)\n        download.isFinishedChanged.connect(\n            lambda: self.api.toast("Browser", self.t["dl"].format(f=fname)) if (download.isFinished() and hasattr(self.api, "toast")) else None\n        )\n        download.accept()\n\n    def navigate(self):\n        raw = self.url_in.text().strip()\n        if not raw:\n            return\n        if "://" not in raw:\n            if "." in raw and " " not in raw:\n                raw = "https://" + raw\n            else:\n                raw = "https://www.google.com/search?q=" + raw.replace(" ", "+")\n        if self.lite_mode and self.lite_view is not None:\n            try:\n                req = urllib.request.Request(raw, headers={"User-Agent": "Mozilla/5.0"})\n                with urllib.request.urlopen(req, timeout=8) as r:\n                    html = r.read(400000).decode("utf-8", errors="replace")\n                self.lite_view.setHtml(html)\n            except Exception as exc:\n                self.lite_view.setPlainText(f"Lite Error: {exc}")\n        elif self.web is not None:\n            self.web.setUrl(QUrl(raw))\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <circle cx="64" cy="64" r="34" stroke="#cccccc" stroke-width="10"/>\n  <ellipse cx="64" cy="64" rx="16" ry="34" stroke="#cccccc" stroke-width="8"/>\n  <line x1="30" y1="64" x2="98" y2="64" stroke="#cccccc" stroke-width="8"/>\n</svg>'}, {'key': 'clock', 'name': 'Часы', 'titles': {'ru': 'Часы', 'uk': 'Годинник', 'en': 'Clock'}, 'code': 'import time\nfrom PyQt6.QtCore import Qt, QTimer\nfrom PyQt6.QtGui import QFont\nfrom PyQt6.QtWidgets import (\n    QHBoxLayout, QLabel, QListWidget, QPushButton, QTabWidget, QVBoxLayout, QWidget,\n)\n\nT_CLOCK = {\n    "ru": {\n        "tab_clock": "Час", "tab_sw": "Секундомер", "tab_tmr": "Таймер",\n        "start": "Старт", "pause": "Пауза", "reset": "Сброс", "lap": "Круг",\n        "done": "Таймер: Время вышло!",\n        "days": ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],\n        "months": ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"],\n    },\n    "uk": {\n        "tab_clock": "Час", "tab_sw": "Секундомір", "tab_tmr": "Таймер",\n        "start": "Старт", "pause": "Пауза", "reset": "Скинути", "lap": "Коло",\n        "done": "Таймер: Час вийшов!",\n        "days": ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"],\n        "months": ["січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру"],\n    },\n    "en": {\n        "tab_clock": "Time", "tab_sw": "Stopwatch", "tab_tmr": "Timer",\n        "start": "Start", "pause": "Pause", "reset": "Reset", "lap": "Lap",\n        "done": "Timer: Time is up!",\n        "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],\n        "months": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],\n    },\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        self.api = yuri_api\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_CLOCK.get(lang, T_CLOCK["ru"])\n\n        lay = QVBoxLayout(self)\n        lay.setContentsMargins(14, 14, 14, 14)\n\n        tabs = QTabWidget()\n        tabs.setStyleSheet(\n            "QTabBar::tab { padding: 8px 14px; border-radius: 12px; font-weight: bold; margin-right: 6px; background: rgba(255,255,255,0.12); }"\n            "QTabBar::tab:selected { background: #4c66f5; color: #fff; }"\n            "QTabWidget::pane { border: none; }"\n        )\n\n        # --- Tab 1: Clock ---\n        w_clk = QWidget()\n        c_lay = QVBoxLayout(w_clk)\n        c_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        c_lay.setSpacing(10)\n        self.clk_lbl = QLabel("00:00:00")\n        self.clk_lbl.setFont(QFont("Monospace", 38, QFont.Weight.Bold))\n        self.clk_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        self.date_lbl = QLabel("")\n        self.date_lbl.setFont(QFont("Sans", 15))\n        self.date_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        self.date_lbl.setStyleSheet("opacity: 0.78;")\n        c_lay.addWidget(self.clk_lbl)\n        c_lay.addWidget(self.date_lbl)\n\n        # --- Tab 2: Stopwatch ---\n        w_sw = QWidget()\n        s_lay = QVBoxLayout(w_sw)\n        s_lay.setSpacing(12)\n        self.sw_ms = 0\n        self.sw_run = False\n        self.sw_lbl = QLabel("00:00.0")\n        self.sw_lbl.setFont(QFont("Monospace", 34, QFont.Weight.Bold))\n        self.sw_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n\n        sw_row = QHBoxLayout()\n        self.sw_btn = QPushButton(self.t["start"])\n        self.sw_lap = QPushButton(self.t["lap"])\n        self.sw_rst = QPushButton(self.t["reset"])\n        for b, bg in ((self.sw_btn, "#4c66f5"), (self.sw_lap, "#18bfa5"), (self.sw_rst, "rgba(255,255,255,0.18)")):\n            b.setFixedHeight(44)\n            fg = "#071514" if bg == "#18bfa5" else "#fff"\n            b.setStyleSheet(f"background:{bg};color:{fg};border-radius:14px;font-weight:bold;padding:0 12px;")\n        self.sw_btn.clicked.connect(self.toggle_sw)\n        self.sw_lap.clicked.connect(self.add_lap)\n        self.sw_rst.clicked.connect(self.reset_sw)\n        sw_row.addWidget(self.sw_btn)\n        sw_row.addWidget(self.sw_lap)\n        sw_row.addWidget(self.sw_rst)\n\n        self.laps_list = QListWidget()\n        s_lay.addSpacing(12)\n        s_lay.addWidget(self.sw_lbl)\n        s_lay.addLayout(sw_row)\n        s_lay.addWidget(self.laps_list, 1)\n\n        # --- Tab 3: Timer ---\n        w_tmr = QWidget()\n        t_lay = QVBoxLayout(w_tmr)\n        t_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        t_lay.setSpacing(14)\n        self.tmr_sec = 60\n        self.tmr_run = False\n        self.tmr_lbl = QLabel("01:00")\n        self.tmr_lbl.setFont(QFont("Monospace", 38, QFont.Weight.Bold))\n        self.tmr_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)\n\n        adj_row = QHBoxLayout()\n        for label, delta in (("-1m", -60), ("-10s", -10), ("+10s", 10), ("+1m", 60), ("+5m", 300)):\n            b = QPushButton(label)\n            b.setFixedHeight(36)\n            b.setStyleSheet("background:rgba(255,255,255,0.16);border-radius:10px;font-weight:bold;")\n            b.clicked.connect(lambda _, d=delta: self.adj_timer(d))\n            adj_row.addWidget(b)\n\n        tmr_row = QHBoxLayout()\n        self.tmr_btn = QPushButton(self.t["start"])\n        self.tmr_rst = QPushButton(self.t["reset"])\n        self.tmr_btn.setFixedHeight(46)\n        self.tmr_rst.setFixedHeight(46)\n        self.tmr_btn.setStyleSheet("background:#18bfa5;color:#071514;border-radius:14px;font-weight:bold;padding:0 18px;")\n        self.tmr_rst.setStyleSheet("background:rgba(255,255,255,0.18);border-radius:14px;font-weight:bold;padding:0 18px;")\n        self.tmr_btn.clicked.connect(self.toggle_timer)\n        self.tmr_rst.clicked.connect(self.reset_timer)\n        tmr_row.addWidget(self.tmr_btn)\n        tmr_row.addWidget(self.tmr_rst)\n\n        t_lay.addWidget(self.tmr_lbl)\n        t_lay.addLayout(adj_row)\n        t_lay.addLayout(tmr_row)\n\n        tabs.addTab(w_clk, self.t["tab_clock"])\n        tabs.addTab(w_sw, self.t["tab_sw"])\n        tabs.addTab(w_tmr, self.t["tab_tmr"])\n        lay.addWidget(tabs, 1)\n\n        self._tick_counter = 0\n        self.timer = QTimer(self)\n        self.timer.timeout.connect(self.on_tick)\n        self.timer.start(100)\n        self._refresh_clock()\n\n    def _refresh_clock(self):\n        lt = time.localtime()\n        self.clk_lbl.setText(time.strftime("%H:%M:%S", lt))\n        d_name = self.t["days"][lt.tm_wday]\n        m_name = self.t["months"][lt.tm_mon - 1]\n        self.date_lbl.setText(f"{d_name}, {lt.tm_mday} {m_name} {lt.tm_year}")\n\n    def toggle_sw(self):\n        self.sw_run = not self.sw_run\n        self.sw_btn.setText(self.t["pause"] if self.sw_run else self.t["start"])\n\n    def add_lap(self):\n        if self.sw_ms > 0:\n            self.laps_list.insertItem(0, f"#{self.laps_list.count() + 1}  {self.sw_lbl.text()}")\n\n    def reset_sw(self):\n        self.sw_run = False\n        self.sw_ms = 0\n        self.sw_btn.setText(self.t["start"])\n        self.sw_lbl.setText("00:00.0")\n        self.laps_list.clear()\n\n    def adj_timer(self, delta):\n        self.tmr_sec = max(0, self.tmr_sec + delta)\n        m, s = divmod(self.tmr_sec, 60)\n        self.tmr_lbl.setText(f"{m:02d}:{s:02d}")\n\n    def toggle_timer(self):\n        if self.tmr_sec <= 0:\n            self.tmr_sec = 60\n        self.tmr_run = not self.tmr_run\n        self.tmr_btn.setText(self.t["pause"] if self.tmr_run else self.t["start"])\n\n    def reset_timer(self):\n        self.tmr_run = False\n        self.tmr_sec = 60\n        self.tmr_btn.setText(self.t["start"])\n        self.tmr_lbl.setText("01:00")\n\n    def is_background_active(self) -> bool:\n        return bool(self.sw_run or self.tmr_run)\n\n    def on_tick(self):\n        self._tick_counter += 1\n        if self.sw_run:\n            self.sw_ms += 100\n            sec = self.sw_ms // 1000\n            m, s = divmod(sec, 60)\n            d = (self.sw_ms % 1000) // 100\n            self.sw_lbl.setText(f"{m:02d}:{s:02d}.{d}")\n        if self._tick_counter % 10 == 0:\n            self._refresh_clock()\n            if self.tmr_run:\n                if self.tmr_sec > 0:\n                    self.tmr_sec -= 1\n                m, s = divmod(self.tmr_sec, 60)\n                self.tmr_lbl.setText(f"{m:02d}:{s:02d}")\n                if self.tmr_sec == 0:\n                    self.tmr_run = False\n                    self.tmr_btn.setText(self.t["start"])\n                    if hasattr(self.api, "toast"):\n                        self.api.toast("Clock", self.t["done"])\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <circle cx="64" cy="64" r="34" stroke="#cccccc" stroke-width="10"/>\n  <line x1="64" y1="64" x2="64" y2="42" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n  <line x1="64" y1="64" x2="82" y2="72" stroke="#cccccc" stroke-width="10" stroke-linecap="round"/>\n</svg>'}, {'key': 'files', 'name': 'Файлы', 'titles': {'ru': 'Файлы', 'uk': 'Файли', 'en': 'Files'}, 'code': 'import shutil\nfrom pathlib import Path\nfrom PyQt6.QtCore import Qt\nfrom PyQt6.QtGui import QFont, QPixmap\nfrom PyQt6.QtWidgets import (\n    QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,\n    QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,\n)\n\nT_FILES = {\n    "ru": {\n        "up": "<",\n        "new_dir": "+ Папка",\n        "new_file": "+ Файл",\n        "save": "Сохранить",\n        "back": "< Назад",\n        "dir_q": "Имя папки...",\n        "file_q": "Имя файла...",\n        "saved": "Сохранено в YFS!",\n        "moved_mus": "Перенесено в YFS/Music",\n        "empty": "Папка пуста",\n        "err": "Ошибка: ",\n        "to_mus": "-> Music",\n        "welcome": "Добро пожаловать в YFS (Yuri File System)!\\nСкачанные в Браузере файлы попадают в YFS/Downloads.\\nМузыка играет треки из YFS/Music.",\n    },\n    "uk": {\n        "up": "<",\n        "new_dir": "+ Папка",\n        "new_file": "+ Файл",\n        "save": "Зберегти",\n        "back": "< Назад",\n        "dir_q": "Назва папки...",\n        "file_q": "Назва файлу...",\n        "saved": "Збережено у YFS!",\n        "moved_mus": "Перенесено у YFS/Music",\n        "empty": "Папка порожня",\n        "err": "Помилка: ",\n        "to_mus": "-> Music",\n        "welcome": "Ласкаво просимо до YFS (Yuri File System)!\\nЗавантажені в Браузері файли потрапляють у YFS/Downloads.\\nМузика грає треки з YFS/Music.",\n    },\n    "en": {\n        "up": "<",\n        "new_dir": "+ Folder",\n        "new_file": "+ File",\n        "save": "Save",\n        "back": "< Back",\n        "dir_q": "Folder name...",\n        "file_q": "File name...",\n        "saved": "Saved to YFS!",\n        "moved_mus": "Moved to YFS/Music",\n        "empty": "Folder is empty",\n        "err": "Error: ",\n        "to_mus": "-> Music",\n        "welcome": "Welcome to YFS (Yuri File System)!\\nBrowser downloads go to YFS/Downloads.\\nMusic plays tracks from YFS/Music.",\n    },\n}\n\n\nclass YuriApp(QWidget):\n    def __init__(self, yuri_api, parent=None):\n        super().__init__(parent)\n        self.api = yuri_api\n        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"\n        self.t = T_FILES.get(lang, T_FILES["ru"])\n\n        if hasattr(yuri_api, "get_yfs_dir"):\n            self.yfs_root = Path(yuri_api.get_yfs_dir()).resolve()\n        else:\n            dd = Path(yuri_api.get_data_dir()) if hasattr(yuri_api, "get_data_dir") else (Path.cwd() / "yuriui_data")\n            self.yfs_root = (dd / "YFS").resolve()\n        self._init_yfs()\n        self.cur_dir = self.yfs_root\n        self.editing_file = None\n\n        root_lay = QVBoxLayout(self)\n        root_lay.setContentsMargins(12, 8, 12, 10)\n        self.stack = QStackedWidget()\n        self.stack.setStyleSheet("background: transparent;")\n        root_lay.addWidget(self.stack, 1)\n\n        # Page 0: Remixed Glass Card Explorer\n        p0 = QWidget()\n        p0.setStyleSheet("background: transparent;")\n        lay = QVBoxLayout(p0)\n        lay.setContentsMargins(0, 0, 0, 0)\n        lay.setSpacing(8)\n\n        # Path bar + Up button\n        top = QHBoxLayout()\n        btn_up = QPushButton(self.t["up"])\n        btn_up.setFixedSize(34, 34)\n        btn_up.setStyleSheet("background:#4c66f5;color:#fff;border-radius:11px;font-weight:bold;")\n        btn_up.clicked.connect(self.go_up)\n        self.path_lbl = QLabel("YFS:/")\n        self.path_lbl.setFont(QFont("Monospace", 11, QFont.Weight.Bold))\n        self.path_lbl.setStyleSheet("color:#38e2c7;background:rgba(255,255,255,0.08);border-radius:10px;padding:0 10px;")\n        self.path_lbl.setFixedHeight(34)\n        top.addWidget(btn_up)\n        top.addWidget(self.path_lbl, 1)\n        lay.addLayout(top)\n\n        # Quick YFS navigation chips\n        chips = QHBoxLayout()\n        chips.setSpacing(5)\n        for label, sub in (("/", ""), ("Docs", "Documents"), ("Down", "Downloads"), ("Music", "Music"), ("Pics", "Pictures")):\n            cb = QPushButton(label)\n            cb.setFixedHeight(28)\n            cb.setStyleSheet("background:rgba(255,255,255,0.14);color:#e2e8f0;border-radius:10px;padding:0 8px;font-size:11px;font-weight:bold;")\n            cb.clicked.connect(lambda _, s=sub: self.jump_to(s))\n            chips.addWidget(cb, 1)\n        lay.addLayout(chips)\n\n        # Action bar\n        bar = QHBoxLayout()\n        b_nd = QPushButton(self.t["new_dir"])\n        b_nf = QPushButton(self.t["new_file"])\n        b_rf = QPushButton("R")\n        for b, bg in ((b_nd, "rgba(255,255,255,0.16)"), (b_nf, "#18bfa5"), (b_rf, "rgba(255,255,255,0.16)")):\n            b.setFixedHeight(30)\n            fg = "#071514" if bg == "#18bfa5" else "#fff"\n            b.setStyleSheet(f"background:{bg};color:{fg};border-radius:10px;padding:0 10px;font-weight:bold;font-size:11px;")\n        b_nd.clicked.connect(self.mk_dir)\n        b_nf.clicked.connect(self.mk_file)\n        b_rf.clicked.connect(self.refresh)\n        self.cnt_lbl = QLabel("")\n        self.cnt_lbl.setStyleSheet("font-size:11px;opacity:0.7;")\n        bar.addWidget(b_nd)\n        bar.addWidget(b_nf)\n        bar.addStretch()\n        bar.addWidget(self.cnt_lbl)\n        bar.addWidget(b_rf)\n        lay.addLayout(bar)\n\n        # Inline create input bar\n        self.inline_row = QWidget()\n        ir_lay = QHBoxLayout(self.inline_row)\n        ir_lay.setContentsMargins(0, 0, 0, 0)\n        ir_lay.setSpacing(6)\n        self.inline_in = QLineEdit()\n        self.inline_in.setFixedHeight(32)\n        self.inline_in.setStyleSheet("background:rgba(255,255,255,0.14);color:#fff;border-radius:10px;padding:0 10px;")\n        self.inline_in.returnPressed.connect(self._confirm_inline)\n        b_ir_ok = QPushButton("OK")\n        b_ir_no = QPushButton("x")\n        b_ir_ok.setFixedSize(44, 32)\n        b_ir_no.setFixedSize(32, 32)\n        b_ir_ok.setStyleSheet("background:#18bfa5;color:#071514;border-radius:10px;font-weight:bold;")\n        b_ir_no.setStyleSheet("background:rgba(255,255,255,0.16);color:#fff;border-radius:10px;font-weight:bold;")\n        b_ir_ok.clicked.connect(self._confirm_inline)\n        b_ir_no.clicked.connect(lambda: self.inline_row.hide())\n        ir_lay.addWidget(self.inline_in, 1)\n        ir_lay.addWidget(b_ir_ok)\n        ir_lay.addWidget(b_ir_no)\n        self.inline_row.hide()\n        self._inline_mode = ""\n        lay.addWidget(self.inline_row)\n\n        # Glass Cards ScrollArea\n        sc = QScrollArea()\n        sc.setWidgetResizable(True)\n        sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)\n        sc.setFrameShape(QFrame.Shape.NoFrame)\n        sc.setStyleSheet("QScrollArea { background: transparent; border: none; }")\n        sc.viewport().setAutoFillBackground(False)\n        sc.viewport().setStyleSheet("background: transparent;")\n        host = QWidget()\n        host.setAutoFillBackground(False)\n        host.setStyleSheet("background: transparent;")\n        self.cards_lay = QVBoxLayout(host)\n        self.cards_lay.setContentsMargins(0, 2, 0, 2)\n        self.cards_lay.setSpacing(7)\n        self.cards_lay.setAlignment(Qt.AlignmentFlag.AlignTop)\n        sc.setWidget(host)\n        lay.addWidget(sc, 1)\n        self.stack.addWidget(p0)\n\n        # Page 1: Viewer / Editor\n        p1 = QWidget()\n        p1.setStyleSheet("background: transparent;")\n        e_lay = QVBoxLayout(p1)\n        e_lay.setContentsMargins(0, 0, 0, 0)\n        e_lay.setSpacing(8)\n        etop = QHBoxLayout()\n        b_back = QPushButton(self.t["back"])\n        b_back.setFixedHeight(34)\n        b_back.setStyleSheet("background:rgba(255,255,255,0.16);color:#fff;border-radius:10px;padding:0 12px;font-weight:bold;")\n        b_back.clicked.connect(lambda: self.stack.setCurrentIndex(0))\n        self.edit_lbl = QLabel("")\n        self.edit_lbl.setFont(QFont("Monospace", 11, QFont.Weight.Bold))\n        self.b_save = QPushButton(self.t["save"])\n        self.b_save.setFixedHeight(34)\n        self.b_save.setStyleSheet("background:#18bfa5;color:#071514;border-radius:10px;padding:0 12px;font-weight:bold;")\n        self.b_save.clicked.connect(self.save_file)\n        etop.addWidget(b_back)\n        etop.addWidget(self.edit_lbl, 1)\n        etop.addWidget(self.b_save)\n        e_lay.addLayout(etop)\n\n        self.editor = QPlainTextEdit()\n        self.editor.setStyleSheet("background:rgba(16,20,32,0.85);border-radius:14px;padding:10px;color:#fff;")\n        self.img_prev = QLabel()\n        self.img_prev.setAlignment(Qt.AlignmentFlag.AlignCenter)\n        e_lay.addWidget(self.editor, 1)\n        e_lay.addWidget(self.img_prev, 1)\n        self.stack.addWidget(p1)\n\n        self.refresh()\n\n    def showEvent(self, event):\n        super().showEvent(event)\n        self.refresh()\n\n    def _init_yfs(self):\n        self.yfs_root.mkdir(parents=True, exist_ok=True)\n        for sub in ("Documents", "Downloads", "Music", "Pictures", "System"):\n            (self.yfs_root / sub).mkdir(exist_ok=True)\n        readme = self.yfs_root / "Readme.txt"\n        if not readme.exists():\n            readme.write_text(self.t["welcome"], encoding="utf-8")\n\n    def _virt_path(self, p: Path) -> str:\n        try:\n            rel = p.resolve().relative_to(self.yfs_root)\n            s = "/" + str(rel).replace("\\\\", "/")\n            return "/" if s == "/." else s\n        except Exception:\n            return "/"\n\n    def jump_to(self, sub: str):\n        self.cur_dir = (self.yfs_root / sub).resolve() if sub else self.yfs_root\n        self.cur_dir.mkdir(parents=True, exist_ok=True)\n        self.refresh()\n\n    def _badge_info(self, p: Path):\n        if p.is_dir():\n            return "DIR", "#18bfa5", "#071514"\n        s = p.suffix.lower()\n        if s in (".mp3", ".wav", ".ogg", ".flac", ".m4a"):\n            return "AUD", "#4c66f5", "#ffffff"\n        if s in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):\n            return "IMG", "#a855f7", "#ffffff"\n        return "TXT", "rgba(255,255,255,0.22)", "#ffffff"\n\n    def refresh(self):\n        self.path_lbl.setText("YFS:" + self._virt_path(self.cur_dir))\n        while self.cards_lay.count():\n            it = self.cards_lay.takeAt(0)\n            if it.widget():\n                it.widget().deleteLater()\n        try:\n            entries = sorted(self.cur_dir.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))\n        except Exception as exc:\n            err = QLabel(self.t["err"] + str(exc))\n            self.cards_lay.addWidget(err)\n            return\n\n        self.cnt_lbl.setText(str(len(entries)))\n        if not entries:\n            em = QLabel(self.t["empty"])\n            em.setAlignment(Qt.AlignmentFlag.AlignCenter)\n            em.setStyleSheet("opacity:0.65;padding:30px 0;")\n            self.cards_lay.addWidget(em)\n            return\n\n        aud_exts = {".mp3", ".wav", ".ogg", ".flac", ".m4a"}\n        in_music = (self.cur_dir.resolve() == (self.yfs_root / "Music").resolve())\n        for p in entries:\n            card = QFrame()\n            card.setStyleSheet("background:rgba(24,29,46,0.78);border-radius:14px;border:1px solid rgba(255,255,255,0.14);")\n            cl = QHBoxLayout(card)\n            cl.setContentsMargins(10, 8, 10, 8)\n            cl.setSpacing(8)\n\n            btxt, bbg, bfg = self._badge_info(p)\n            badge = QLabel(btxt)\n            badge.setFixedSize(36, 28)\n            badge.setAlignment(Qt.AlignmentFlag.AlignCenter)\n            badge.setStyleSheet(f"background:{bbg};color:{bfg};border-radius:8px;font-size:10px;font-weight:bold;border:none;")\n\n            info = QVBoxLayout()\n            info.setSpacing(1)\n            name_btn = QPushButton(p.name)\n            name_btn.setCursor(Qt.CursorShape.PointingHandCursor)\n            name_btn.setStyleSheet("text-align:left;background:transparent;color:#f3f6ff;font-size:12px;font-weight:bold;border:none;padding:0;")\n            name_btn.clicked.connect(lambda _, path=p: self.open_path(path))\n            info.addWidget(name_btn)\n            if not p.is_dir():\n                sz = p.stat().st_size\n                sz_s = f"{sz} B" if sz < 1024 else f"{sz // 1024} KB"\n                sub_l = QLabel(sz_s)\n                sub_l.setStyleSheet("font-size:10px;color:#9aa8cc;background:transparent;border:none;")\n                info.addWidget(sub_l)\n\n            cl.addWidget(badge)\n            cl.addLayout(info, 1)\n\n            if not p.is_dir() and p.suffix.lower() in aud_exts and not in_music:\n                bm = QPushButton(self.t["to_mus"])\n                bm.setFixedHeight(26)\n                bm.setStyleSheet("background:rgba(76,102,245,0.85);color:#fff;border-radius:8px;padding:0 8px;font-size:10px;font-weight:bold;border:none;")\n                bm.clicked.connect(lambda _, path=p: self.move_to_music(path))\n                cl.addWidget(bm)\n\n            bx = QPushButton("x")\n            bx.setFixedSize(26, 26)\n            bx.setStyleSheet("background:rgba(224,49,90,0.85);color:#fff;border-radius:8px;font-weight:bold;border:none;")\n            bx.clicked.connect(lambda _, path=p: self.delete_path(path))\n            cl.addWidget(bx)\n            self.cards_lay.addWidget(card)\n\n    def move_to_music(self, p: Path):\n        try:\n            dst = self.yfs_root / "Music" / p.name\n            shutil.move(str(p), str(dst))\n            if hasattr(self.api, "toast"):\n                self.api.toast("YFS", self.t["moved_mus"])\n            self.refresh()\n        except Exception as exc:\n            if hasattr(self.api, "toast"):\n                self.api.toast("YFS", self.t["err"] + str(exc))\n\n    def go_up(self):\n        if self.cur_dir.resolve() != self.yfs_root:\n            parent = self.cur_dir.parent.resolve()\n            if self.yfs_root in parent.parents or parent == self.yfs_root:\n                self.cur_dir = parent\n                self.refresh()\n\n    def mk_dir(self):\n        self._inline_mode = "dir"\n        self.inline_in.clear()\n        self.inline_in.setPlaceholderText(self.t["dir_q"])\n        self.inline_row.show()\n        self.inline_in.setFocus()\n\n    def mk_file(self):\n        self._inline_mode = "file"\n        self.inline_in.clear()\n        self.inline_in.setPlaceholderText(self.t["file_q"])\n        self.inline_row.show()\n        self.inline_in.setFocus()\n\n    def _confirm_inline(self):\n        name = self.inline_in.text().strip()\n        self.inline_row.hide()\n        if not name:\n            return\n        clean = Path(name).name\n        if not clean or clean in (".", ".."):\n            return\n        if self._inline_mode == "dir":\n            (self.cur_dir / clean).mkdir(exist_ok=True)\n        elif self._inline_mode == "file":\n            fp = self.cur_dir / clean\n            if not fp.exists():\n                fp.write_text("", encoding="utf-8")\n        self.refresh()\n\n    def delete_path(self, target: Path):\n        try:\n            if target.is_dir():\n                shutil.rmtree(target)\n            else:\n                target.unlink()\n            self.refresh()\n        except Exception as exc:\n            if hasattr(self.api, "toast"):\n                self.api.toast("YFS", self.t["err"] + str(exc))\n\n    def open_path(self, target: Path):\n        if target.is_dir():\n            self.cur_dir = target.resolve()\n            self.refresh()\n            return\n        self.editing_file = target\n        self.edit_lbl.setText(target.name)\n        suf = target.suffix.lower()\n        if suf in (".png", ".jpg", ".jpeg", ".bmp", ".webp"):\n            self.editor.hide()\n            self.b_save.hide()\n            self.img_prev.show()\n            pm = QPixmap(str(target))\n            self.img_prev.setPixmap(pm.scaled(340, 420, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))\n        else:\n            self.img_prev.hide()\n            self.editor.show()\n            self.b_save.show()\n            try:\n                self.editor.setPlainText(target.read_text(encoding="utf-8", errors="replace"))\n            except Exception as exc:\n                self.editor.setPlainText(self.t["err"] + str(exc))\n        self.stack.setCurrentIndex(1)\n\n    def save_file(self):\n        if self.editing_file is not None:\n            try:\n                self.editing_file.write_text(self.editor.toPlainText(), encoding="utf-8")\n                if hasattr(self.api, "toast"):\n                    self.api.toast("YFS", self.t["saved"])\n            except Exception as exc:\n                if hasattr(self.api, "toast"):\n                    self.api.toast("YFS", self.t["err"] + str(exc))\n', 'icon': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">\n  <rect x="0" y="0" width="128" height="128" rx="28" fill="#181818"/>\n  <rect x="7" y="7" width="114" height="114" rx="22" stroke="#808080" stroke-width="14"/>\n  <path d="M26 42 H54 L64 52 H102 V96 H26 Z" stroke="#cccccc" stroke-width="10" stroke-linejoin="round" fill="none"/>\n</svg>'}]
+def _load_base_system_apps():
+    from pathlib import Path
+    sys_dir = Path(__file__).resolve().parent / "system_apps"
+    if not sys_dir.is_dir():
+        return []
+    order_file = sys_dir / "_order.json"
+    keys = []
+    if order_file.is_file():
+        try:
+            keys = json.loads(order_file.read_text(encoding="utf-8"))
+        except Exception:
+            keys = []
+    found_dirs = {p.name: p for p in sorted(sys_dir.iterdir()) if p.is_dir() and not p.name.startswith("_")}
+    ordered = [k for k in keys if k in found_dirs] + [k for k in found_dirs if k not in keys]
+    apps = []
+    for k in ordered:
+        app_d = found_dirs[k]
+        runme = app_d / "runme.script"
+        if not runme.is_file():
+            continue
+        code = runme.read_text(encoding="utf-8", errors="replace")
+        name_f = app_d / "name.txt"
+        name = name_f.read_text(encoding="utf-8", errors="replace").strip() if name_f.is_file() else k
+        meta = {}
+        meta_f = app_d / "_meta.json"
+        if meta_f.is_file():
+            try:
+                meta = json.loads(meta_f.read_text(encoding="utf-8"))
+            except Exception:
+                meta = {}
+        entry = {
+            "key": k,
+            "name": name,
+            "titles": meta.get("titles", {"ru": name, "uk": name, "en": name}),
+            "pkg_dir": str(app_d),
+            "assets_dir": str(app_d / "Assests"),
+            "libs_dir": str(app_d / "Libs"),
+        }
+        if meta.get("icon"):
+            entry["icon"] = meta["icon"]
+        elif (app_d / "Assests" / "icon.svg").is_file():
+            entry["icon"] = (app_d / "Assests" / "icon.svg").read_text(encoding="utf-8", errors="replace")
+        elif (app_d / "Assests" / "icon.png").is_file():
+            entry["icon_path"] = str(app_d / "Assests" / "icon.png")
+        if meta.get("html_mode"):
+            entry["html"] = code
+        else:
+            entry["code"] = code
+        for extra_k, extra_v in meta.items():
+            if extra_k not in ("titles", "icon", "html_mode") and extra_k not in entry:
+                entry[extra_k] = extra_v
+        apps.append(entry)
+    return apps
+
+
+BASE_SYSTEM_APPS = _load_base_system_apps()
 
 STORE_APP_I18N = {
     "YP Catcher": {
@@ -1419,10 +1474,10 @@ class WallpaperCanvas(QWidget):
         p = QPainter(pm)
         self._paint_bg(p, w, h)
         p.end()
-        mid = pm.scaled(max(1, w // 6), max(1, h // 6), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-        small = mid.scaled(max(1, w // 20), max(1, h // 20), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-        mid2 = small.scaled(max(1, w // 5), max(1, h // 5), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-        self._blur_cache = mid2.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        s1 = pm.scaled(max(1, w // 3), max(1, h // 3), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        s2 = s1.scaled(max(1, w // 10), max(1, h // 10), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        s3 = s2.scaled(max(1, w // 4), max(1, h // 4), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        self._blur_cache = s3.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
         return self._blur_cache
 
     def paintEvent(self, event):
@@ -1656,6 +1711,203 @@ class LauncherPager(QWidget):
         return super().eventFilter(obj, event)
 
 
+def _find_wallpaper_canvas(widget: QWidget):
+    win = widget.window()
+    if win is not None:
+        c = win.findChild(WallpaperCanvas)
+        if c is not None:
+            return c
+    return None
+
+
+def _draw_refracted_backdrop(p: QPainter, widget: QWidget, canvas: WallpaperCanvas, w: int, h: int, inset: int = 3):
+    """Draws real optical-refraction blurred backdrop under any glass surface."""
+    if canvas is None:
+        return
+    blur_pm = canvas.get_blurred_wallpaper()
+    if blur_pm.isNull():
+        return
+    origin = widget.mapTo(canvas, QPoint(0, 0))
+    pad = max(2, inset)
+    src_rect = QRect(origin.x() + pad, origin.y() + pad, max(1, w - pad * 2), max(1, h - pad * 2))
+    p.drawPixmap(QRect(0, 0, w, h), blur_pm, src_rect)
+
+
+class LiquidGlassPanel(QFrame):
+    """Universal Real Liquid Glass container (taskbar, start menu, views, window bars)."""
+
+    def __init__(self, parent=None, radius: float = 18.0, tint_dark=(14, 20, 38, 128), top_only: bool = False):
+        super().__init__(parent)
+        self.radius = float(radius)
+        self.tint_dark = tint_dark
+        self.top_only = top_only
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setStyleSheet("LiquidGlassPanel { background: transparent; border: none; }")
+
+    def paintEvent(self, event):
+        w, h = self.width(), self.height()
+        if w < 6 or h < 6:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+
+        rect_f = QRectF(0.6, 0.6, w - 1.2, h - 1.2)
+        path = QPainterPath()
+        if self.top_only or self.radius <= 0.5:
+            path.addRect(QRectF(0, 0, w, h))
+        else:
+            r = min(self.radius, rect_f.width() / 2.0, rect_f.height() / 2.0)
+            path.addRoundedRect(rect_f, r, r)
+
+        p.save()
+        p.setClipPath(path)
+        canvas = _find_wallpaper_canvas(self)
+        _draw_refracted_backdrop(p, self, canvas, w, h, inset=4)
+
+        tr, tg, tb, ta = self.tint_dark
+        if canvas is not None and not canvas.dark and ta < 200:
+            p.fillRect(self.rect(), QColor(232, 238, 250, min(225, max(165, ta + 20))))
+        else:
+            p.fillRect(self.rect(), QColor(tr, tg, tb, ta))
+
+        hl = QLinearGradient(0, 0, 0, h)
+        hl.setColorAt(0.0, QColor(255, 255, 255, 68))
+        hl.setColorAt(0.18, QColor(255, 255, 255, 22))
+        hl.setColorAt(0.72, QColor(120, 210, 255, 10))
+        hl.setColorAt(1.0, QColor(56, 226, 199, 26))
+        p.fillRect(self.rect(), hl)
+        p.restore()
+
+        if self.top_only:
+            p.setPen(QPen(QColor(255, 255, 255, 145), 1.2))
+            p.drawLine(0, 1, w, 1)
+        elif self.radius > 0.5:
+            rim = QLinearGradient(0, 0, w, h)
+            rim.setColorAt(0.0, QColor(255, 255, 255, 175))
+            rim.setColorAt(0.45, QColor(175, 235, 255, 68))
+            rim.setColorAt(1.0, QColor(56, 226, 199, 125))
+            p.setPen(QPen(QBrush(rim), 1.25))
+            p.drawPath(path)
+        p.end()
+
+
+class LiquidGlassButton(QPushButton):
+    """Modern Liquid Glass pill/tile button with live refraction & cursor-following specular glow."""
+
+    def __init__(self, text="", parent=None, radius: float = 14.0, accent: str = "glass"):
+        super().__init__(text, parent)
+        self.radius = float(radius)
+        self.accent = accent
+        self._hovered = False
+        self._pressed = False
+        self._hover_pos = None
+        self.setMouseTracking(True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setStyleSheet("QPushButton { background: transparent; border: none; color: #f8fafc; font-weight: 600; padding: 0 12px; }")
+
+    def enterEvent(self, event):
+        self._hovered = True
+        self._hover_pos = event.position()
+        self.update()
+        super().enterEvent(event)
+
+    def mouseMoveEvent(self, event):
+        self._hover_pos = event.position()
+        self.update()
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event):
+        self._hovered = False
+        self._pressed = False
+        self._hover_pos = None
+        self.update()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event):
+        self._pressed = True
+        self._hover_pos = event.position()
+        self.update()
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._pressed = False
+        self.update()
+        super().mouseReleaseEvent(event)
+
+    def paintEvent(self, event):
+        w, h = self.width(), self.height()
+        if w < 6 or h < 6:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+
+        rect_f = QRectF(0.8, 0.8, w - 1.6, h - 1.6)
+        r = min(self.radius, rect_f.width() / 2.0, rect_f.height() / 2.0)
+        path = QPainterPath()
+        path.addRoundedRect(rect_f, r, r)
+
+        p.save()
+        p.setClipPath(path)
+
+        canvas = _find_wallpaper_canvas(self)
+        if self.accent == "glass":
+            _draw_refracted_backdrop(p, self, canvas, w, h, inset=2)
+
+        boost = 26 if self._hovered else 0
+        if self._pressed:
+            boost = -14
+
+        if self.accent == "danger":
+            g = QLinearGradient(0, 0, 0, h)
+            g.setColorAt(0.0, QColor(244, 63, 94, max(0, min(255, 225 + boost))))
+            g.setColorAt(1.0, QColor(190, 18, 60, max(0, min(255, 225 + boost))))
+            p.fillRect(self.rect(), g)
+        elif self.accent == "teal":
+            g = QLinearGradient(0, 0, 0, h)
+            g.setColorAt(0.0, QColor(56, 226, 199, max(0, min(255, 215 + boost))))
+            g.setColorAt(1.0, QColor(18, 165, 142, max(0, min(255, 215 + boost))))
+            p.fillRect(self.rect(), g)
+        elif self.accent == "blue":
+            g = QLinearGradient(0, 0, 0, h)
+            g.setColorAt(0.0, QColor(96, 130, 255, max(0, min(255, 225 + boost))))
+            g.setColorAt(1.0, QColor(59, 88, 225, max(0, min(255, 225 + boost))))
+            p.fillRect(self.rect(), g)
+        else:
+            g = QLinearGradient(0, 0, 0, h)
+            g.setColorAt(0.0, QColor(255, 255, 255, max(0, min(255, 82 + boost))))
+            g.setColorAt(0.28, QColor(255, 255, 255, max(0, min(255, 36 + boost))))
+            g.setColorAt(1.0, QColor(160, 215, 255, max(0, min(255, 34 + boost))))
+            p.fillRect(self.rect(), g)
+
+        if self._hovered and self._hover_pos is not None:
+            rg = QRadialGradient(self._hover_pos, max(w, h) * 0.72)
+            rg.setColorAt(0.0, QColor(255, 255, 255, 95))
+            rg.setColorAt(0.5, QColor(160, 235, 255, 30))
+            rg.setColorAt(1.0, QColor(255, 255, 255, 0))
+            p.fillRect(self.rect(), rg)
+        p.restore()
+
+        rim = QLinearGradient(0, 0, w, h)
+        rim.setColorAt(0.0, QColor(255, 255, 255, 185 if self._hovered else 145))
+        rim.setColorAt(0.5, QColor(175, 235, 255, 65))
+        rim.setColorAt(1.0, QColor(56, 226, 199, 135 if self._hovered else 95))
+        p.setPen(QPen(QBrush(rim), 1.2))
+        p.drawPath(path)
+
+        ic = self.icon()
+        txt = self.text()
+        if not ic.isNull() and not txt:
+            sz = self.iconSize()
+            ic.paint(p, (w - sz.width()) // 2, (h - sz.height()) // 2, sz.width(), sz.height())
+        elif txt:
+            p.setPen(QColor("#071514") if self.accent == "teal" else QColor("#f8fafc"))
+            p.setFont(self.font())
+            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, txt)
+        p.end()
+
+
 class BlurredDock(QFrame):
     def __init__(self, canvas: WallpaperCanvas, parent=None):
         super().__init__(parent)
@@ -1668,68 +1920,71 @@ class BlurredDock(QFrame):
         self.update()
 
     def paintEvent(self, event):
+        w, h = self.width(), self.height()
+        if w < 6 or h < 6:
+            return
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r_rect = QRectF(self.rect())
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        r_rect = QRectF(0.8, 0.8, w - 1.6, h - 1.6)
         path = QPainterPath()
         path.addRoundedRect(r_rect, 28.0, 28.0)
-        p.setClipPath(path)
 
-        blur_pm = self.canvas.get_blurred_wallpaper()
-        origin = self.mapTo(self.canvas, QPoint(0, 0))
-        p.drawPixmap(0, 0, blur_pm, origin.x(), origin.y(), self.width(), self.height())
+        p.save()
+        p.setClipPath(path)
+        _draw_refracted_backdrop(p, self, self.canvas, w, h, inset=4)
 
         gm = self.glass_mode
         if gm == "liquid":
-            base_c = QColor(18, 24, 42, 74) if self.canvas.dark else QColor(255, 255, 255, 48)
+            base_c = QColor(14, 20, 38, 62) if self.canvas.dark else QColor(255, 255, 255, 38)
             p.fillRect(self.rect(), base_c)
-            # Multi-stop specular refraction + bottom bounce glow
-            hl = QLinearGradient(0, 0, 0, self.height())
-            hl.setColorAt(0.0, QColor(255, 255, 255, 128))
-            hl.setColorAt(0.16, QColor(255, 255, 255, 42))
-            hl.setColorAt(0.55, QColor(160, 220, 255, 10))
-            hl.setColorAt(0.84, QColor(56, 226, 199, 22))
-            hl.setColorAt(1.0, QColor(255, 255, 255, 58))
+            hl = QLinearGradient(0, 0, 0, h)
+            hl.setColorAt(0.0, QColor(255, 255, 255, 148))
+            hl.setColorAt(0.14, QColor(255, 255, 255, 48))
+            hl.setColorAt(0.52, QColor(145, 225, 255, 14))
+            hl.setColorAt(0.86, QColor(56, 226, 199, 32))
+            hl.setColorAt(1.0, QColor(255, 255, 255, 76))
             p.fillRect(self.rect(), hl)
-            # Diagonal sheen across upper-left glass corner
-            sheen = QLinearGradient(0, 0, self.width() * 0.65, self.height())
-            sheen.setColorAt(0.0, QColor(255, 255, 255, 46))
-            sheen.setColorAt(0.45, QColor(255, 255, 255, 6))
-            sheen.setColorAt(1.0, QColor(255, 255, 255, 0))
+
+            sheen = QLinearGradient(0, 0, w * 0.7, h)
+            sheen.setColorAt(0.0, QColor(255, 255, 255, 58))
+            sheen.setColorAt(0.42, QColor(255, 255, 255, 10))
+            sheen.setColorAt(1.0, QColor(120, 220, 255, 20))
             p.fillRect(self.rect(), sheen)
-            rim_color = QColor(255, 255, 255, 175)
-            glow_color = QColor(120, 215, 255, 68)
+
+            p.setPen(QPen(QColor(255, 255, 255, 72), 3.6))
+            p.drawRoundedRect(r_rect.adjusted(2.2, 2.2, -2.2, -2.2), 26.0, 26.0)
+            rim_grad = QLinearGradient(0, 0, w, h)
+            rim_grad.setColorAt(0.0, QColor(255, 255, 255, 215))
+            rim_grad.setColorAt(0.35, QColor(175, 240, 255, 115))
+            rim_grad.setColorAt(0.75, QColor(56, 226, 199, 130))
+            rim_grad.setColorAt(1.0, QColor(255, 255, 255, 175))
+            p.restore()
+            p.setPen(QPen(QColor(115, 220, 255, 65), 3.5))
+            p.drawRoundedRect(r_rect.adjusted(1.5, 1.5, -1.5, -1.5), 27.0, 27.0)
+            p.setPen(QPen(QBrush(rim_grad), 1.45))
+            p.drawRoundedRect(r_rect, 28.0, 28.0)
+            return
         elif gm == "frozen":
             base_c = QColor(20, 32, 54, 134) if self.canvas.dark else QColor(220, 236, 255, 104)
             p.fillRect(self.rect(), base_c)
-            hl = QLinearGradient(0, 0, self.width(), self.height())
-            hl.setColorAt(0.0, QColor(235, 246, 255, 92))
-            hl.setColorAt(0.45, QColor(200, 225, 255, 24))
-            hl.setColorAt(1.0, QColor(180, 215, 255, 56))
-            p.fillRect(self.rect(), hl)
             rim_color = QColor(218, 240, 255, 165)
             glow_color = QColor(160, 215, 255, 55)
-        else:  # soft
+        else:
             base_c = QColor(24, 26, 36, 122) if self.canvas.dark else QColor(255, 255, 255, 78)
             p.fillRect(self.rect(), base_c)
-            hl = QLinearGradient(0, 0, 0, self.height())
-            hl.setColorAt(0.0, QColor(255, 255, 255, 48))
-            hl.setColorAt(1.0, QColor(255, 255, 255, 12))
-            p.fillRect(self.rect(), hl)
             rim_color = QColor(255, 255, 255, 86)
             glow_color = QColor(255, 255, 255, 26)
 
-        p.setClipping(False)
-        # Outer subtle glow ring
-        p.setPen(QPen(glow_color, 3.2))
-        p.drawRoundedRect(r_rect.adjusted(1.6, 1.6, -1.6, -1.6), 27.0, 27.0)
-        # Crisp glass rim
+        p.restore()
+        p.setPen(QPen(glow_color, 3.0))
+        p.drawRoundedRect(r_rect.adjusted(1.5, 1.5, -1.5, -1.5), 27.0, 27.0)
         p.setPen(QPen(rim_color, 1.4))
-        p.drawRoundedRect(r_rect.adjusted(0.7, 0.7, -0.7, -0.7), 28.0, 28.0)
+        p.drawRoundedRect(r_rect, 28.0, 28.0)
 
 
 class BlurredControlCenter(QWidget):
-    """Шторка и центр сообщений с Liquid / Frozen / Soft Glass + Highlights & Glow."""
+    """Шторка и центр сообщений с Real Liquid Glass + Highlights & Glow."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1742,11 +1997,11 @@ class BlurredControlCenter(QWidget):
 
     def set_blur_snapshot(self, pixmap: QPixmap):
         w, h = pixmap.width(), pixmap.height()
-        div = 18 if self.glass_mode == "liquid" else (28 if self.glass_mode == "frozen" else 22)
-        mid = pixmap.scaled(max(1, w // 6), max(1, h // 6), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-        small = mid.scaled(max(1, w // div), max(1, h // div), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-        mid2 = small.scaled(max(1, w // 5), max(1, h // 5), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
-        self.bg_pixmap = mid2.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        div = 11 if self.glass_mode == "liquid" else (24 if self.glass_mode == "frozen" else 18)
+        s1 = pixmap.scaled(max(1, w // 3), max(1, h // 3), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        s2 = s1.scaled(max(1, w // div), max(1, h // div), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        s3 = s2.scaled(max(1, w // 4), max(1, h // 4), Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+        self.bg_pixmap = s3.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
         self.update()
 
     def paintEvent(self, event):
@@ -1756,12 +2011,12 @@ class BlurredControlCenter(QWidget):
             p.drawPixmap(0, 0, self.bg_pixmap)
         gm = self.glass_mode
         if gm == "liquid":
-            p.fillRect(self.rect(), QColor(16, 22, 38, 98))
+            p.fillRect(self.rect(), QColor(12, 18, 34, 86))
             glow = QLinearGradient(0, 0, 0, self.height())
-            glow.setColorAt(0.0, QColor(165, 230, 255, 56))
-            glow.setColorAt(0.22, QColor(255, 255, 255, 18))
-            glow.setColorAt(0.70, QColor(76, 102, 245, 14))
-            glow.setColorAt(1.0, QColor(56, 226, 199, 34))
+            glow.setColorAt(0.0, QColor(180, 238, 255, 62))
+            glow.setColorAt(0.22, QColor(255, 255, 255, 20))
+            glow.setColorAt(0.70, QColor(76, 102, 245, 16))
+            glow.setColorAt(1.0, QColor(56, 226, 199, 38))
             p.fillRect(self.rect(), glow)
         elif gm == "frozen":
             p.fillRect(self.rect(), QColor(18, 28, 46, 148))
@@ -1774,7 +2029,7 @@ class BlurredControlCenter(QWidget):
 
 
 class GlassTileButton(QPushButton):
-    """Антиалиасинговая плитка Liquid / Frozen / Soft Glass без ступенчатых QSS-границ."""
+    """Плитка Real Liquid Glass с живым преломлением фона и перетекающим бликом за курсором."""
 
     def __init__(self, text="", parent=None, radius=22.0):
         super().__init__(text, parent)
@@ -1783,6 +2038,8 @@ class GlassTileButton(QPushButton):
         self.radius = float(radius)
         self._hovered = False
         self._pressed = False
+        self._hover_pos = None
+        self.setMouseTracking(True)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setStyleSheet("QPushButton { background: transparent; border: none; padding: 0px; }")
 
@@ -1793,17 +2050,25 @@ class GlassTileButton(QPushButton):
 
     def enterEvent(self, event):
         self._hovered = True
+        self._hover_pos = event.position()
         self.update()
         super().enterEvent(event)
+
+    def mouseMoveEvent(self, event):
+        self._hover_pos = event.position()
+        self.update()
+        super().mouseMoveEvent(event)
 
     def leaveEvent(self, event):
         self._hovered = False
         self._pressed = False
+        self._hover_pos = None
         self.update()
         super().leaveEvent(event)
 
     def mousePressEvent(self, event):
         self._pressed = True
+        self._hover_pos = event.position()
         self.update()
         super().mousePressEvent(event)
 
@@ -1830,9 +2095,13 @@ class GlassTileButton(QPushButton):
 
         gm = self.glass_mode
         tone = self.tone
-        boost = 18 if self._hovered else 0
+        boost = 20 if self._hovered else 0
         if self._pressed:
             boost = -10
+
+        if gm == "liquid" and tone == "off":
+            canvas = _find_wallpaper_canvas(self)
+            _draw_refracted_backdrop(p, self, canvas, w, h, inset=3)
 
         def _clamp(val):
             return max(0, min(255, val))
@@ -1840,27 +2109,34 @@ class GlassTileButton(QPushButton):
         if gm == "liquid":
             grad = QLinearGradient(0, 0, 0, h)
             if tone == "on":
-                grad.setColorAt(0.0, QColor(148, 174, 255, _clamp(242 + boost)))
-                grad.setColorAt(0.20, QColor(92, 118, 248, _clamp(232 + boost)))
-                grad.setColorAt(0.70, QColor(68, 92, 232, _clamp(228 + boost)))
-                grad.setColorAt(1.0, QColor(50, 74, 212, _clamp(238 + boost)))
+                grad.setColorAt(0.0, QColor(148, 174, 255, _clamp(235 + boost)))
+                grad.setColorAt(0.22, QColor(92, 118, 248, _clamp(224 + boost)))
+                grad.setColorAt(0.70, QColor(68, 92, 232, _clamp(220 + boost)))
+                grad.setColorAt(1.0, QColor(50, 74, 212, _clamp(234 + boost)))
             elif tone == "teal":
-                grad.setColorAt(0.0, QColor(128, 250, 232, _clamp(242 + boost)))
-                grad.setColorAt(0.20, QColor(38, 205, 178, _clamp(232 + boost)))
-                grad.setColorAt(0.70, QColor(22, 180, 155, _clamp(228 + boost)))
-                grad.setColorAt(1.0, QColor(14, 150, 130, _clamp(238 + boost)))
+                grad.setColorAt(0.0, QColor(128, 250, 232, _clamp(235 + boost)))
+                grad.setColorAt(0.22, QColor(38, 205, 178, _clamp(224 + boost)))
+                grad.setColorAt(0.70, QColor(22, 180, 155, _clamp(220 + boost)))
+                grad.setColorAt(1.0, QColor(14, 150, 130, _clamp(234 + boost)))
             elif tone == "recents_on":
                 grad.setColorAt(0.0, QColor(56, 226, 199, _clamp(112 + boost)))
                 grad.setColorAt(1.0, QColor(24, 191, 165, _clamp(64 + boost)))
             else:
-                grad.setColorAt(0.0, QColor(255, 255, 255, _clamp(78 + boost)))
-                grad.setColorAt(0.22, QColor(255, 255, 255, _clamp(38 + boost)))
-                grad.setColorAt(0.72, QColor(255, 255, 255, _clamp(24 + boost)))
-                grad.setColorAt(1.0, QColor(255, 255, 255, _clamp(44 + boost)))
+                grad.setColorAt(0.0, QColor(255, 255, 255, _clamp(88 + boost)))
+                grad.setColorAt(0.20, QColor(255, 255, 255, _clamp(34 + boost)))
+                grad.setColorAt(0.72, QColor(180, 225, 255, _clamp(18 + boost)))
+                grad.setColorAt(1.0, QColor(255, 255, 255, _clamp(54 + boost)))
             p.fillRect(self.rect(), grad)
 
+            if self._hovered and self._hover_pos is not None:
+                rad_g = QRadialGradient(self._hover_pos, max(w, h) * 0.65)
+                rad_g.setColorAt(0.0, QColor(255, 255, 255, 92))
+                rad_g.setColorAt(0.45, QColor(160, 235, 255, 28))
+                rad_g.setColorAt(1.0, QColor(255, 255, 255, 0))
+                p.fillRect(self.rect(), rad_g)
+
             sheen = QLinearGradient(0, 0, w * 0.72, h * 0.65)
-            sheen.setColorAt(0.0, QColor(255, 255, 255, 42 if tone != "off" else 34))
+            sheen.setColorAt(0.0, QColor(255, 255, 255, 48 if tone != "off" else 40))
             sheen.setColorAt(0.45, QColor(255, 255, 255, 8))
             sheen.setColorAt(1.0, QColor(255, 255, 255, 0))
             p.fillRect(self.rect(), sheen)
@@ -1897,19 +2173,19 @@ class GlassTileButton(QPushButton):
                 p.setPen(QPen(QColor(56, 226, 199, 64), 2.4))
                 p.drawPath(path)
                 rim_grad = QLinearGradient(0, 0, w, h)
-                rim_grad.setColorAt(0.0, QColor(175, 255, 240, 175))
+                rim_grad.setColorAt(0.0, QColor(175, 255, 240, 185))
                 rim_grad.setColorAt(0.5, QColor(72, 232, 206, 95))
-                rim_grad.setColorAt(1.0, QColor(135, 248, 230, 145))
-                p.setPen(QPen(QBrush(rim_grad), 1.15))
+                rim_grad.setColorAt(1.0, QColor(135, 248, 230, 155))
+                p.setPen(QPen(QBrush(rim_grad), 1.25))
                 p.drawPath(path)
             else:
-                p.setPen(QPen(QColor(150, 230, 255, 44), 2.4))
+                p.setPen(QPen(QColor(150, 230, 255, 52), 2.6))
                 p.drawPath(path)
                 rim_grad = QLinearGradient(0, 0, w, h)
-                rim_grad.setColorAt(0.0, QColor(255, 255, 255, 165 if tone != "off" else 142))
-                rim_grad.setColorAt(0.45, QColor(255, 255, 255, 58))
-                rim_grad.setColorAt(1.0, QColor(185, 232, 255, 112))
-                p.setPen(QPen(QBrush(rim_grad), 1.15))
+                rim_grad.setColorAt(0.0, QColor(255, 255, 255, 195 if tone != "off" else 175))
+                rim_grad.setColorAt(0.45, QColor(185, 240, 255, 72))
+                rim_grad.setColorAt(1.0, QColor(120, 230, 255, 135))
+                p.setPen(QPen(QBrush(rim_grad), 1.25))
                 p.drawPath(path)
         elif gm == "frozen":
             rim_c = QColor(130, 245, 225, 140) if tone == "recents_on" else QColor(215, 238, 255, 128)
@@ -1931,7 +2207,7 @@ class GlassTileButton(QPushButton):
 
 
 class GlassCardFrame(QFrame):
-    """Антиалиасинговая карточка уведомлений для Liquid / Frozen / Soft Glass."""
+    """Карточка уведомлений и виджетов с Real Liquid Glass и оптическим преломлением."""
 
     def __init__(self, glass_mode="liquid", radius=20.0, parent=None):
         super().__init__(parent)
@@ -1946,6 +2222,7 @@ class GlassCardFrame(QFrame):
             return
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         rect_f = QRectF(0.8, 0.8, w - 1.6, h - 1.6)
         r = min(self.radius, rect_f.width() / 2.0, rect_f.height() / 2.0)
         path = QPainterPath()
@@ -1954,10 +2231,13 @@ class GlassCardFrame(QFrame):
         p.setClipPath(path)
         gm = self.glass_mode
         if gm == "liquid":
+            canvas = _find_wallpaper_canvas(self)
+            _draw_refracted_backdrop(p, self, canvas, w, h, inset=4)
             g = QLinearGradient(0, 0, 0, h)
-            g.setColorAt(0.0, QColor(255, 255, 255, 68))
-            g.setColorAt(0.24, QColor(255, 255, 255, 32))
-            g.setColorAt(1.0, QColor(18, 24, 42, 148))
+            g.setColorAt(0.0, QColor(255, 255, 255, 82))
+            g.setColorAt(0.18, QColor(255, 255, 255, 34))
+            g.setColorAt(0.65, QColor(20, 30, 52, 92))
+            g.setColorAt(1.0, QColor(14, 22, 42, 134))
             p.fillRect(self.rect(), g)
         elif gm == "frozen":
             g = QLinearGradient(0, 0, w, h)
@@ -1968,11 +2248,13 @@ class GlassCardFrame(QFrame):
             p.fillRect(self.rect(), QColor(24, 28, 42, 158))
         p.restore()
         if gm == "liquid":
+            p.setPen(QPen(QColor(135, 225, 255, 52), 2.4))
+            p.drawPath(path)
             rim = QLinearGradient(0, 0, w, h)
-            rim.setColorAt(0.0, QColor(255, 255, 255, 138))
-            rim.setColorAt(0.5, QColor(255, 255, 255, 48))
-            rim.setColorAt(1.0, QColor(180, 230, 255, 96))
-            p.setPen(QPen(QBrush(rim), 1.1))
+            rim.setColorAt(0.0, QColor(255, 255, 255, 185))
+            rim.setColorAt(0.45, QColor(180, 235, 255, 68))
+            rim.setColorAt(1.0, QColor(90, 232, 210, 128))
+            p.setPen(QPen(QBrush(rim), 1.3))
         elif gm == "frozen":
             p.setPen(QPen(QColor(210, 236, 255, 118), 1.1))
         else:
@@ -3610,11 +3892,210 @@ class XmbConsoleView(QWidget):
         p.end()
 
 
+
+class _V26UpgradeOverlay(QFrame):
+    def __init__(self, parent_canvas, win):
+        super().__init__(parent_canvas)
+        self.win = win
+        self.setGeometry(0, 0, win.W, win.H)
+        self._apps = list(win.state.get("apps", []))
+        self._idx = 0
+        self._done = False
+        self._running = False
+
+        lang = str(win.state.get("lang", "ru")).lower()
+        if lang not in ("ru", "uk", "en"):
+            lang = "ru"
+        self._t = {
+            "ru": {
+                "title": "Обновление до YuriUI 26.0",
+                "sub": "Обнаружены программы со старой структурой (4.x). Переустановить их в новый формат пакетов (Assests, Libs, runme.script, manifest.ini)?",
+                "btn_start": "Переустановить программы",
+                "btn_later": "Позже",
+                "btn_done": "Готово",
+                "status_wait": "Готово к обновлению: {n} прил.",
+                "status_work": "Обновление ({i}/{n}): {name}",
+                "status_done": "Все программы ({n}) обновлены под YuriUI 26.0!",
+            },
+            "uk": {
+                "title": "Оновлення до YuriUI 26.0",
+                "sub": "Виявлено програми зі старою структурою (4.x). Перевстановити їх у новий формат пакетів (Assests, Libs, runme.script, manifest.ini)?",
+                "btn_start": "Перевстановити програми",
+                "btn_later": "Пізніше",
+                "btn_done": "Готово",
+                "status_wait": "Готово до оновлення: {n} прогр.",
+                "status_work": "Оновлення ({i}/{n}): {name}",
+                "status_done": "Усі програми ({n}) оновлено під YuriUI 26.0!",
+            },
+            "en": {
+                "title": "Upgrade to YuriUI 26.0",
+                "sub": "Legacy apps from 4.x were detected. Reinstall them into the new package structure (Assests, Libs, runme.script, manifest.ini)?",
+                "btn_start": "Reinstall Apps",
+                "btn_later": "Later",
+                "btn_done": "Done",
+                "status_wait": "Ready to upgrade: {n} apps",
+                "status_work": "Upgrading ({i}/{n}): {name}",
+                "status_done": "All {n} apps upgraded for YuriUI 26.0!",
+            },
+        }[lang]
+
+        dark = win.state.get("dark_theme", False)
+        self.setStyleSheet("QFrame { background: rgba(8, 12, 22, 0.72); }")
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(20, 20, 20, 20)
+        outer.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        card = QFrame(self)
+        card_w = min(460, max(290, win.W - 40))
+        card.setFixedWidth(card_w)
+        card_bg = "rgba(22, 28, 44, 0.92)" if dark else "rgba(244, 247, 255, 0.94)"
+        fg = "#f3f6ff" if dark else "#151a28"
+        sub_fg = "rgba(220, 230, 255, 0.78)" if dark else "rgba(25, 32, 52, 0.78)"
+        border = "rgba(255, 255, 255, 0.24)" if dark else "rgba(255, 255, 255, 0.85)"
+        card.setStyleSheet(
+            f"QFrame {{ background: {card_bg}; border: 1.5px solid {border}; border-radius: 26px; color: {fg}; }}"
+            f"QLabel {{ background: transparent; border: none; color: {fg}; }}"
+        )
+
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(22, 22, 22, 20)
+        cl.setSpacing(12)
+
+        badge = QLabel("YURIUI 26.0 PACKAGE MIGRATION")
+        badge.setStyleSheet("font-size: 10px; font-weight: bold; color: #38e2c7; letter-spacing: 1px;")
+        cl.addWidget(badge)
+
+        title = QLabel(self._t["title"])
+        title.setFont(QFont("Sans", 18, QFont.Weight.Bold))
+        title.setWordWrap(True)
+        cl.addWidget(title)
+
+        sub = QLabel(self._t["sub"])
+        sub.setWordWrap(True)
+        sub.setStyleSheet(f"font-size: 12px; color: {sub_fg};")
+        cl.addWidget(sub)
+
+        from PyQt6.QtWidgets import QProgressBar, QPlainTextEdit
+        self.pbar = QProgressBar(card)
+        self.pbar.setRange(0, max(1, len(self._apps)))
+        self.pbar.setValue(0)
+        self.pbar.setFixedHeight(10)
+        self.pbar.setTextVisible(False)
+        self.pbar.setStyleSheet(
+            "QProgressBar { background: rgba(128,140,170,0.22); border-radius: 5px; border: none; }"
+            "QProgressBar::chunk { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #4c66f5, stop:1 #38e2c7); border-radius: 5px; }"
+        )
+        cl.addWidget(self.pbar)
+
+        self.status_lbl = QLabel(self._t["status_wait"].format(n=len(self._apps)))
+        self.status_lbl.setStyleSheet("font-size: 12px; font-weight: bold;")
+        cl.addWidget(self.status_lbl)
+
+        self.log_box = QPlainTextEdit(card)
+        self.log_box.setReadOnly(True)
+        self.log_box.setFixedHeight(115)
+        log_bg = "rgba(8, 12, 22, 0.52)" if dark else "rgba(255, 255, 255, 0.72)"
+        self.log_box.setStyleSheet(
+            f"QPlainTextEdit {{ background: {log_bg}; border: 1px solid rgba(140,155,190,0.25); "
+            f"border-radius: 14px; padding: 8px; font-size: 11px; color: {fg}; }}"
+        )
+        cl.addWidget(self.log_box)
+
+        btn_row = QHBoxLayout()
+        btn_row.setSpacing(10)
+        self.later_btn = QPushButton(self._t["btn_later"])
+        self.later_btn.setFixedHeight(40)
+        self.later_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.later_btn.setStyleSheet(
+            "QPushButton { background: rgba(130,145,175,0.22); border: 1px solid rgba(255,255,255,0.20); "
+            f"border-radius: 16px; padding: 0 16px; font-weight: bold; color: {fg}; }}"
+        )
+        self.later_btn.clicked.connect(self._close_overlay)
+
+        self.start_btn = QPushButton(self._t["btn_start"])
+        self.start_btn.setFixedHeight(40)
+        self.start_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.start_btn.setStyleSheet(
+            "QPushButton { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #4c66f5, stop:1 #38e2c7); "
+            "color: #ffffff; border: none; border-radius: 16px; padding: 0 18px; font-weight: bold; }"
+        )
+        self.start_btn.clicked.connect(self._on_action)
+
+        btn_row.addWidget(self.later_btn)
+        btn_row.addWidget(self.start_btn, 1)
+        cl.addLayout(btn_row)
+        outer.addWidget(card)
+
+    def _on_action(self):
+        if self._done:
+            self._close_overlay()
+            return
+        if self._running:
+            return
+        self._running = True
+        self.start_btn.setEnabled(False)
+        self.later_btn.setEnabled(False)
+        self._idx = 0
+        self._migrated = []
+        QTimer.singleShot(60, self._step_next)
+
+    def _step_next(self):
+        if self._idx >= len(self._apps):
+            self.win.state["apps"] = self._migrated
+            self.win.state["apps_arch_v26_migrated"] = True
+            self.win.state["last_yuriui_version"] = globals().get("YURIUI_VERSION", "26.0")
+            save_state(self.win.state)
+            self.win.refresh_apps_grid()
+            self.pbar.setValue(max(1, len(self._apps)))
+            self.status_lbl.setText(self._t["status_done"].format(n=len(self._apps)))
+            self._done = True
+            self._running = False
+            self.start_btn.setText(self._t["btn_done"])
+            self.start_btn.setEnabled(True)
+            self.later_btn.hide()
+            return
+
+        app = dict(self._apps[self._idx])
+        name = str(app.get("name", f"App {self._idx + 1}"))
+        self.status_lbl.setText(self._t["status_work"].format(i=self._idx + 1, n=len(self._apps), name=name))
+        try:
+            new_app, msg = self.win._migrate_single_app_to_v26(app)
+            self._migrated.append(new_app)
+            self.log_box.appendPlainText(f"[OK] {name}: {msg}")
+        except Exception as exc:
+            self._migrated.append(app)
+            self.log_box.appendPlainText(f"[WARN] {name}: {exc}")
+        self._idx += 1
+        self.pbar.setValue(self._idx)
+        QTimer.singleShot(35, self._step_next)
+
+    def _close_overlay(self):
+        self.hide()
+        self.deleteLater()
+
+
 class YuriUIWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.state = load_state()
         self.dpi_cfg = load_dpi_config()
+        self.setStyleSheet("""
+            QScrollBar:vertical { background: transparent; width: 6px; margin: 4px 1px; }
+            QScrollBar::handle:vertical { background: rgba(255,255,255,0.24); border-radius: 3px; min-height: 24px; }
+            QScrollBar::handle:vertical:hover { background: rgba(56,226,199,0.75); }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical, QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; height: 0px; }
+            QScrollBar:horizontal { background: transparent; height: 6px; margin: 1px 4px; }
+            QScrollBar::handle:horizontal { background: rgba(255,255,255,0.24); border-radius: 3px; min-width: 24px; }
+            QScrollBar::handle:horizontal:hover { background: rgba(56,226,199,0.75); }
+            QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal, QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: none; width: 0px; }
+            QLineEdit, QPlainTextEdit { background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.22); border-radius: 14px; padding: 6px 12px; color: #f8fafc; selection-background-color: #38e2c7; selection-color: #071514; }
+            QLineEdit:focus, QPlainTextEdit:focus { border: 1.5px solid rgba(56,226,199,0.85); background: rgba(255,255,255,0.14); }
+            QListWidget { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.16); border-radius: 16px; padding: 4px; outline: none; }
+            QListWidget::item { padding: 8px 12px; border-radius: 10px; }
+            QListWidget::item:selected { background: rgba(56,226,199,0.26); color: #ffffff; }
+            QComboBox { background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.24); border-radius: 12px; padding: 5px 12px; color: #f8fafc; }
+        """)
         self.setWindowTitle(f"YuriUI V{YURIUI_VERSION}")
         self.xmb_cli = any(a in sys.argv[1:] for a in ("--xmb", "--handheld"))
         self.pc_cli = any(a in sys.argv[1:] for a in ("--pc", "--desktop"))
@@ -3713,15 +4194,18 @@ class YuriUIWindow(QMainWindow):
         self._save_timer.setSingleShot(True)
         self._save_timer.timeout.connect(lambda: save_state(self.state))
 
-        self.wallet_view = QFrame(self.canvas)
+        self.wallet_view = LiquidGlassPanel(self.canvas, radius=0.0, tint_dark=(12, 16, 30, 156))
+        self.wallet_view.setObjectName("wallet_view")
         self.wallet_view.setGeometry(0, 0, self.W, self.H)
         self.wallet_view.hide()
 
-        self.store_view = QFrame(self.canvas)
+        self.store_view = LiquidGlassPanel(self.canvas, radius=0.0, tint_dark=(12, 16, 30, 156))
+        self.store_view.setObjectName("store_view")
         self.store_view.setGeometry(0, 0, self.W, self.H)
         self.store_view.hide()
 
-        self.settings_view = QFrame(self.canvas)
+        self.settings_view = LiquidGlassPanel(self.canvas, radius=0.0, tint_dark=(12, 16, 32, 178))
+        self.settings_view.setObjectName("settings_view")
         self.settings_view.setGeometry(0, 0, self.W, self.H)
         self.settings_view.hide()
 
@@ -3814,7 +4298,7 @@ class YuriUIWindow(QMainWindow):
 
         self.bat_lbl = BatteryHandle(self.open_cc, self.close_cc, lambda: self.cc_open, self.status_bar)
         self.bat_lbl.setFont(QFont("Sans", bat_pt, QFont.Weight.Bold))
-        self.bat_lbl.setStyleSheet("background: rgba(50,50,55,0.8); color: #ddd; padding: 3px 10px; border-radius: 7px;")
+        self.bat_lbl.setStyleSheet("background: rgba(255,255,255,0.14); color: #f8fafc; padding: 3px 12px; border-radius: 11px; border: 1px solid rgba(255,255,255,0.28); font-weight: 600;")
         sb_lay.addWidget(self.clock_lbl)
         sb_lay.addStretch()
         sb_lay.addWidget(self.bat_lbl)
@@ -3864,20 +4348,20 @@ class YuriUIWindow(QMainWindow):
         self.pc_win_title = QLabel("Window")
         self.pc_win_title.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.pc_win_title.setStyleSheet("color: #f1f5f9; font-size: 12px; font-weight: bold; background: transparent; border: none;")
-        self.pc_btn_home = QPushButton("_")
+        self.pc_btn_home = LiquidGlassButton("_", radius=11.0)
         self.pc_btn_home.setFixedSize(32, 26)
         self.pc_btn_home.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.pc_btn_home.setStyleSheet("QPushButton { background: rgba(255,255,255,0.08); color: #fff; border-radius: 5px; font-weight: bold; font-size: 11px; border: none; } QPushButton:hover { background: rgba(255,255,255,0.18); }")
+        self.pc_btn_home.setFont(QFont("Sans", 10, QFont.Weight.Bold))
         self.pc_btn_home.clicked.connect(lambda: self._pc_minimize_active())
-        self.pc_btn_recents = QPushButton("[]")
+        self.pc_btn_recents = LiquidGlassButton("[]", radius=11.0)
         self.pc_btn_recents.setFixedSize(32, 26)
         self.pc_btn_recents.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.pc_btn_recents.setStyleSheet("QPushButton { background: rgba(255,255,255,0.08); color: #fff; border-radius: 5px; font-weight: bold; font-size: 10px; border: none; } QPushButton:hover { background: rgba(255,255,255,0.18); }")
+        self.pc_btn_recents.setFont(QFont("Sans", 9, QFont.Weight.Bold))
         self.pc_btn_recents.clicked.connect(lambda: self._pc_toggle_maximize())
-        self.pc_btn_close = QPushButton("X")
+        self.pc_btn_close = LiquidGlassButton("X", radius=11.0, accent="danger")
         self.pc_btn_close.setFixedSize(34, 26)
         self.pc_btn_close.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.pc_btn_close.setStyleSheet("QPushButton { background: rgba(224,49,90,0.86); color: #fff; border-radius: 5px; font-weight: bold; font-size: 11px; border: none; } QPushButton:hover { background: #e11d48; }")
+        self.pc_btn_close.setFont(QFont("Sans", 10, QFont.Weight.Bold))
         self.pc_btn_close.clicked.connect(lambda: self._pc_close_active())
         pwb_lay.addWidget(self.pc_win_title, 1)
         pwb_lay.addWidget(self.pc_btn_home)
@@ -3890,12 +4374,8 @@ class YuriUIWindow(QMainWindow):
         self.pc_win_bar.hide()
 
         # Windows Bottom Taskbar (PC Mode, left-aligned)
-        self.win_taskbar = QFrame(self.canvas)
+        self.win_taskbar = LiquidGlassPanel(self.canvas, radius=0.0, tint_dark=(14, 20, 38, 118), top_only=True)
         self.win_taskbar.setGeometry(0, self.H - 46, self.W, 46)
-        self.win_taskbar.setStyleSheet(
-            "background: rgba(20, 24, 34, 0.92); "
-            "border-top: 1px solid rgba(255, 255, 255, 0.12);"
-        )
         wtb_lay = QHBoxLayout(self.win_taskbar)
         wtb_lay.setContentsMargins(10, 4, 12, 4)
         wtb_lay.setSpacing(6)
@@ -3913,19 +4393,19 @@ class YuriUIWindow(QMainWindow):
         wp.drawRoundedRect(11, 11, 8, 8, 1.5, 1.5)
         wp.end()
 
-        self.win_start_btn = QPushButton("")
+        self.win_start_btn = LiquidGlassButton("", radius=12.0)
         self.win_start_btn.setFixedSize(38, 36)
         self.win_start_btn.setIcon(QIcon(win_logo_pm))
         self.win_start_btn.setIconSize(QSize(20, 20))
         self.win_start_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.win_start_btn.setStyleSheet("QPushButton { background: rgba(255,255,255,0.06); border-radius: 6px; border: none; } QPushButton:hover { background: rgba(255,255,255,0.16); }")
+        pass
         self.win_start_btn.clicked.connect(self.toggle_win_start_menu)
         wtb_lay.addWidget(self.win_start_btn)
 
-        self.win_tb_search = QPushButton("Search")
-        self.win_tb_files = QPushButton("Explorer")
-        self.win_tb_browser = QPushButton("Browser")
-        self.win_tb_set = QPushButton("Settings")
+        self.win_tb_search = LiquidGlassButton("Search", radius=12.0)
+        self.win_tb_files = LiquidGlassButton("Explorer", radius=12.0)
+        self.win_tb_browser = LiquidGlassButton("Browser", radius=12.0)
+        self.win_tb_set = LiquidGlassButton("Settings", radius=12.0)
         for wb, act_fn in (
             (self.win_tb_search, lambda: (self.toggle_win_start_menu(), self.win_start_search.setFocus() if self.win_start_menu.isVisible() else None)),
             (self.win_tb_files, lambda: (self.win_start_menu.hide(), self._launch_app_by_key("files"))),
@@ -3934,7 +4414,7 @@ class YuriUIWindow(QMainWindow):
         ):
             wb.setFixedHeight(36)
             wb.setCursor(Qt.CursorShape.PointingHandCursor)
-            wb.setStyleSheet("QPushButton { background: rgba(255,255,255,0.06); color: #f1f5f9; border-radius: 6px; padding: 0 11px; font-weight: 600; font-size: 11px; border: none; } QPushButton:hover { background: rgba(255,255,255,0.15); }")
+            wb.setFont(QFont("Sans", 10, QFont.Weight.DemiBold))
             wb.clicked.connect(act_fn)
             wtb_lay.addWidget(wb)
 
@@ -3945,35 +4425,30 @@ class YuriUIWindow(QMainWindow):
         self.win_tb_apps_lay.setSpacing(5)
         wtb_lay.addWidget(self.win_tb_apps_host)
         wtb_lay.addStretch()
-        self.win_tray_cc = QPushButton("NET | VOL")
+        self.win_tray_cc = LiquidGlassButton("NET | VOL", radius=11.0)
         self.win_tray_cc.setFixedHeight(34)
         self.win_tray_cc.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.win_tray_cc.setStyleSheet("QPushButton { background: transparent; color: #e2e8f0; border-radius: 6px; padding: 0 10px; font-weight: 600; font-size: 10px; border: none; } QPushButton:hover { background: rgba(255,255,255,0.12); }")
+        self.win_tray_cc.setFont(QFont("Sans", 9, QFont.Weight.DemiBold))
         self.win_tray_cc.clicked.connect(lambda: self.close_cc() if self.cc_open else self.open_cc())
-        self.win_tray_clk = QPushButton("12:00")
+        self.win_tray_clk = LiquidGlassButton("12:00", radius=11.0)
         self.win_tray_clk.setFixedHeight(36)
         self.win_tray_clk.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.win_tray_clk.setStyleSheet("QPushButton { background: transparent; color: #f8fafc; border-radius: 6px; padding: 0 8px; font-weight: 600; font-size: 10px; border: none; } QPushButton:hover { background: rgba(255,255,255,0.12); }")
+        self.win_tray_clk.setFont(QFont("Sans", 9, QFont.Weight.DemiBold))
         self.win_tray_clk.clicked.connect(lambda: self.close_nc() if self.nc_open else self.open_nc())
         wtb_lay.addWidget(self.win_tray_cc)
         wtb_lay.addWidget(self.win_tray_clk)
         self.win_taskbar.hide()
 
         # Windows 11 Start Menu Popup
-        self.win_start_menu = QFrame(self.canvas)
+        self.win_start_menu = LiquidGlassPanel(self.canvas, radius=24.0, tint_dark=(16, 22, 40, 148))
         self.win_start_menu.setGeometry(max(16, (self.W - 560) // 2), max(16, self.H - 496), min(560, self.W - 32), 440)
-        self.win_start_menu.setStyleSheet(
-            "background: rgba(24, 28, 38, 0.96); "
-            "border-radius: 10px; "
-            "border: 1px solid rgba(255, 255, 255, 0.14);"
-        )
         wsm_lay = QVBoxLayout(self.win_start_menu)
         wsm_lay.setContentsMargins(20, 16, 20, 14)
         wsm_lay.setSpacing(12)
         self.win_start_search = QLineEdit()
         self.win_start_search.setFixedHeight(36)
         self.win_start_search.setPlaceholderText("Type here to search...")
-        self.win_start_search.setStyleSheet("background: rgba(12,15,24,0.92); color: #f8fafc; border-radius: 18px; padding: 0 14px; border: 1px solid rgba(255,255,255,0.14); font-size: 12px;")
+        self.win_start_search.setStyleSheet("background: rgba(255,255,255,0.10); color: #f8fafc; border-radius: 18px; padding: 0 16px; border: 1px solid rgba(255,255,255,0.26); font-size: 12px;")
         self.win_start_search.textChanged.connect(lambda _: self._populate_win_start_menu())
         wsm_lay.addWidget(self.win_start_search)
         self.win_start_hdr = QLabel("Pinned")
@@ -4113,6 +4588,10 @@ class YuriUIWindow(QMainWindow):
         QTimer.singleShot(900, self._check_anticheat_startup)
         self.refresh_apps_grid()
         self.refresh_wallet()
+
+        QTimer.singleShot(600, self._maybe_show_v26_upgrade_modal)
+
+        QTimer.singleShot(600, self._maybe_show_v26_upgrade_modal)
 
     def tr(self, key: str, **kwargs) -> str:
         lang = self.state.get("lang", "ru")
@@ -4400,11 +4879,11 @@ class YuriUIWindow(QMainWindow):
         top = QHBoxLayout()
         hdr = QLabel("YuriStore")
         hdr.setFont(QFont("Sans", 18, QFont.Weight.Bold))
-        refresh_btn = QPushButton("Обновить")
+        refresh_btn = LiquidGlassButton("Обновить", radius=18.0, accent="blue")
         self.store_refresh_btn = refresh_btn
         refresh_btn.setFixedHeight(38)
         refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        refresh_btn.setStyleSheet("background: #4c66f5; color: #fff; border-radius: 14px; padding: 0 14px; font-weight: bold;")
+        refresh_btn.setFont(QFont("Sans", 11, QFont.Weight.Bold))
         refresh_btn.clicked.connect(self.fetch_github_store)
         top.addWidget(hdr)
         top.addStretch()
@@ -4652,14 +5131,14 @@ class YuriUIWindow(QMainWindow):
         lay.addWidget(self.wallet_card_lbl, 0, Qt.AlignmentFlag.AlignCenter)
 
         nav = QHBoxLayout()
-        btn_prev = QPushButton("<")
-        btn_next = QPushButton(">")
+        btn_prev = LiquidGlassButton("<", radius=14.0)
+        btn_next = LiquidGlassButton(">", radius=14.0)
         self.skin_name_lbl = QLabel("Genshin Impact")
         self.skin_name_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.skin_name_lbl.setFont(QFont("Sans", 11, QFont.Weight.Bold))
         for b in (btn_prev, btn_next):
-            b.setFixedSize(36, 30)
-            b.setStyleSheet("background: rgba(255,255,255,0.22); border-radius: 10px; font-weight: bold;")
+            b.setFixedSize(38, 32)
+            b.setFont(QFont("Sans", 12, QFont.Weight.Bold))
         btn_prev.clicked.connect(lambda: self.switch_wallet_skin(-1))
         btn_next.clicked.connect(lambda: self.switch_wallet_skin(1))
         nav.addWidget(btn_prev)
@@ -4672,10 +5151,10 @@ class YuriUIWindow(QMainWindow):
         self.wallet_bal_lbl.setFont(QFont("Sans", 16, QFont.Weight.Bold))
         self.wallet_id_lbl = QLabel(f"ID: {self.state.get('wallet_id', '000 000')}")
         self.wallet_id_lbl.setStyleSheet("font-size: 11px; opacity: 0.8; background: transparent;")
-        self.wallet_copy_btn = QPushButton(self.tr("wal_copy"))
-        self.wallet_copy_btn.setFixedHeight(28)
+        self.wallet_copy_btn = LiquidGlassButton(self.tr("wal_copy"), radius=14.0)
+        self.wallet_copy_btn.setFixedHeight(30)
         self.wallet_copy_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.wallet_copy_btn.setStyleSheet("background: rgba(255,255,255,0.18); border-radius: 9px; padding: 0 10px; font-size: 11px; font-weight: bold;")
+        self.wallet_copy_btn.setFont(QFont("Sans", 10, QFont.Weight.Bold))
         self.wallet_copy_btn.clicked.connect(self.copy_wallet_id)
         bal_col = QVBoxLayout()
         bal_col.setSpacing(2)
@@ -4961,9 +5440,17 @@ class YuriUIWindow(QMainWindow):
         h_lay.setContentsMargins(0, 0, 0, 0)
         h_lay.setSpacing(12)
 
+        sh_row = QHBoxLayout()
+        self.set_home_back_btn = LiquidGlassButton("<", radius=18.0)
+        self.set_home_back_btn.setFixedSize(40, 36)
+        self.set_home_back_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.set_home_back_btn.setFont(QFont("Sans", 13, QFont.Weight.Bold))
+        self.set_home_back_btn.clicked.connect(lambda: self.animate_to_view("home", self.set_home_back_btn))
         self.set_home_hdr = QLabel("Настройки")
         self.set_home_hdr.setFont(QFont("Sans", 22, QFont.Weight.Bold))
-        h_lay.addWidget(self.set_home_hdr)
+        sh_row.addWidget(self.set_home_back_btn)
+        sh_row.addWidget(self.set_home_hdr, 1)
+        h_lay.addLayout(sh_row)
         h_lay.addSpacing(4)
 
         self.set_menu_btns = []
@@ -4983,8 +5470,9 @@ class YuriUIWindow(QMainWindow):
             row_btn.setFixedHeight(58)
             row_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             row_btn.setStyleSheet(
-                "text-align: left; padding: 0 18px; font-size: 15px; font-weight: bold;"
-                "background: rgba(255,255,255,0.16); border-radius: 18px;"
+                "QPushButton { text-align: left; padding: 0 18px; font-size: 15px; font-weight: 600;"
+                "background: rgba(255,255,255,0.12); border-radius: 20px; border: 1px solid rgba(255,255,255,0.22); }"
+                "QPushButton:hover { background: rgba(255,255,255,0.20); border: 1px solid rgba(56,226,199,0.65); }"
             )
             row_btn.clicked.connect(lambda _, i=idx: self._open_settings_page(i))
             h_lay.addWidget(row_btn)
@@ -5275,7 +5763,7 @@ class YuriUIWindow(QMainWindow):
         self.ota_back_btn = QPushButton("<")
         self.ota_back_btn.setFixedHeight(34)
         self.ota_back_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.ota_back_btn.setStyleSheet("background: rgba(255,255,255,0.16); border-radius: 17px; padding: 0 14px; font-weight: bold;")
+        self.ota_back_btn.setStyleSheet("QPushButton { background: rgba(255,255,255,0.14); color: #f8fafc; border-radius: 17px; padding: 0 16px; font-weight: 600; border: 1px solid rgba(255,255,255,0.28); } QPushButton:hover { background: rgba(255,255,255,0.24); border: 1px solid rgba(56,226,199,0.65); }")
         self.ota_back_btn.clicked.connect(lambda: self._open_settings_page(1))
         self.ota_hdr_lbl = QLabel("YuriUI Updates")
         self.ota_hdr_lbl.setFont(QFont("Sans", 18, QFont.Weight.Bold))
@@ -7793,7 +8281,8 @@ class YuriUIWindow(QMainWindow):
         fg = "#f3f6ff" if dark else "#1b1c20"
         panel_bg = "#141824" if dark else "#dfe4ef"
         for panel in (self.wallet_view, self.store_view, self.settings_view):
-            panel.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 16px; }} QLabel {{ background: transparent; color: {fg}; }}")
+            panel.setStyleSheet(f"QLabel {{ background: transparent; color: {fg}; }}")
+            panel.update()
         for av in [self.app_view] + list(self.app_views.values()):
             av.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 16px; }} QLabel {{ background: transparent; color: {fg}; }}")
         self.clock_lbl.setStyleSheet(f"color: {fg}; background: transparent;")
@@ -7859,39 +8348,291 @@ class YuriUIWindow(QMainWindow):
                 rl.addWidget(a_lbl)
                 self.wal_hist_lay.addWidget(row_f)
 
+    @staticmethod
+    def _parse_ypkg_manifest(text: str) -> dict:
+        data = {}
+        for raw_line in text.splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or line.startswith(";"):
+                continue
+            sep = ":" if ":" in line else ("=" if "=" in line else None)
+            if not sep:
+                continue
+            k, v = line.split(sep, 1)
+            data[k.strip().lower()] = v.strip().strip('"').strip("'")
+        return data
+
+    @staticmethod
+    def _ver_tuple(ver_str: str) -> tuple:
+        parts = []
+        for token in re.findall(r"\d+", str(ver_str)):
+            parts.append(int(token))
+        return tuple(parts) if parts else (0,)
+
+    def _current_device_tag(self) -> str:
+        if getattr(self, "pc_mode", False):
+            return "pc"
+        if getattr(self, "tablet_mode", False):
+            return "tablet"
+        if getattr(self, "xmb_mode", False):
+            return "handheld"
+        return "mobile"
+
+
+    def _needs_v26_app_migration(self) -> bool:
+        if self.state.get("apps_arch_v26_migrated"):
+            return False
+        apps = self.state.get("apps", [])
+        if not apps:
+            return False
+        for a in apps:
+            p = str(a.get("pkg_dir", "") or "")
+            if not p or not Path(p).is_dir():
+                return True
+        return False
+
+    def _maybe_show_v26_upgrade_modal(self):
+        if getattr(self, "_v26_modal_shown", False):
+            return
+        if not self._needs_v26_app_migration():
+            self.state["apps_arch_v26_migrated"] = True
+            self.state["last_yuriui_version"] = globals().get("YURIUI_VERSION", "26.0")
+            save_state(self.state)
+            return
+        self._v26_modal_shown = True
+        ov = _V26UpgradeOverlay(self.canvas, self)
+        ov.show()
+        ov.raise_()
+
+    def _migrate_single_app_to_v26(self, app: dict) -> tuple:
+        app = dict(app)
+        name = str(app.get("name", "App"))
+        key = str(app.get("key", ""))
+        cur_ver = str(globals().get("YURIUI_VERSION", "26.0"))
+
+        sys_match = None
+        for sa in BASE_SYSTEM_APPS:
+            if (key and sa.get("key") == key) or sa.get("name") == name:
+                sys_match = sa
+                break
+            titles = sa.get("titles", {})
+            if isinstance(titles, dict) and name in titles.values():
+                sys_match = sa
+                break
+
+        if sys_match is not None:
+            app["key"] = sys_match.get("key", key)
+            app["pkg_dir"] = sys_match.get("pkg_dir", "")
+            app["assets_dir"] = sys_match.get("assets_dir", "")
+            app["libs_dir"] = sys_match.get("libs_dir", "")
+            app["version"] = cur_ver
+            if "code" in sys_match:
+                app["type"] = "qt6"
+                app["html"] = sys_match["code"]
+            elif "html" in sys_match:
+                app["type"] = "html"
+                app["html"] = sys_match["html"]
+            ic_val = str(sys_match.get("icon", "") or "")
+            ic_path = str(sys_match.get("icon_path", "") or "")
+            if ic_path and Path(ic_path).is_file():
+                app["icon"] = ic_path
+            elif ic_val:
+                if ic_val.lstrip().startswith("<svg"):
+                    ICONS_DIR.mkdir(parents=True, exist_ok=True)
+                    out_ic = ICONS_DIR / f"sys_{app['key']}.svg"
+                    out_ic.write_text(ic_val, encoding="utf-8")
+                    app["icon"] = str(out_ic)
+                elif Path(ic_val).is_file():
+                    app["icon"] = ic_val
+            return app, f"system_apps/{app['key']}"
+
+        app_id = str(app.get("id") or f"app_{int(time.time() * 1000)}")
+        pkg_root = BASE_DIR / "installed_apps" / app_id
+        pkg_root.mkdir(parents=True, exist_ok=True)
+        (pkg_root / "Assests").mkdir(exist_ok=True)
+        (pkg_root / "Libs").mkdir(exist_ok=True)
+        if not (pkg_root / "Libs" / "__init__.py").exists():
+            (pkg_root / "Libs" / "__init__.py").write_text("# App libs\n", encoding="utf-8")
+
+        store_dir = BASE_DIR / "store_apps"
+        matched_ypkg = None
+        if store_dir.is_dir():
+            slug = re.sub(r"[^a-z0-9]+", "", name.lower())
+            for cand in sorted(store_dir.glob("*.ypkg")):
+                if re.sub(r"[^a-z0-9]+", "", cand.stem.lower()) == slug:
+                    matched_ypkg = cand
+                    break
+                try:
+                    with zipfile.ZipFile(cand, "r") as zf:
+                        if "name.txt" in zf.namelist():
+                            zname = zf.read("name.txt").decode("utf-8", errors="replace").strip()
+                            if zname == name:
+                                matched_ypkg = cand
+                                break
+                except Exception:
+                    pass
+
+        if matched_ypkg is not None:
+            with zipfile.ZipFile(matched_ypkg, "r") as zf:
+                names = zf.namelist()
+                for member in names:
+                    if member.endswith("/"):
+                        (pkg_root / member).mkdir(parents=True, exist_ok=True)
+                        continue
+                    rel = Path(member)
+                    if rel.is_absolute() or ".." in rel.parts:
+                        continue
+                    dest = pkg_root / rel
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(zf.read(member))
+                if "runme.script" in names:
+                    code_txt = zf.read("runme.script").decode("utf-8", errors="replace")
+                    low = code_txt.lstrip().lower()
+                    is_html = low.startswith("<!doctype") or low.startswith("<html") or (
+                        low.startswith("<") and "class YuriApp" not in code_txt
+                    )
+                    app["type"] = "html" if is_html else "qt6"
+                    app["html"] = code_txt
+                if "manifest.ini" in names:
+                    man = self._parse_ypkg_manifest(zf.read("manifest.ini").decode("utf-8", errors="replace"))
+                    app["version"] = man.get("ver_of_app", app.get("version", "1.0"))
+                    app["supported_devices"] = man.get("supported_devices", "tablet, pc, mobile, handheld")
+                    app["supported_yuriui_versions"] = man.get("supported_yuriui_versioms", f"{cur_ver} ~ {cur_ver}")
+            for ic_cand in ("Assests/icon.png", "Assests/icon.svg", "Assests/game_icon.svg", "icon.png", "icon.svg", "game_icon.svg"):
+                ic_f = pkg_root / ic_cand
+                if ic_f.is_file():
+                    ICONS_DIR.mkdir(parents=True, exist_ok=True)
+                    out_ic = ICONS_DIR / f"{app_id}{ic_f.suffix}"
+                    shutil.copy2(ic_f, out_ic)
+                    app["icon"] = str(out_ic)
+                    break
+            app["pkg_dir"] = str(pkg_root)
+            app["assets_dir"] = str(pkg_root / "Assests")
+            app["libs_dir"] = str(pkg_root / "Libs")
+            return app, f"store_apps/{matched_ypkg.name}"
+
+        (pkg_root / "name.txt").write_text(name + "\n", encoding="utf-8")
+        (pkg_root / "runme.script").write_text(str(app.get("html", "")), encoding="utf-8")
+        ver_app = str(app.get("version") or "1.0")
+        man_txt = (
+            'supported_devices : "tablet, pc, mobile, handheld"\n'
+            f"ver_of_app : {ver_app}\n"
+            f"supported_yuriui_versioms : {cur_ver} ~ {cur_ver}\n"
+        )
+        (pkg_root / "manifest.ini").write_text(man_txt, encoding="utf-8")
+        ic = str(app.get("icon", "") or "")
+        if ic and Path(ic).is_file():
+            shutil.copy2(ic, pkg_root / "Assests" / f"icon{Path(ic).suffix}")
+        elif ic.lstrip().startswith("<svg"):
+            (pkg_root / "Assests" / "icon.svg").write_text(ic, encoding="utf-8")
+
+        app["pkg_dir"] = str(pkg_root)
+        app["assets_dir"] = str(pkg_root / "Assests")
+        app["libs_dir"] = str(pkg_root / "Libs")
+        app["version"] = ver_app
+        app["supported_devices"] = "tablet, pc, mobile, handheld"
+        app["supported_yuriui_versions"] = f"{cur_ver} ~ {cur_ver}"
+        return app, f"installed_apps/{app_id}"
+
     def _install_ypkg_file(self, path: str, fallback_name=""):
         try:
             with zipfile.ZipFile(path, "r") as zf:
                 names = zf.namelist()
+                manifest = {}
+                if "manifest.ini" in names:
+                    man_txt = zf.read("manifest.ini").decode("utf-8", errors="replace")
+                    manifest = self._parse_ypkg_manifest(man_txt)
+
+                cur_ver = self._ver_tuple(globals().get("YURIUI_VERSION", "26.0"))
+                ver_range = manifest.get("supported_yuriui_versioms", manifest.get("supported_yuriui_versions", ""))
+                if ver_range and "~" in ver_range:
+                    min_s, max_s = [x.strip() for x in ver_range.split("~", 1)]
+                    if min_s and cur_ver < self._ver_tuple(min_s):
+                        self.show_toast("YuriStore", f"Requires YuriUI {min_s}+ (current {YURIUI_VERSION})")
+                        return
+
                 code = ""
                 app_type = "html"
-                for cand in ("app.py", "code.ycide", "index.html", "game.html"):
-                    if cand in names:
-                        code = zf.read(cand).decode("utf-8", errors="replace")
-                        app_type = "qt6" if cand == "app.py" else "html"
-                        break
+                if "runme.script" in names:
+                    code = zf.read("runme.script").decode("utf-8", errors="replace")
+                    low = code.lstrip().lower()
+                    is_html = low.startswith("<!doctype") or low.startswith("<html") or (
+                        low.startswith("<") and "class YuriApp" not in code
+                    )
+                    app_type = "html" if is_html else "qt6"
+                else:
+                    for cand in ("app.py", "code.ycide", "index.html", "game.html"):
+                        if cand in names:
+                            code = zf.read(cand).decode("utf-8", errors="replace")
+                            app_type = "qt6" if cand == "app.py" else "html"
+                            break
+
                 if not code.strip():
                     self.show_toast("YuriStore", self.tr("store_no_code"))
                     return
+
                 app_name = fallback_name or Path(path).stem
                 if "name.txt" in names:
                     app_name = zf.read("name.txt").decode("utf-8", errors="replace").strip() or app_name
+
                 app_id = f"app_{int(time.time() * 1000)}_{len(self.state['apps'])}"
+                pkg_root = BASE_DIR / "installed_apps" / app_id
+                pkg_root.mkdir(parents=True, exist_ok=True)
+                (pkg_root / "Assests").mkdir(exist_ok=True)
+                (pkg_root / "Libs").mkdir(exist_ok=True)
+
+                for member in names:
+                    if member.endswith("/"):
+                        (pkg_root / member).mkdir(parents=True, exist_ok=True)
+                        continue
+                    rel = Path(member)
+                    if rel.is_absolute() or ".." in rel.parts:
+                        continue
+                    dest = pkg_root / rel
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(zf.read(member))
+
                 icon_path = ""
-                for ic in ("icon.png", "icon.svg", "game_icon.svg"):
+                icon_candidates = [
+                    "Assests/icon.png",
+                    "Assests/icon.svg",
+                    "Assests/game_icon.svg",
+                    "icon.png",
+                    "icon.svg",
+                    "game_icon.svg",
+                ]
+                for n in names:
+                    if n.startswith("Assests/") and n.lower().endswith((".png", ".svg", ".jpg", ".webp")) and n not in icon_candidates:
+                        icon_candidates.append(n)
+                for ic in icon_candidates:
                     if ic in names:
                         out_ic = ICONS_DIR / f"{app_id}{Path(ic).suffix}"
                         out_ic.write_bytes(zf.read(ic))
                         icon_path = str(out_ic)
                         break
+
+                app_ver = manifest.get("ver_of_app", manifest.get("ver", getattr(self, "_pending_pkg_version", "")))
+                sup_devs = manifest.get("supported_devices", "tablet, pc, mobile, handheld")
+
             self.state["apps"] = [a for a in self.state["apps"] if a["name"] != app_name]
-            self.state["apps"].append({"id": app_id, "name": app_name, "icon": icon_path, "type": app_type, "html": code, "version": getattr(self, "_pending_pkg_version", "")})
+            self.state["apps"].append({
+                "id": app_id,
+                "name": app_name,
+                "icon": icon_path,
+                "type": app_type,
+                "html": code,
+                "version": app_ver,
+                "pkg_dir": str(pkg_root),
+                "assets_dir": str(pkg_root / "Assests"),
+                "libs_dir": str(pkg_root / "Libs"),
+                "supported_devices": sup_devs,
+                "supported_yuriui_versions": ver_range,
+            })
             save_state(self.state)
             self.refresh_apps_grid()
             self.show_toast("YuriStore", self.tr("store_installed_toast", name=app_name))
         except Exception as exc:
             self.show_toast("YuriStore", self.tr("store_err_toast", err=exc))
-
     def _update_page_dots(self, cur_idx: int, total_pages: int):
         while self.page_dots_lay.count():
             it = self.page_dots_lay.takeAt(0)
@@ -8058,13 +8799,35 @@ class YuriUIWindow(QMainWindow):
 
         code_txt = app_info.get("html", "")
         is_qt6 = app_info.get("type") == "qt6" or "class YuriApp" in code_txt
+        pkg_dir_str = str(app_info.get("pkg_dir", "") or "")
+        if not pkg_dir_str and app_info.get("key"):
+            cand_sys = BASE_DIR / "system_apps" / str(app_info["key"])
+            if cand_sys.is_dir():
+                pkg_dir_str = str(cand_sys)
+        assets_dir_str = str(app_info.get("assets_dir") or (Path(pkg_dir_str) / "Assests" if pkg_dir_str else ""))
+        libs_dir_str = str(app_info.get("libs_dir") or (Path(pkg_dir_str) / "Libs" if pkg_dir_str else ""))
+
         if is_qt6:
-            ns = {"__file__": str(BASE_DIR / "main.py")}
+            runme_file = (Path(pkg_dir_str) / "runme.script") if pkg_dir_str else (BASE_DIR / "main.py")
+            if libs_dir_str and Path(libs_dir_str).is_dir() and libs_dir_str not in sys.path:
+                sys.path.insert(0, libs_dir_str)
+            ns = {
+                "__file__": str(runme_file if runme_file.is_file() else (BASE_DIR / "main.py")),
+                "APP_DIR": pkg_dir_str,
+                "ASSETS_DIR": assets_dir_str,
+                "LIBS_DIR": libs_dir_str,
+            }
             try:
                 exec(compile(code_txt, app_info["name"], "exec"), ns)
                 cls = ns.get("YuriApp")
                 if cls:
-                    nw = cls(YuriNativeAPI(self), container)
+                    api_obj = YuriNativeAPI(self)
+                    api_obj.app_dir = pkg_dir_str
+                    api_obj.assets_dir = assets_dir_str
+                    api_obj.libs_dir = libs_dir_str
+                    api_obj.get_assets_dir = lambda _d=assets_dir_str: _d
+                    api_obj.get_libs_dir = lambda _d=libs_dir_str: _d
+                    nw = cls(api_obj, container)
                     container._yuri_native_widget = nw
                     c_lay.addWidget(nw)
                     self.app_views[vkey] = container
@@ -8101,7 +8864,10 @@ class YuriUIWindow(QMainWindow):
         )
         inject = f"<script>{mode_js}{BRIDGE_PRELOAD_JS}</script>"
         html = code_txt.replace("<head>", "<head>" + inject, 1) if "<head>" in code_txt else (inject + code_txt)
-        wv.setHtml(html)
+        if pkg_dir_str and Path(pkg_dir_str).is_dir():
+            wv.setHtml(html, QUrl.fromLocalFile(str(Path(pkg_dir_str).resolve()) + "/"))
+        else:
+            wv.setHtml(html)
         self.app_views[vkey] = container
         self.app_meta[vkey] = {"info": app_info, "btn": source_widget}
         self.animate_to_view(vkey, source_widget, app_id=aid)

@@ -1,0 +1,402 @@
+import shutil
+from pathlib import Path
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QFont, QPixmap
+from PyQt6.QtWidgets import (
+    QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit,
+    QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
+)
+
+T_FILES = {
+    "ru": {
+        "up": "<",
+        "new_dir": "+ Папка",
+        "new_file": "+ Файл",
+        "save": "Сохранить",
+        "back": "< Назад",
+        "dir_q": "Имя папки...",
+        "file_q": "Имя файла...",
+        "saved": "Сохранено в YFS!",
+        "moved_mus": "Перенесено в YFS/Music",
+        "empty": "Папка пуста",
+        "err": "Ошибка: ",
+        "to_mus": "-> Music",
+        "welcome": "Добро пожаловать в YFS (Yuri File System)!\nСкачанные в Браузере файлы попадают в YFS/Downloads.\nМузыка играет треки из YFS/Music.",
+    },
+    "uk": {
+        "up": "<",
+        "new_dir": "+ Папка",
+        "new_file": "+ Файл",
+        "save": "Зберегти",
+        "back": "< Назад",
+        "dir_q": "Назва папки...",
+        "file_q": "Назва файлу...",
+        "saved": "Збережено у YFS!",
+        "moved_mus": "Перенесено у YFS/Music",
+        "empty": "Папка порожня",
+        "err": "Помилка: ",
+        "to_mus": "-> Music",
+        "welcome": "Ласкаво просимо до YFS (Yuri File System)!\nЗавантажені в Браузері файли потрапляють у YFS/Downloads.\nМузика грає треки з YFS/Music.",
+    },
+    "en": {
+        "up": "<",
+        "new_dir": "+ Folder",
+        "new_file": "+ File",
+        "save": "Save",
+        "back": "< Back",
+        "dir_q": "Folder name...",
+        "file_q": "File name...",
+        "saved": "Saved to YFS!",
+        "moved_mus": "Moved to YFS/Music",
+        "empty": "Folder is empty",
+        "err": "Error: ",
+        "to_mus": "-> Music",
+        "welcome": "Welcome to YFS (Yuri File System)!\nBrowser downloads go to YFS/Downloads.\nMusic plays tracks from YFS/Music.",
+    },
+}
+
+
+class YuriApp(QWidget):
+    def __init__(self, yuri_api, parent=None):
+        super().__init__(parent)
+        self.api = yuri_api
+        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"
+        self.t = T_FILES.get(lang, T_FILES["ru"])
+
+        if hasattr(yuri_api, "get_yfs_dir"):
+            self.yfs_root = Path(yuri_api.get_yfs_dir()).resolve()
+        else:
+            dd = Path(yuri_api.get_data_dir()) if hasattr(yuri_api, "get_data_dir") else (Path.cwd() / "yuriui_data")
+            self.yfs_root = (dd / "YFS").resolve()
+        self._init_yfs()
+        self.cur_dir = self.yfs_root
+        self.editing_file = None
+
+        root_lay = QVBoxLayout(self)
+        root_lay.setContentsMargins(12, 8, 12, 10)
+        self.stack = QStackedWidget()
+        self.stack.setStyleSheet("background: transparent;")
+        root_lay.addWidget(self.stack, 1)
+
+        # Page 0: Remixed Glass Card Explorer
+        p0 = QWidget()
+        p0.setStyleSheet("background: transparent;")
+        lay = QVBoxLayout(p0)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
+
+        # Path bar + Up button
+        top = QHBoxLayout()
+        btn_up = QPushButton(self.t["up"])
+        btn_up.setFixedSize(34, 34)
+        btn_up.setStyleSheet("background:#4c66f5;color:#fff;border-radius:11px;font-weight:bold;")
+        btn_up.clicked.connect(self.go_up)
+        self.path_lbl = QLabel("YFS:/")
+        self.path_lbl.setFont(QFont("Monospace", 11, QFont.Weight.Bold))
+        self.path_lbl.setStyleSheet("color:#38e2c7;background:rgba(255,255,255,0.08);border-radius:10px;padding:0 10px;")
+        self.path_lbl.setFixedHeight(34)
+        top.addWidget(btn_up)
+        top.addWidget(self.path_lbl, 1)
+        lay.addLayout(top)
+
+        # Quick YFS navigation chips
+        chips = QHBoxLayout()
+        chips.setSpacing(5)
+        for label, sub in (("/", ""), ("Docs", "Documents"), ("Down", "Downloads"), ("Music", "Music"), ("Pics", "Pictures")):
+            cb = QPushButton(label)
+            cb.setFixedHeight(28)
+            cb.setStyleSheet("background:rgba(255,255,255,0.14);color:#e2e8f0;border-radius:10px;padding:0 8px;font-size:11px;font-weight:bold;")
+            cb.clicked.connect(lambda _, s=sub: self.jump_to(s))
+            chips.addWidget(cb, 1)
+        lay.addLayout(chips)
+
+        # Action bar
+        bar = QHBoxLayout()
+        b_nd = QPushButton(self.t["new_dir"])
+        b_nf = QPushButton(self.t["new_file"])
+        b_rf = QPushButton("R")
+        for b, bg in ((b_nd, "rgba(255,255,255,0.16)"), (b_nf, "#18bfa5"), (b_rf, "rgba(255,255,255,0.16)")):
+            b.setFixedHeight(30)
+            fg = "#071514" if bg == "#18bfa5" else "#fff"
+            b.setStyleSheet(f"background:{bg};color:{fg};border-radius:10px;padding:0 10px;font-weight:bold;font-size:11px;")
+        b_nd.clicked.connect(self.mk_dir)
+        b_nf.clicked.connect(self.mk_file)
+        b_rf.clicked.connect(self.refresh)
+        self.cnt_lbl = QLabel("")
+        self.cnt_lbl.setStyleSheet("font-size:11px;opacity:0.7;")
+        bar.addWidget(b_nd)
+        bar.addWidget(b_nf)
+        bar.addStretch()
+        bar.addWidget(self.cnt_lbl)
+        bar.addWidget(b_rf)
+        lay.addLayout(bar)
+
+        # Inline create input bar
+        self.inline_row = QWidget()
+        ir_lay = QHBoxLayout(self.inline_row)
+        ir_lay.setContentsMargins(0, 0, 0, 0)
+        ir_lay.setSpacing(6)
+        self.inline_in = QLineEdit()
+        self.inline_in.setFixedHeight(32)
+        self.inline_in.setStyleSheet("background:rgba(255,255,255,0.14);color:#fff;border-radius:10px;padding:0 10px;")
+        self.inline_in.returnPressed.connect(self._confirm_inline)
+        b_ir_ok = QPushButton("OK")
+        b_ir_no = QPushButton("x")
+        b_ir_ok.setFixedSize(44, 32)
+        b_ir_no.setFixedSize(32, 32)
+        b_ir_ok.setStyleSheet("background:#18bfa5;color:#071514;border-radius:10px;font-weight:bold;")
+        b_ir_no.setStyleSheet("background:rgba(255,255,255,0.16);color:#fff;border-radius:10px;font-weight:bold;")
+        b_ir_ok.clicked.connect(self._confirm_inline)
+        b_ir_no.clicked.connect(lambda: self.inline_row.hide())
+        ir_lay.addWidget(self.inline_in, 1)
+        ir_lay.addWidget(b_ir_ok)
+        ir_lay.addWidget(b_ir_no)
+        self.inline_row.hide()
+        self._inline_mode = ""
+        lay.addWidget(self.inline_row)
+
+        # Glass Cards ScrollArea
+        sc = QScrollArea()
+        sc.setWidgetResizable(True)
+        sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        sc.setFrameShape(QFrame.Shape.NoFrame)
+        sc.setStyleSheet("QScrollArea { background: transparent; border: none; }")
+        sc.viewport().setAutoFillBackground(False)
+        sc.viewport().setStyleSheet("background: transparent;")
+        host = QWidget()
+        host.setAutoFillBackground(False)
+        host.setStyleSheet("background: transparent;")
+        self.cards_lay = QVBoxLayout(host)
+        self.cards_lay.setContentsMargins(0, 2, 0, 2)
+        self.cards_lay.setSpacing(7)
+        self.cards_lay.setAlignment(Qt.AlignmentFlag.AlignTop)
+        sc.setWidget(host)
+        lay.addWidget(sc, 1)
+        self.stack.addWidget(p0)
+
+        # Page 1: Viewer / Editor
+        p1 = QWidget()
+        p1.setStyleSheet("background: transparent;")
+        e_lay = QVBoxLayout(p1)
+        e_lay.setContentsMargins(0, 0, 0, 0)
+        e_lay.setSpacing(8)
+        etop = QHBoxLayout()
+        b_back = QPushButton(self.t["back"])
+        b_back.setFixedHeight(34)
+        b_back.setStyleSheet("background:rgba(255,255,255,0.16);color:#fff;border-radius:10px;padding:0 12px;font-weight:bold;")
+        b_back.clicked.connect(lambda: self.stack.setCurrentIndex(0))
+        self.edit_lbl = QLabel("")
+        self.edit_lbl.setFont(QFont("Monospace", 11, QFont.Weight.Bold))
+        self.b_save = QPushButton(self.t["save"])
+        self.b_save.setFixedHeight(34)
+        self.b_save.setStyleSheet("background:#18bfa5;color:#071514;border-radius:10px;padding:0 12px;font-weight:bold;")
+        self.b_save.clicked.connect(self.save_file)
+        etop.addWidget(b_back)
+        etop.addWidget(self.edit_lbl, 1)
+        etop.addWidget(self.b_save)
+        e_lay.addLayout(etop)
+
+        self.editor = QPlainTextEdit()
+        self.editor.setStyleSheet("background:rgba(16,20,32,0.85);border-radius:14px;padding:10px;color:#fff;")
+        self.img_prev = QLabel()
+        self.img_prev.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        e_lay.addWidget(self.editor, 1)
+        e_lay.addWidget(self.img_prev, 1)
+        self.stack.addWidget(p1)
+
+        self.refresh()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.refresh()
+
+    def _init_yfs(self):
+        self.yfs_root.mkdir(parents=True, exist_ok=True)
+        for sub in ("Documents", "Downloads", "Music", "Pictures", "System"):
+            (self.yfs_root / sub).mkdir(exist_ok=True)
+        readme = self.yfs_root / "Readme.txt"
+        if not readme.exists():
+            readme.write_text(self.t["welcome"], encoding="utf-8")
+
+    def _virt_path(self, p: Path) -> str:
+        try:
+            rel = p.resolve().relative_to(self.yfs_root)
+            s = "/" + str(rel).replace("\\", "/")
+            return "/" if s == "/." else s
+        except Exception:
+            return "/"
+
+    def jump_to(self, sub: str):
+        self.cur_dir = (self.yfs_root / sub).resolve() if sub else self.yfs_root
+        self.cur_dir.mkdir(parents=True, exist_ok=True)
+        self.refresh()
+
+    def _badge_info(self, p: Path):
+        if p.is_dir():
+            return "DIR", "#18bfa5", "#071514"
+        s = p.suffix.lower()
+        if s in (".mp3", ".wav", ".ogg", ".flac", ".m4a"):
+            return "AUD", "#4c66f5", "#ffffff"
+        if s in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+            return "IMG", "#a855f7", "#ffffff"
+        return "TXT", "rgba(255,255,255,0.22)", "#ffffff"
+
+    def refresh(self):
+        self.path_lbl.setText("YFS:" + self._virt_path(self.cur_dir))
+        while self.cards_lay.count():
+            it = self.cards_lay.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        try:
+            entries = sorted(self.cur_dir.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
+        except Exception as exc:
+            err = QLabel(self.t["err"] + str(exc))
+            self.cards_lay.addWidget(err)
+            return
+
+        self.cnt_lbl.setText(str(len(entries)))
+        if not entries:
+            em = QLabel(self.t["empty"])
+            em.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            em.setStyleSheet("opacity:0.65;padding:30px 0;")
+            self.cards_lay.addWidget(em)
+            return
+
+        aud_exts = {".mp3", ".wav", ".ogg", ".flac", ".m4a"}
+        in_music = (self.cur_dir.resolve() == (self.yfs_root / "Music").resolve())
+        for p in entries:
+            card = QFrame()
+            card.setStyleSheet("background:rgba(24,29,46,0.78);border-radius:14px;border:1px solid rgba(255,255,255,0.14);")
+            cl = QHBoxLayout(card)
+            cl.setContentsMargins(10, 8, 10, 8)
+            cl.setSpacing(8)
+
+            btxt, bbg, bfg = self._badge_info(p)
+            badge = QLabel(btxt)
+            badge.setFixedSize(36, 28)
+            badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            badge.setStyleSheet(f"background:{bbg};color:{bfg};border-radius:8px;font-size:10px;font-weight:bold;border:none;")
+
+            info = QVBoxLayout()
+            info.setSpacing(1)
+            name_btn = QPushButton(p.name)
+            name_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            name_btn.setStyleSheet("text-align:left;background:transparent;color:#f3f6ff;font-size:12px;font-weight:bold;border:none;padding:0;")
+            name_btn.clicked.connect(lambda _, path=p: self.open_path(path))
+            info.addWidget(name_btn)
+            if not p.is_dir():
+                sz = p.stat().st_size
+                sz_s = f"{sz} B" if sz < 1024 else f"{sz // 1024} KB"
+                sub_l = QLabel(sz_s)
+                sub_l.setStyleSheet("font-size:10px;color:#9aa8cc;background:transparent;border:none;")
+                info.addWidget(sub_l)
+
+            cl.addWidget(badge)
+            cl.addLayout(info, 1)
+
+            if not p.is_dir() and p.suffix.lower() in aud_exts and not in_music:
+                bm = QPushButton(self.t["to_mus"])
+                bm.setFixedHeight(26)
+                bm.setStyleSheet("background:rgba(76,102,245,0.85);color:#fff;border-radius:8px;padding:0 8px;font-size:10px;font-weight:bold;border:none;")
+                bm.clicked.connect(lambda _, path=p: self.move_to_music(path))
+                cl.addWidget(bm)
+
+            bx = QPushButton("x")
+            bx.setFixedSize(26, 26)
+            bx.setStyleSheet("background:rgba(224,49,90,0.85);color:#fff;border-radius:8px;font-weight:bold;border:none;")
+            bx.clicked.connect(lambda _, path=p: self.delete_path(path))
+            cl.addWidget(bx)
+            self.cards_lay.addWidget(card)
+
+    def move_to_music(self, p: Path):
+        try:
+            dst = self.yfs_root / "Music" / p.name
+            shutil.move(str(p), str(dst))
+            if hasattr(self.api, "toast"):
+                self.api.toast("YFS", self.t["moved_mus"])
+            self.refresh()
+        except Exception as exc:
+            if hasattr(self.api, "toast"):
+                self.api.toast("YFS", self.t["err"] + str(exc))
+
+    def go_up(self):
+        if self.cur_dir.resolve() != self.yfs_root:
+            parent = self.cur_dir.parent.resolve()
+            if self.yfs_root in parent.parents or parent == self.yfs_root:
+                self.cur_dir = parent
+                self.refresh()
+
+    def mk_dir(self):
+        self._inline_mode = "dir"
+        self.inline_in.clear()
+        self.inline_in.setPlaceholderText(self.t["dir_q"])
+        self.inline_row.show()
+        self.inline_in.setFocus()
+
+    def mk_file(self):
+        self._inline_mode = "file"
+        self.inline_in.clear()
+        self.inline_in.setPlaceholderText(self.t["file_q"])
+        self.inline_row.show()
+        self.inline_in.setFocus()
+
+    def _confirm_inline(self):
+        name = self.inline_in.text().strip()
+        self.inline_row.hide()
+        if not name:
+            return
+        clean = Path(name).name
+        if not clean or clean in (".", ".."):
+            return
+        if self._inline_mode == "dir":
+            (self.cur_dir / clean).mkdir(exist_ok=True)
+        elif self._inline_mode == "file":
+            fp = self.cur_dir / clean
+            if not fp.exists():
+                fp.write_text("", encoding="utf-8")
+        self.refresh()
+
+    def delete_path(self, target: Path):
+        try:
+            if target.is_dir():
+                shutil.rmtree(target)
+            else:
+                target.unlink()
+            self.refresh()
+        except Exception as exc:
+            if hasattr(self.api, "toast"):
+                self.api.toast("YFS", self.t["err"] + str(exc))
+
+    def open_path(self, target: Path):
+        if target.is_dir():
+            self.cur_dir = target.resolve()
+            self.refresh()
+            return
+        self.editing_file = target
+        self.edit_lbl.setText(target.name)
+        suf = target.suffix.lower()
+        if suf in (".png", ".jpg", ".jpeg", ".bmp", ".webp"):
+            self.editor.hide()
+            self.b_save.hide()
+            self.img_prev.show()
+            pm = QPixmap(str(target))
+            self.img_prev.setPixmap(pm.scaled(340, 420, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+        else:
+            self.img_prev.hide()
+            self.editor.show()
+            self.b_save.show()
+            try:
+                self.editor.setPlainText(target.read_text(encoding="utf-8", errors="replace"))
+            except Exception as exc:
+                self.editor.setPlainText(self.t["err"] + str(exc))
+        self.stack.setCurrentIndex(1)
+
+    def save_file(self):
+        if self.editing_file is not None:
+            try:
+                self.editing_file.write_text(self.editor.toPlainText(), encoding="utf-8")
+                if hasattr(self.api, "toast"):
+                    self.api.toast("YFS", self.t["saved"])
+            except Exception as exc:
+                if hasattr(self.api, "toast"):
+                    self.api.toast("YFS", self.t["err"] + str(exc))

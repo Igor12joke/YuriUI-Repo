@@ -1,0 +1,144 @@
+import json
+from pathlib import Path
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QFont
+from PyQt6.QtWidgets import (
+    QHBoxLayout, QLabel, QLineEdit, QListWidget, QPlainTextEdit,
+    QPushButton, QVBoxLayout, QWidget,
+)
+
+T_NOTES = {
+    "ru": {
+        "title": "Заметки", "new": "+ Новая", "del": "Удалить",
+        "search": "Поиск заметок...", "hdr": "Заголовок", "body": "Текст заметки...",
+        "untitled": "Без названия", "first_t": "Первая заметка", "first_b": "Привет из YuriUI Notes!",
+        "new_t": "Новая заметка",
+    },
+    "uk": {
+        "title": "Нотатки", "new": "+ Нова", "del": "Видалити",
+        "search": "Пошук нотаток...", "hdr": "Заголовок", "body": "Текст нотатки...",
+        "untitled": "Без назви", "first_t": "Перша нотатка", "first_b": "Привіт з YuriUI Notes!",
+        "new_t": "Нова нотатка",
+    },
+    "en": {
+        "title": "Notes", "new": "+ New", "del": "Delete",
+        "search": "Search notes...", "hdr": "Title", "body": "Note text...",
+        "untitled": "Untitled", "first_t": "First Note", "first_b": "Hello from YuriUI Notes!",
+        "new_t": "New Note",
+    },
+}
+
+
+class YuriApp(QWidget):
+    def __init__(self, yuri_api, parent=None):
+        super().__init__(parent)
+        self.api = yuri_api
+        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"
+        self.t = T_NOTES.get(lang, T_NOTES["ru"])
+        data_dir = yuri_api.get_data_dir() if hasattr(yuri_api, "get_data_dir") else (Path.cwd() / "yuriui_data")
+        self.notes_file = Path(data_dir) / "notes_app.json"
+        self.notes = self._load()
+        self.cur_idx = -1
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(16, 16, 16, 16)
+        lay.setSpacing(10)
+
+        top = QHBoxLayout()
+        hdr = QLabel(self.t["title"])
+        hdr.setFont(QFont("Sans", 16, QFont.Weight.Bold))
+        btn_new = QPushButton(self.t["new"])
+        btn_del = QPushButton(self.t["del"])
+        btn_new.setStyleSheet("background:#18bfa5;color:#071514;border-radius:12px;padding:8px 14px;font-weight:bold;")
+        btn_del.setStyleSheet("background:#e0315a;color:#fff;border-radius:12px;padding:8px 14px;font-weight:bold;")
+        btn_new.clicked.connect(self.new_note)
+        btn_del.clicked.connect(self.del_note)
+        top.addWidget(hdr)
+        top.addStretch()
+        top.addWidget(btn_new)
+        top.addWidget(btn_del)
+        lay.addLayout(top)
+
+        self.search_in = QLineEdit()
+        self.search_in.setPlaceholderText(self.t["search"])
+        self.search_in.textChanged.connect(self.refresh_list)
+        lay.addWidget(self.search_in)
+
+        self.list_w = QListWidget()
+        self.list_w.setFixedHeight(140)
+        self.list_w.currentRowChanged.connect(self.select_note)
+        lay.addWidget(self.list_w)
+
+        self.title_in = QLineEdit()
+        self.title_in.setPlaceholderText(self.t["hdr"])
+        self.title_in.textChanged.connect(self.save_current)
+        lay.addWidget(self.title_in)
+
+        self.body_in = QPlainTextEdit()
+        self.body_in.setPlaceholderText(self.t["body"])
+        self.body_in.textChanged.connect(self.save_current)
+        lay.addWidget(self.body_in, 1)
+
+        self.refresh_list()
+        if self.notes:
+            self.list_w.setCurrentRow(0)
+
+    def _load(self):
+        if self.notes_file.exists():
+            try:
+                return json.loads(self.notes_file.read_text(encoding="utf-8"))
+            except Exception:
+                pass
+        return [{"title": self.t["first_t"], "body": self.t["first_b"]}]
+
+    def _persist(self):
+        self.notes_file.parent.mkdir(parents=True, exist_ok=True)
+        self.notes_file.write_text(json.dumps(self.notes, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def refresh_list(self):
+        q = self.search_in.text().strip().lower()
+        self.list_w.blockSignals(True)
+        self.list_w.clear()
+        self._filtered_indices = []
+        for i, n in enumerate(self.notes):
+            if not q or q in n["title"].lower() or q in n["body"].lower():
+                self._filtered_indices.append(i)
+                self.list_w.addItem(n["title"] or self.t["untitled"])
+        self.list_w.blockSignals(False)
+
+    def select_note(self, row):
+        if 0 <= row < len(self._filtered_indices):
+            self.cur_idx = self._filtered_indices[row]
+            n = self.notes[self.cur_idx]
+            self.title_in.blockSignals(True)
+            self.body_in.blockSignals(True)
+            self.title_in.setText(n["title"])
+            self.body_in.setPlainText(n["body"])
+            self.title_in.blockSignals(False)
+            self.body_in.blockSignals(False)
+
+    def save_current(self):
+        if 0 <= self.cur_idx < len(self.notes):
+            self.notes[self.cur_idx] = {"title": self.title_in.text(), "body": self.body_in.toPlainText()}
+            self._persist()
+            cur_row = self.list_w.currentRow()
+            if cur_row >= 0:
+                self.list_w.item(cur_row).setText(self.title_in.text() or self.t["untitled"])
+
+    def new_note(self):
+        self.notes.insert(0, {"title": self.t["new_t"], "body": ""})
+        self._persist()
+        self.refresh_list()
+        self.list_w.setCurrentRow(0)
+
+    def del_note(self):
+        if 0 <= self.cur_idx < len(self.notes):
+            self.notes.pop(self.cur_idx)
+            self.cur_idx = -1
+            self._persist()
+            self.refresh_list()
+            if self.notes:
+                self.list_w.setCurrentRow(0)
+            else:
+                self.title_in.clear()
+                self.body_in.clear()

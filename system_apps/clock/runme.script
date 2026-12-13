@@ -1,0 +1,203 @@
+import time
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QFont
+from PyQt6.QtWidgets import (
+    QHBoxLayout, QLabel, QListWidget, QPushButton, QTabWidget, QVBoxLayout, QWidget,
+)
+
+T_CLOCK = {
+    "ru": {
+        "tab_clock": "Час", "tab_sw": "Секундомер", "tab_tmr": "Таймер",
+        "start": "Старт", "pause": "Пауза", "reset": "Сброс", "lap": "Круг",
+        "done": "Таймер: Время вышло!",
+        "days": ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],
+        "months": ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"],
+    },
+    "uk": {
+        "tab_clock": "Час", "tab_sw": "Секундомір", "tab_tmr": "Таймер",
+        "start": "Старт", "pause": "Пауза", "reset": "Скинути", "lap": "Коло",
+        "done": "Таймер: Час вийшов!",
+        "days": ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"],
+        "months": ["січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру"],
+    },
+    "en": {
+        "tab_clock": "Time", "tab_sw": "Stopwatch", "tab_tmr": "Timer",
+        "start": "Start", "pause": "Pause", "reset": "Reset", "lap": "Lap",
+        "done": "Timer: Time is up!",
+        "days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+        "months": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+    },
+}
+
+
+class YuriApp(QWidget):
+    def __init__(self, yuri_api, parent=None):
+        super().__init__(parent)
+        self.api = yuri_api
+        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"
+        self.t = T_CLOCK.get(lang, T_CLOCK["ru"])
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(14, 14, 14, 14)
+
+        tabs = QTabWidget()
+        tabs.setStyleSheet(
+            "QTabBar::tab { padding: 8px 14px; border-radius: 12px; font-weight: bold; margin-right: 6px; background: rgba(255,255,255,0.12); }"
+            "QTabBar::tab:selected { background: #4c66f5; color: #fff; }"
+            "QTabWidget::pane { border: none; }"
+        )
+
+        # --- Tab 1: Clock ---
+        w_clk = QWidget()
+        c_lay = QVBoxLayout(w_clk)
+        c_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        c_lay.setSpacing(10)
+        self.clk_lbl = QLabel("00:00:00")
+        self.clk_lbl.setFont(QFont("Monospace", 38, QFont.Weight.Bold))
+        self.clk_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.date_lbl = QLabel("")
+        self.date_lbl.setFont(QFont("Sans", 15))
+        self.date_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.date_lbl.setStyleSheet("opacity: 0.78;")
+        c_lay.addWidget(self.clk_lbl)
+        c_lay.addWidget(self.date_lbl)
+
+        # --- Tab 2: Stopwatch ---
+        w_sw = QWidget()
+        s_lay = QVBoxLayout(w_sw)
+        s_lay.setSpacing(12)
+        self.sw_ms = 0
+        self.sw_run = False
+        self.sw_lbl = QLabel("00:00.0")
+        self.sw_lbl.setFont(QFont("Monospace", 34, QFont.Weight.Bold))
+        self.sw_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        sw_row = QHBoxLayout()
+        self.sw_btn = QPushButton(self.t["start"])
+        self.sw_lap = QPushButton(self.t["lap"])
+        self.sw_rst = QPushButton(self.t["reset"])
+        for b, bg in ((self.sw_btn, "#4c66f5"), (self.sw_lap, "#18bfa5"), (self.sw_rst, "rgba(255,255,255,0.18)")):
+            b.setFixedHeight(44)
+            fg = "#071514" if bg == "#18bfa5" else "#fff"
+            b.setStyleSheet(f"background:{bg};color:{fg};border-radius:14px;font-weight:bold;padding:0 12px;")
+        self.sw_btn.clicked.connect(self.toggle_sw)
+        self.sw_lap.clicked.connect(self.add_lap)
+        self.sw_rst.clicked.connect(self.reset_sw)
+        sw_row.addWidget(self.sw_btn)
+        sw_row.addWidget(self.sw_lap)
+        sw_row.addWidget(self.sw_rst)
+
+        self.laps_list = QListWidget()
+        s_lay.addSpacing(12)
+        s_lay.addWidget(self.sw_lbl)
+        s_lay.addLayout(sw_row)
+        s_lay.addWidget(self.laps_list, 1)
+
+        # --- Tab 3: Timer ---
+        w_tmr = QWidget()
+        t_lay = QVBoxLayout(w_tmr)
+        t_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        t_lay.setSpacing(14)
+        self.tmr_sec = 60
+        self.tmr_run = False
+        self.tmr_lbl = QLabel("01:00")
+        self.tmr_lbl.setFont(QFont("Monospace", 38, QFont.Weight.Bold))
+        self.tmr_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        adj_row = QHBoxLayout()
+        for label, delta in (("-1m", -60), ("-10s", -10), ("+10s", 10), ("+1m", 60), ("+5m", 300)):
+            b = QPushButton(label)
+            b.setFixedHeight(36)
+            b.setStyleSheet("background:rgba(255,255,255,0.16);border-radius:10px;font-weight:bold;")
+            b.clicked.connect(lambda _, d=delta: self.adj_timer(d))
+            adj_row.addWidget(b)
+
+        tmr_row = QHBoxLayout()
+        self.tmr_btn = QPushButton(self.t["start"])
+        self.tmr_rst = QPushButton(self.t["reset"])
+        self.tmr_btn.setFixedHeight(46)
+        self.tmr_rst.setFixedHeight(46)
+        self.tmr_btn.setStyleSheet("background:#18bfa5;color:#071514;border-radius:14px;font-weight:bold;padding:0 18px;")
+        self.tmr_rst.setStyleSheet("background:rgba(255,255,255,0.18);border-radius:14px;font-weight:bold;padding:0 18px;")
+        self.tmr_btn.clicked.connect(self.toggle_timer)
+        self.tmr_rst.clicked.connect(self.reset_timer)
+        tmr_row.addWidget(self.tmr_btn)
+        tmr_row.addWidget(self.tmr_rst)
+
+        t_lay.addWidget(self.tmr_lbl)
+        t_lay.addLayout(adj_row)
+        t_lay.addLayout(tmr_row)
+
+        tabs.addTab(w_clk, self.t["tab_clock"])
+        tabs.addTab(w_sw, self.t["tab_sw"])
+        tabs.addTab(w_tmr, self.t["tab_tmr"])
+        lay.addWidget(tabs, 1)
+
+        self._tick_counter = 0
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.on_tick)
+        self.timer.start(100)
+        self._refresh_clock()
+
+    def _refresh_clock(self):
+        lt = time.localtime()
+        self.clk_lbl.setText(time.strftime("%H:%M:%S", lt))
+        d_name = self.t["days"][lt.tm_wday]
+        m_name = self.t["months"][lt.tm_mon - 1]
+        self.date_lbl.setText(f"{d_name}, {lt.tm_mday} {m_name} {lt.tm_year}")
+
+    def toggle_sw(self):
+        self.sw_run = not self.sw_run
+        self.sw_btn.setText(self.t["pause"] if self.sw_run else self.t["start"])
+
+    def add_lap(self):
+        if self.sw_ms > 0:
+            self.laps_list.insertItem(0, f"#{self.laps_list.count() + 1}  {self.sw_lbl.text()}")
+
+    def reset_sw(self):
+        self.sw_run = False
+        self.sw_ms = 0
+        self.sw_btn.setText(self.t["start"])
+        self.sw_lbl.setText("00:00.0")
+        self.laps_list.clear()
+
+    def adj_timer(self, delta):
+        self.tmr_sec = max(0, self.tmr_sec + delta)
+        m, s = divmod(self.tmr_sec, 60)
+        self.tmr_lbl.setText(f"{m:02d}:{s:02d}")
+
+    def toggle_timer(self):
+        if self.tmr_sec <= 0:
+            self.tmr_sec = 60
+        self.tmr_run = not self.tmr_run
+        self.tmr_btn.setText(self.t["pause"] if self.tmr_run else self.t["start"])
+
+    def reset_timer(self):
+        self.tmr_run = False
+        self.tmr_sec = 60
+        self.tmr_btn.setText(self.t["start"])
+        self.tmr_lbl.setText("01:00")
+
+    def is_background_active(self) -> bool:
+        return bool(self.sw_run or self.tmr_run)
+
+    def on_tick(self):
+        self._tick_counter += 1
+        if self.sw_run:
+            self.sw_ms += 100
+            sec = self.sw_ms // 1000
+            m, s = divmod(sec, 60)
+            d = (self.sw_ms % 1000) // 100
+            self.sw_lbl.setText(f"{m:02d}:{s:02d}.{d}")
+        if self._tick_counter % 10 == 0:
+            self._refresh_clock()
+            if self.tmr_run:
+                if self.tmr_sec > 0:
+                    self.tmr_sec -= 1
+                m, s = divmod(self.tmr_sec, 60)
+                self.tmr_lbl.setText(f"{m:02d}:{s:02d}")
+                if self.tmr_sec == 0:
+                    self.tmr_run = False
+                    self.tmr_btn.setText(self.t["start"])
+                    if hasattr(self.api, "toast"):
+                        self.api.toast("Clock", self.t["done"])

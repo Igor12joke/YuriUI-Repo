@@ -1,0 +1,9 @@
+{
+  "titles": {
+    "ru": "Браузер",
+    "uk": "Браузер",
+    "en": "Browser"
+  },
+  "html_mode": false,
+  "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\" width=\"128\" height=\"128\" fill=\"none\">\n  <rect x=\"0\" y=\"0\" width=\"128\" height=\"128\" rx=\"28\" fill=\"#181818\"/>\n  <rect x=\"7\" y=\"7\" width=\"114\" height=\"114\" rx=\"22\" stroke=\"#808080\" stroke-width=\"14\"/>\n  <circle cx=\"64\" cy=\"64\" r=\"34\" stroke=\"#cccccc\" stroke-width=\"10\"/>\n  <ellipse cx=\"64\" cy=\"64\" rx=\"16\" ry=\"34\" stroke=\"#cccccc\" stroke-width=\"8\"/>\n  <line x1=\"30\" y1=\"64\" x2=\"98\" y2=\"64\" stroke=\"#cccccc\" stroke-width=\"8\"/>\n</svg>"
+}

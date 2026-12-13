@@ -1,0 +1,140 @@
+import urllib.request
+from pathlib import Path
+from PyQt6.QtCore import QUrl
+from PyQt6.QtWebEngineCore import QWebEngineProfile
+from PyQt6.QtWebEngineWidgets import QWebEngineView
+from PyQt6.QtWidgets import QHBoxLayout, QLineEdit, QPushButton, QTextBrowser, QVBoxLayout, QWidget
+
+T_BR = {
+    "ru": {"go": "Перейти", "ph": "Введите адрес или запрос...", "dl": "Скачано в YFS/Downloads: {f}", "lite": "Lite"},
+    "uk": {"go": "Перейти", "ph": "Введіть адресу або запит...", "dl": "Завантажено в YFS/Downloads: {f}", "lite": "Lite"},
+    "en": {"go": "Go", "ph": "Enter URL or search...", "dl": "Saved to YFS/Downloads: {f}", "lite": "Lite"},
+}
+
+
+class YuriApp(QWidget):
+    def __init__(self, yuri_api, parent=None):
+        super().__init__(parent)
+        self.api = yuri_api
+        lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"
+        self.t = T_BR.get(lang, T_BR["ru"])
+        if hasattr(yuri_api, "get_yfs_dir"):
+            self.dl_dir = Path(yuri_api.get_yfs_dir()) / "Downloads"
+        else:
+            dd = Path(yuri_api.get_data_dir()) if hasattr(yuri_api, "get_data_dir") else (Path.cwd() / "yuriui_data")
+            self.dl_dir = dd / "YFS" / "Downloads"
+        self.dl_dir.mkdir(parents=True, exist_ok=True)
+        self.lite_mode = False
+
+        self.lay = QVBoxLayout(self)
+        self.lay.setContentsMargins(6, 6, 6, 6)
+        self.lay.setSpacing(6)
+
+        bar = QHBoxLayout()
+        b_back = QPushButton("<")
+        b_fwd = QPushButton(">")
+        b_rel = QPushButton("R")
+        self.url_in = QLineEdit("https://www.google.com")
+        self.url_in.setPlaceholderText(self.t["ph"])
+        b_go = QPushButton(self.t["go"])
+        self.b_lite = QPushButton(self.t["lite"])
+        for b in (b_back, b_fwd, b_rel):
+            b.setFixedSize(34, 34)
+            b.setStyleSheet("background:rgba(255,255,255,0.18);border-radius:10px;font-weight:bold;")
+        b_go.setFixedHeight(34)
+        b_go.setStyleSheet("background:#4c66f5;color:#fff;border-radius:10px;padding:0 8px;font-weight:bold;")
+        self.b_lite.setFixedHeight(34)
+        self.b_lite.setStyleSheet("background:rgba(255,255,255,0.16);color:#fff;border-radius:10px;padding:0 8px;font-weight:bold;font-size:11px;")
+        self.url_in.setFixedHeight(34)
+        self.url_in.setStyleSheet("background:rgba(255,255,255,0.12);border-radius:10px;padding:0 8px;")
+
+        bar.addWidget(b_back)
+        bar.addWidget(b_fwd)
+        bar.addWidget(b_rel)
+        bar.addWidget(self.url_in, 1)
+        bar.addWidget(b_go)
+        bar.addWidget(self.b_lite)
+        self.lay.addLayout(bar)
+
+        self.web = None
+        self.lite_view = None
+        self._init_web()
+
+        b_back.clicked.connect(lambda: self.web.back() if self.web else self.lite_view.backward())
+        b_fwd.clicked.connect(lambda: self.web.forward() if self.web else self.lite_view.forward())
+        b_rel.clicked.connect(lambda: self.web.reload() if self.web else self.navigate())
+        b_go.clicked.connect(self.navigate)
+        self.b_lite.clicked.connect(self.toggle_lite)
+        self.url_in.returnPressed.connect(self.navigate)
+        self.navigate()
+
+    def _init_web(self):
+        if self.web is not None:
+            return
+        self.web = QWebEngineView()
+        try:
+            prof = self.web.page().profile()
+            prof.setHttpCacheType(QWebEngineProfile.HttpCacheType.MemoryHttpCache)
+            prof.setHttpCacheMaximumSize(8 * 1024 * 1024)
+            prof.downloadRequested.connect(self._on_download)
+        except Exception:
+            pass
+        self.web.urlChanged.connect(lambda u: self.url_in.setText(u.toString()))
+        self.lay.addWidget(self.web, 1)
+
+    def toggle_lite(self):
+        self.lite_mode = not self.lite_mode
+        if self.lite_mode:
+            if self.web is not None:
+                self.lay.removeWidget(self.web)
+                try:
+                    self.web.page().deleteLater()
+                except Exception:
+                    pass
+                self.web.deleteLater()
+                self.web = None
+            if self.lite_view is None:
+                self.lite_view = QTextBrowser()
+                self.lite_view.setOpenLinks(False)
+                self.lite_view.anchorClicked.connect(lambda u: (self.url_in.setText(u.toString()), self.navigate()))
+                self.lite_view.setStyleSheet("background:#141824;color:#f3f6ff;border-radius:12px;padding:10px;")
+                self.lay.addWidget(self.lite_view, 1)
+            self.b_lite.setStyleSheet("background:#18bfa5;color:#071514;border-radius:10px;padding:0 8px;font-weight:bold;font-size:11px;")
+        else:
+            if self.lite_view is not None:
+                self.lay.removeWidget(self.lite_view)
+                self.lite_view.deleteLater()
+                self.lite_view = None
+            self._init_web()
+            self.b_lite.setStyleSheet("background:rgba(255,255,255,0.16);color:#fff;border-radius:10px;padding:0 8px;font-weight:bold;font-size:11px;")
+        self.navigate()
+
+    def _on_download(self, download):
+        self.dl_dir.mkdir(parents=True, exist_ok=True)
+        fname = download.downloadFileName() or "download.bin"
+        download.setDownloadDirectory(str(self.dl_dir))
+        download.setDownloadFileName(fname)
+        download.isFinishedChanged.connect(
+            lambda: self.api.toast("Browser", self.t["dl"].format(f=fname)) if (download.isFinished() and hasattr(self.api, "toast")) else None
+        )
+        download.accept()
+
+    def navigate(self):
+        raw = self.url_in.text().strip()
+        if not raw:
+            return
+        if "://" not in raw:
+            if "." in raw and " " not in raw:
+                raw = "https://" + raw
+            else:
+                raw = "https://www.google.com/search?q=" + raw.replace(" ", "+")
+        if self.lite_mode and self.lite_view is not None:
+            try:
+                req = urllib.request.Request(raw, headers={"User-Agent": "Mozilla/5.0"})
+                with urllib.request.urlopen(req, timeout=8) as r:
+                    html = r.read(400000).decode("utf-8", errors="replace")
+                self.lite_view.setHtml(html)
+            except Exception as exc:
+                self.lite_view.setPlainText(f"Lite Error: {exc}")
+        elif self.web is not None:
+            self.web.setUrl(QUrl(raw))
