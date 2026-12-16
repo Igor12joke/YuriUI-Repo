@@ -1,146 +1,377 @@
 [
   {
-    "name": "YP Catcher",
-    "desc": "Неоновая аркада с заработком YP",
-    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/yp_catcher.ypkg",
-    "version": "1.1.0"
+    "name": "Алгебра",
+    "desc": "Решатель уравнений, систем 2x2 и научных выражений",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/algebra.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
   },
   {
     "name": "BytesFree",
     "desc": "Облачный гейминг клиент с покупкой тарифов",
     "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/bytesfree.ypkg",
-    "version": "1.2.0"
-  },
-  {
-    "name": "Telegram",
-    "desc": "Нативный клиент Telegram на PyQt6 (фото, видео, голос)",
-    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/telegram.ypkg",
-    "version": "1.0.0"
-  },
-  {
-    "name": "Музыка",
-    "desc": "Аудиоплеер (только из YFS/Music) с фоновым воспроизведением",
-    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/music.ypkg",
-    "version": "1.1.0"
-  },
-  {
-    "name": "Погода",
-    "desc": "Живой прогноз погоды на 3 дня с поиском по городу",
-    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/weather.ypkg",
-    "version": "1.0.0"
-  },
-  {
-    "name": "Терминал",
-    "desc": "Консоль YuriOS в изолированной файловой системе YFS",
-    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/terminal.ypkg",
-    "version": "1.1.0"
-  },
-  {
-    "name": "Рисовалка",
-    "desc": "Скетч-холст с кистями, палитрой и сохранением в PNG",
-    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/paint.ypkg",
-    "version": "1.0.0"
-  },
-  {
-    "name": "Монитор",
-    "desc": "Живые графики CPU, RAM, диска, температуры и аптайма",
-    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/sysmon.ypkg",
-    "version": "1.0.0"
-  },
-  {
-    "name": "2048 YP",
-    "desc": "Аркада 2048 со свайпами и наградами YP в кошелёк",
-    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/game2048.ypkg",
-    "version": "1.0.0"
-  },
-  {
-    "name": "Камера",
-    "desc": "Фотосъемка с сохранением в YFS/Pictures",
-    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/camera.ypkg",
-    "version": "1.2.0"
-  },
-  {
-    "name": "Диктофон",
-    "desc": "Запись голоса с микрофона и прослушивание записей",
-    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/recorder.ypkg",
-    "version": "1.0.0"
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
   },
   {
     "name": "Календарь",
     "desc": "Календарь с событиями и напоминаниями",
     "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/calendar.ypkg",
-    "version": "1.0.0"
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
+  },
+  {
+    "name": "Камера",
+    "desc": "Фотосъемка с сохранением в YFS/Pictures",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/camera.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
   },
   {
     "name": "Конвертер",
     "desc": "Конвертер длины, веса, температуры, данных и скорости",
     "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/converter.ypkg",
-    "version": "1.0.0"
-  },
-  {
-    "name": "Задачи",
-    "desc": "Список дел с прогрессом и бонусом +2 YP за задачу",
-    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/tasks.ypkg",
-    "version": "1.0.0"
-  },
-  {
-    "name": "Змейка YP",
-    "desc": "Классическая змейка с рекордами и бонусом +5 YP",
-    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/snake.ypkg",
-    "version": "1.0.0"
-  },
-  {
-    "name": "Пароли",
-    "desc": "Генератор надежных паролей с настройкой длины",
-    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/passgen.ypkg",
-    "version": "1.0.0"
-  },
-  {
-    "name": "Yandere 3D",
-    "desc": "2-этажная школа в 3D (поворот 90°), кабинеты, лестница, фонарик и +15 YP",
-    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/yandere3d.ypkg",
-    "version": "1.1.0"
-  },
-  {
-    "name": "QEMU",
-    "desc": "Headless QEMU виртуальная машина (x86_64 / ARM64) с VNC-экраном, тачпадом и клавиатурой",
-    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/qemu.ypkg",
-    "version": "1.0.0"
-  },
-  {
-    "name": "Галерея",
-    "desc": "Просмотр, листание и удаление фото из YFS/Pictures",
-    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/gallery.ypkg",
-    "version": "1.0.0"
-  },
-  {
-    "name": "Алгебра",
-    "desc": "Решатель уравнений, систем 2x2 и научных выражений",
-    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/algebra.ypkg",
-    "version": "1.0.0"
-  },
-  {
-    "name": "Геометрия",
-    "desc": "Калькулятор 2D/3D фигур с визуальными чертежами",
-    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/geometry.ypkg",
-    "version": "1.0.0"
-  },
-  {
-    "name": "Физика",
-    "desc": "Кинематика, закон Ома, энергия и справочник констант",
-    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/physics.ypkg",
-    "version": "1.0.0"
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
   },
   {
     "name": "Фин. грамотность",
     "desc": "Сложный процент, бюджет 50/30/20 и кредитный калькулятор",
     "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/finlit.ypkg",
-    "version": "1.0.0"
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
+  },
+  {
+    "name": "Галерея",
+    "desc": "Просмотр, листание и удаление фото из YFS/Pictures",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/gallery.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
+  },
+  {
+    "name": "2048 YP",
+    "desc": "Аркада 2048 со свайпами и наградами YP в кошелёк",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/game2048.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
+  },
+  {
+    "name": "Геометрия",
+    "desc": "Калькулятор 2D/3D фигур с визуальными чертежами",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/geometry.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
+  },
+  {
+    "name": "Музыка",
+    "desc": "Аудиоплеер (только из YFS/Music) с фоновым воспроизведением",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/music.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
+  },
+  {
+    "name": "Рисовалка",
+    "desc": "Скетч-холст с кистями, палитрой и сохранением в PNG",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/paint.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
+  },
+  {
+    "name": "Пароли",
+    "desc": "Генератор надежных паролей с настройкой длины",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/passgen.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
   },
   {
     "name": "PDF Ридер",
     "desc": "Чтение и масштабирование PDF из YFS/Documents и Downloads",
     "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/pdf_reader.ypkg",
-    "version": "1.0.0"
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
+  },
+  {
+    "name": "Физика",
+    "desc": "Кинематика, закон Ома, энергия и справочник констант",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/physics.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
+  },
+  {
+    "name": "QEMU",
+    "desc": "Headless QEMU виртуальная машина (x86_64 / ARM64) с VNC-экраном, тачпадом и клавиатурой",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/qemu.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
+  },
+  {
+    "name": "Диктофон",
+    "desc": "Запись голоса с микрофона и прослушивание записей",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/recorder.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
+  },
+  {
+    "name": "Saiko no Sutoka Lite",
+    "desc": "saiko_no_sutoka_lite package for YuriUI",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/saiko_no_sutoka_lite.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.2 ~ 26.2",
+    "min_yuriui": "26.2",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
+  },
+  {
+    "name": "Змейка YP",
+    "desc": "Классическая змейка с рекордами и бонусом +5 YP",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/snake.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
+  },
+  {
+    "name": "Монитор",
+    "desc": "Живые графики CPU, RAM, диска, температуры и аптайма",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/sysmon.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
+  },
+  {
+    "name": "Задачи",
+    "desc": "Список дел с прогрессом и бонусом +2 YP за задачу",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/tasks.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
+  },
+  {
+    "name": "Telegram",
+    "desc": "Нативный клиент Telegram на PyQt6 (фото, видео, голос)",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/telegram.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
+  },
+  {
+    "name": "Терминал",
+    "desc": "Консоль YuriOS в изолированной файловой системе YFS",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/terminal.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
+  },
+  {
+    "name": "Погода",
+    "desc": "Живой прогноз погоды на 3 дня с поиском по городу",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/weather.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
+  },
+  {
+    "name": "Yandere 3D",
+    "desc": "2-этажная школа в 3D (поворот 90°), кабинеты, лестница, фонарик и +15 YP",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/yandere3d.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
+  },
+  {
+    "name": "YP Catcher",
+    "desc": "Неоновая аркада с заработком YP",
+    "ypkg_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/store_apps/yp_catcher.ypkg",
+    "version": "1.0",
+    "supported_yuriui": "26.0 ~ 26.2",
+    "min_yuriui": "26.0",
+    "max_yuriui": "26.2",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
   }
 ]
