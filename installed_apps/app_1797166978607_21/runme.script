@@ -1,0 +1,174 @@
+import os
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QFont
+from PyQt6.QtWidgets import (
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from embedded_display import EmbeddedWineScreen, FrameGrabberThread, check_embed_deps, find_free_display
+from wine_runner import build_dx9_wine_command, find_game_executable, patch_unity_boot_config
+
+
+class YuriApp(QWidget):
+    def __init__(self, yuri_api, parent=None):
+        super().__init__(parent)
+        self.api = yuri_api
+        self.yfs_dir = Path(yuri_api.get_yfs_dir()) if hasattr(yuri_api, "get_yfs_dir") else (Path.home() / ".yuriui" / "YFS")
+        self.assets_dir = Path(yuri_api.get_assets_dir()) if hasattr(yuri_api, "get_assets_dir") else (Path(__file__).resolve().parent / "Assests")
+        (self.yfs_dir / "Games" / "Saiko").mkdir(parents=True, exist_ok=True)
+
+        self._xvfb_proc = None
+        self._wine_proc = None
+        self._grabber = None
+        self._exe_path = None
+        self._disp_num = 95
+
+        self._build_ui()
+        self._scan_game()
+
+        self._poll_tmr = QTimer(self)
+        self._poll_tmr.setInterval(800)
+        self._poll_tmr.timeout.connect(self._poll_proc)
+        self._poll_tmr.start()
+
+    def _build_ui(self):
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(10, 10, 10, 10)
+        lay.setSpacing(8)
+
+        bar = QFrame()
+        bar.setStyleSheet(
+            "QFrame { background: rgba(20, 26, 42, 0.84); border: 1px solid rgba(255,255,255,0.20); border-radius: 16px; }"
+            "QLabel { background: transparent; border: none; color: #f3f6ff; font-size: 12px; }"
+        )
+        bl = QHBoxLayout(bar)
+        bl.setContentsMargins(12, 8, 12, 8)
+        bl.setSpacing(8)
+
+        title = QLabel("Saiko DX9 (Embedded)")
+        title.setFont(QFont("Sans", 12, QFont.Weight.Bold))
+        bl.addWidget(title)
+
+        self.res_box = QComboBox()
+        self.res_box.addItem("800x450", (800, 450))
+        self.res_box.addItem("640x360", (640, 360))
+        self.res_box.addItem("960x540", (960, 540))
+        self.res_box.setStyleSheet(
+            "QComboBox { background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.22); border-radius: 10px; padding: 4px 8px; }"
+        )
+        bl.addWidget(self.res_box)
+
+        self.launch_btn = QPushButton("Launch DX9 Inside YuriUI")
+        self.launch_btn.setFixedHeight(34)
+        self.launch_btn.setStyleSheet(
+            "QPushButton { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #4c66f5, stop:1 #38e2c7); "
+            "color: #fff; border: none; border-radius: 10px; padding: 0 14px; font-weight: bold; }"
+        )
+        self.launch_btn.clicked.connect(self._launch_or_stop)
+        bl.addStretch()
+        bl.addWidget(self.launch_btn)
+        lay.addWidget(bar)
+
+        self.screen = EmbeddedWineScreen(self)
+        self.screen.setStyleSheet(
+            "background: #080b14; color: #cbd5e1; border: 1.5px solid rgba(255,255,255,0.18); border-radius: 18px; padding: 14px;"
+        )
+        lay.addWidget(self.screen, 1)
+
+    def _is_mobile_portrait(self) -> bool:
+        win = getattr(self.api, "_win", None)
+        if win is not None and hasattr(win, "ui_mode"):
+            return str(win.ui_mode) == "mobile"
+        return self.width() < self.height()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.screen.rotate_90 = self._is_mobile_portrait()
+
+    def _scan_game(self):
+        missing = check_embed_deps()
+        wine_ok = bool(shutil.which("wine64") or shutil.which("wine"))
+        self._exe_path = find_game_executable(self.yfs_dir, self.assets_dir)
+
+        lines = []
+        if self._exe_path:
+            lines.append(f"Game ready: {self._exe_path.name} (DX9 Cut Shaders)")
+        else:
+            lines.append(f"Put Saikonosutoka201 into: {self.yfs_dir / 'Games' / 'Saiko'}")
+        if not wine_ok:
+            lines.append("Missing: wine (sudo pacman -S wine)")
+        if missing:
+            lines.append("Install for embedded SDL/YuriUI stream: sudo pacman -S " + " ".join(missing))
+        else:
+            lines.append("Click 'Launch DX9 Inside YuriUI'. All mouse/keyboard input stays inside YuriUI!")
+        self.screen.setText("\n".join(lines))
+        self.launch_btn.setEnabled(bool(self._exe_path and wine_ok and not missing))
+
+    def _launch_or_stop(self):
+        if self._wine_proc is not None and self._wine_proc.poll() is None:
+            self._stop_all()
+            return
+        if not self._exe_path:
+            self._scan_game()
+            return
+
+        patch_unity_boot_config(self._exe_path)
+        w, h = self.res_box.currentData()
+        self._disp_num = find_free_display()
+
+        self._xvfb_proc = subprocess.Popen(
+            ["Xvfb", f":{self._disp_num}", "-screen", "0", f"{w}x{h}x24", "-ac", "+extension", "GLX", "+render", "-noreset"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        time.sleep(0.45)
+
+        cmd, env = build_dx9_wine_command(self._exe_path, self.yfs_dir, self._disp_num, (w, h), potato=True)
+        self._wine_proc = subprocess.Popen(
+            cmd,
+            cwd=str(self._exe_path.parent),
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+        self.screen.set_stream_params(self._disp_num, w, h, True, rotate_90=self._is_mobile_portrait())
+        self.screen.setFocus()
+        self._grabber = FrameGrabberThread(self._disp_num, w, h, fps=30)
+        self._grabber.frame_ready.connect(self.screen.on_frame)
+        self._grabber.start()
+        self.launch_btn.setText("Stop Game")
+
+    def _stop_all(self):
+        self.screen.set_stream_params(self._disp_num, 800, 450, False, rotate_90=self._is_mobile_portrait())
+        if self._grabber is not None:
+            self._grabber.stop_grab()
+            self._grabber.wait(800)
+            self._grabber = None
+        if self._wine_proc is not None and self._wine_proc.poll() is None:
+            self._wine_proc.terminate()
+            self._wine_proc = None
+        if self._xvfb_proc is not None and self._xvfb_proc.poll() is None:
+            self._xvfb_proc.terminate()
+            self._xvfb_proc = None
+        self.launch_btn.setText("Launch DX9 Inside YuriUI")
+        self._scan_game()
+
+    def _poll_proc(self):
+        if self._wine_proc is not None and self._wine_proc.poll() is not None:
+            self._stop_all()
+
+    def closeEvent(self, event):
+        self._stop_all()
+        super().closeEvent(event)

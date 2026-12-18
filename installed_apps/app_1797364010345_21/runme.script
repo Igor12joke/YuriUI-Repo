@@ -1,0 +1,187 @@
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+from PyQt6.QtCore import QTimer
+from PyQt6.QtGui import QFont
+from PyQt6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from embedded_display import EmbeddedWineScreen, FrameGrabberThread, check_embed_deps, find_free_display
+from godot_runner import build_godot_command, find_godot_target
+
+
+class YuriApp(QWidget):
+    def __init__(self, yuri_api, parent=None):
+        super().__init__(parent)
+        self.api = yuri_api
+        self.yfs_dir = Path(yuri_api.get_yfs_dir()) if hasattr(yuri_api, "get_yfs_dir") else (Path.home() / ".yuriui" / "YFS")
+        self.assets_dir = Path(yuri_api.get_assets_dir()) if hasattr(yuri_api, "get_assets_dir") else (Path(__file__).resolve().parent / "Assests")
+        self.bins_dir = Path(yuri_api.get_bins_dir()) if hasattr(yuri_api, "get_bins_dir") else (Path(__file__).resolve().parent / "Bins")
+        (self.yfs_dir / "Games" / "Godot").mkdir(parents=True, exist_ok=True)
+
+        self._xvfb_proc = None
+        self._game_proc = None
+        self._grabber = None
+        self._target = None
+        self._disp_num = 95
+
+        self._build_ui()
+        self._scan()
+
+        self._poll_tmr = QTimer(self)
+        self._poll_tmr.setInterval(800)
+        self._poll_tmr.timeout.connect(self._poll_proc)
+        self._poll_tmr.start()
+
+    def _is_mobile_portrait(self) -> bool:
+        win = getattr(self.api, "_win", None)
+        if win is not None and hasattr(win, "ui_mode"):
+            return str(win.ui_mode) == "mobile"
+        return self.width() < self.height()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.screen.rotate_90 = self._is_mobile_portrait()
+
+    def _build_ui(self):
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(10, 10, 10, 10)
+        lay.setSpacing(8)
+
+        bar = QFrame()
+        bar.setStyleSheet(
+            "QFrame { background: rgba(20, 26, 42, 0.84); border: 1px solid rgba(255,255,255,0.20); border-radius: 16px; }"
+            "QLabel, QCheckBox { background: transparent; border: none; color: #f3f6ff; font-size: 12px; }"
+        )
+        bl = QHBoxLayout(bar)
+        bl.setContentsMargins(12, 8, 12, 8)
+        bl.setSpacing(8)
+
+        title = QLabel("Max: Night School")
+        title.setFont(QFont("Sans", 12, QFont.Weight.Bold))
+        bl.addWidget(title)
+
+        self.res_box = QComboBox()
+        self.res_box.addItem("960x540", (960, 540))
+        self.res_box.addItem("800x450", (800, 450))
+        self.res_box.addItem("1280x720", (1280, 720))
+        self.res_box.setStyleSheet(
+            "QComboBox { background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.22); border-radius: 10px; padding: 4px 8px; }"
+        )
+        bl.addWidget(self.res_box)
+
+        self.prime_chk = QCheckBox("prime-run")
+        self.prime_chk.setChecked(bool(shutil.which("prime-run")))
+        bl.addWidget(self.prime_chk)
+
+        self.gl3_chk = QCheckBox("opengl3")
+        self.gl3_chk.setChecked(True)
+        bl.addWidget(self.gl3_chk)
+
+        self.launch_btn = QPushButton("Launch")
+        self.launch_btn.setFixedHeight(34)
+        self.launch_btn.setStyleSheet(
+            "QPushButton { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #478cbf, stop:1 #38e2c7); "
+            "color: #fff; border: none; border-radius: 10px; padding: 0 14px; font-weight: bold; }"
+        )
+        self.launch_btn.clicked.connect(self._launch_or_stop)
+        bl.addStretch()
+        bl.addWidget(self.launch_btn)
+        lay.addWidget(bar)
+
+        self.screen = EmbeddedWineScreen(self)
+        self.screen.setStyleSheet(
+            "background: #080b14; color: #cbd5e1; border: 1.5px solid rgba(255,255,255,0.18); border-radius: 18px; padding: 14px;"
+        )
+        lay.addWidget(self.screen, 1)
+
+    def _scan(self):
+        missing = check_embed_deps()
+        self._target = find_godot_target(self.bins_dir, self.assets_dir, self.yfs_dir)
+        lines = []
+        if self._target:
+            kind, path = self._target
+            lines.append(f"Godot 4 target ready ({kind}): {path.name}")
+        else:
+            lines.append("Put game.x86_64 into Bins/, game.pck into Assests/,")
+            lines.append(f"or project.godot folder into: {self.yfs_dir / 'Games' / 'Godot'}")
+        if missing:
+            lines.append("Install stream deps: sudo pacman -S " + " ".join(missing))
+        else:
+            lines.append("Click Launch to run Godot 4 inside YuriUI (auto 90 deg on mobile).")
+        self.screen.setText("\n".join(lines))
+        self.launch_btn.setEnabled(bool(self._target and not missing))
+
+    def _launch_or_stop(self):
+        if self._game_proc is not None and self._game_proc.poll() is None:
+            self._stop_all()
+            return
+        if not self._target:
+            self._scan()
+            return
+
+        kind, path = self._target
+        w, h = self.res_box.currentData()
+        self._disp_num = find_free_display()
+
+        self._xvfb_proc = subprocess.Popen(
+            ["Xvfb", f":{self._disp_num}", "-screen", "0", f"{w}x{h}x24", "-ac", "+extension", "GLX", "+render", "-noreset"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        time.sleep(0.4)
+
+        cmd, env = build_godot_command(
+            kind,
+            path,
+            self._disp_num,
+            (w, h),
+            use_prime=self.prime_chk.isChecked(),
+            use_opengl3=self.gl3_chk.isChecked(),
+        )
+        self._game_proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env=env,
+        )
+
+        self.screen.set_stream_params(self._disp_num, w, h, True, rotate_90=self._is_mobile_portrait())
+        self.screen.setFocus()
+        self._grabber = FrameGrabberThread(self._disp_num, w, h, fps=30)
+        self._grabber.frame_ready.connect(self.screen.on_frame)
+        self._grabber.start()
+        self.launch_btn.setText("Stop")
+
+    def _stop_all(self):
+        self.screen.set_stream_params(self._disp_num, 960, 540, False, rotate_90=self._is_mobile_portrait())
+        if self._grabber is not None:
+            self._grabber.stop_grab()
+            self._grabber.wait(800)
+            self._grabber = None
+        if self._game_proc is not None and self._game_proc.poll() is None:
+            self._game_proc.terminate()
+            self._game_proc = None
+        if self._xvfb_proc is not None and self._xvfb_proc.poll() is None:
+            self._xvfb_proc.terminate()
+            self._xvfb_proc = None
+        self.launch_btn.setText("Launch")
+        self._scan()
+
+    def _poll_proc(self):
+        if self._game_proc is not None and self._game_proc.poll() is not None:
+            self._stop_all()
+
+    def closeEvent(self, event):
+        self._stop_all()
+        super().closeEvent(event)

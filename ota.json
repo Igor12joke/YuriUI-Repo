@@ -1,9 +1,12 @@
 {
-  "version": "26.2",
-  "changelog": "YuriUI 26.2: модульные системные приложения, формат .ypkg (Assests/Bins/Libs/runme.script/manifest.ini), конфиг анимаций, кастомизация хоумскрина и поддержка портов игр (2.5D / Godot 4)",
+  "version": "26.3",
+  "changelog": "YuriUI 26.3: new animation config, Home Screen animation customizer app, close_dur & fast-close gesture fix, and live OS/device compatibility in YuriStore",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
   "extra_files": [
-    "setup_dpi.py"
+    "setup_dpi.py",
+    "yuriui_data/animation_config.json",
+    "system_apps/anim_studio/homescreen_anim_app.py",
+    "system_apps/anim_studio/anim_studio_app.py"
   ],
-  "notes": "YuriUI 26.2"
+  "notes": "YuriUI 26.3"
 }

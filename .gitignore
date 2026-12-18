@@ -3,3 +3,16 @@ __pycache__/
 *.bak
 *.pyc
 testeranim.py
+
+# Helper scripts & local system data
+*.py[cod]
+patch_*.py
+fix_*.py
+apply_*.py
+install_*.py
+update_*.py
+build_*.py
+test_*.py
+*_bak
+YFS/
+*.log

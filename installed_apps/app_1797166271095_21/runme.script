@@ -1,0 +1,189 @@
+import shutil
+import subprocess
+from pathlib import Path
+
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QFont
+from PyQt6.QtWidgets import (
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPlainTextEdit,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from wine_runner import build_launch_command, find_game_executable, patch_unity_boot_config
+
+
+class YuriApp(QWidget):
+    def __init__(self, yuri_api, parent=None):
+        super().__init__(parent)
+        self.api = yuri_api
+        self.yfs_dir = Path(yuri_api.get_yfs_dir()) if hasattr(yuri_api, "get_yfs_dir") else (Path.home() / ".yuriui" / "YFS")
+        self.assets_dir = Path(yuri_api.get_assets_dir()) if hasattr(yuri_api, "get_assets_dir") else (Path(__file__).resolve().parent / "Assests")
+        (self.yfs_dir / "Games" / "Saiko").mkdir(parents=True, exist_ok=True)
+        self._proc = None
+        self._exe_path = None
+
+        self._build_ui()
+        self._scan_game()
+
+        self._poll_tmr = QTimer(self)
+        self._poll_tmr.setInterval(800)
+        self._poll_tmr.timeout.connect(self._poll_proc)
+        self._poll_tmr.start()
+
+    def _build_ui(self):
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(16, 16, 16, 16)
+        lay.setSpacing(12)
+
+        card = QFrame()
+        card.setStyleSheet(
+            "QFrame { background: rgba(24, 30, 48, 0.78); border: 1px solid rgba(255,255,255,0.20); border-radius: 22px; }"
+            "QLabel { background: transparent; border: none; color: #f3f6ff; }"
+        )
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(18, 18, 18, 18)
+        cl.setSpacing(10)
+
+        hdr = QLabel("Saiko no Sutoka — Windows / Wine Port")
+        hdr.setFont(QFont("Sans", 16, QFont.Weight.Bold))
+        cl.addWidget(hdr)
+
+        self.status_lbl = QLabel()
+        self.status_lbl.setWordWrap(True)
+        self.status_lbl.setStyleSheet("font-size: 12px; color: #cbd5e1;")
+        cl.addWidget(self.status_lbl)
+
+        row_opt = QHBoxLayout()
+        row_opt.setSpacing(8)
+
+        self.preset_box = QComboBox()
+        self.preset_box.addItem("Potato Shaders (Max FPS)", "potato")
+        self.preset_box.addItem("Low Quality", "low")
+        self.preset_box.addItem("Default", "default")
+
+        self.res_box = QComboBox()
+        self.res_box.addItem("800x450 (GT 740M Fast)", (800, 450))
+        self.res_box.addItem("640x360 (Ultra Fast)", (640, 360))
+        self.res_box.addItem("960x540 (Balanced)", (960, 540))
+        self.res_box.addItem("1280x720 (HD)", (1280, 720))
+
+        self.api_box = QComboBox()
+        self.api_box.addItem("OpenGL Core (-force-glcore33)", "glcore")
+        self.api_box.addItem("DX10 Cut Shaders (WineD3D)", "dx10")
+        self.api_box.addItem("DX9 Ultra-Cut Shaders", "dx9")
+
+        for cb in (self.preset_box, self.res_box, self.api_box):
+            cb.setStyleSheet(
+                "QComboBox { background: rgba(255,255,255,0.12); color: #fff; "
+                "border: 1px solid rgba(255,255,255,0.22); border-radius: 12px; padding: 6px 10px; }"
+            )
+            row_opt.addWidget(cb, 1)
+        cl.addLayout(row_opt)
+
+        btn_row = QHBoxLayout()
+        btn_row.setSpacing(10)
+
+        self.scan_btn = QPushButton("Scan YFS/Games/Saiko")
+        self.scan_btn.setFixedHeight(42)
+        self.scan_btn.setStyleSheet(
+            "QPushButton { background: rgba(255,255,255,0.14); color: #fff; "
+            "border: 1px solid rgba(255,255,255,0.24); border-radius: 14px; padding: 0 14px; font-weight: bold; }"
+        )
+        self.scan_btn.clicked.connect(self._scan_game)
+
+        self.launch_btn = QPushButton("Launch Saiko (Cut Shaders)")
+        self.launch_btn.setFixedHeight(42)
+        self.launch_btn.setStyleSheet(
+            "QPushButton { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #4c66f5, stop:1 #38e2c7); "
+            "color: #fff; border: none; border-radius: 14px; padding: 0 18px; font-weight: bold; }"
+        )
+        self.launch_btn.clicked.connect(self._launch_or_stop)
+
+        btn_row.addWidget(self.scan_btn)
+        btn_row.addWidget(self.launch_btn, 1)
+        cl.addLayout(btn_row)
+
+        self.log_box = QPlainTextEdit()
+        self.log_box.setReadOnly(True)
+        self.log_box.setStyleSheet(
+            "QPlainTextEdit { background: rgba(8, 12, 22, 0.72); color: #94a3b8; "
+            "border: 1px solid rgba(255,255,255,0.14); border-radius: 14px; padding: 10px; font-family: monospace; font-size: 11px; }"
+        )
+        cl.addWidget(self.log_box, 1)
+        lay.addWidget(card, 1)
+
+    def _scan_game(self):
+        wine_ok = bool(shutil.which("wine64") or shutil.which("wine"))
+        self._exe_path = find_game_executable(self.yfs_dir, self.assets_dir)
+        games_folder = self.yfs_dir / "Games" / "Saiko"
+        if self._exe_path:
+            self.status_lbl.setText(
+                f"Found: {self._exe_path.name} ({self._exe_path.parent})\n"
+                f"Wine: {'OK' if wine_ok else 'NOT INSTALLED (sudo pacman -S wine)'}"
+            )
+            self.launch_btn.setEnabled(True)
+        else:
+            self.status_lbl.setText(
+                f"Game .exe not found yet.\n"
+                f"Put unpacked Saiko no Sutoka folder into:\n{games_folder}\n"
+                f"Wine: {'OK' if wine_ok else 'NOT INSTALLED (sudo pacman -S wine)'}"
+            )
+            self.launch_btn.setEnabled(False)
+
+    def _launch_or_stop(self):
+        if self._proc is not None and self._proc.poll() is None:
+            self._proc.terminate()
+            self.log_box.appendPlainText("[Runner] Terminated game process.")
+            self.launch_btn.setText("Launch Saiko (Cut Shaders)")
+            return
+
+        if not self._exe_path or not self._exe_path.is_file():
+            self._scan_game()
+            return
+
+        try:
+            patch_msg = patch_unity_boot_config(self._exe_path)
+            self.log_box.appendPlainText(f"[Patch] {patch_msg}")
+            cmd, env = build_launch_command(
+                self._exe_path,
+                self.yfs_dir,
+                self.preset_box.currentData(),
+                self.res_box.currentData(),
+                self.api_box.currentData(),
+            )
+            self.log_box.appendPlainText("[Exec] " + " ".join(cmd))
+            self._proc = subprocess.Popen(
+                cmd,
+                cwd=str(self._exe_path.parent),
+                env=env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            self.launch_btn.setText("Stop Game")
+            try:
+                if hasattr(self.api, "show_toast"):
+                    self.api.show_toast("Saiko Port", "Launched with cut-down shaders!")
+                elif hasattr(self.api, "toast"):
+                    self.api.toast("Saiko Port", "Launched with cut-down shaders!")
+            except Exception:
+                pass
+        except Exception as exc:
+            self.log_box.appendPlainText(f"[ERROR] {exc}")
+
+    def _poll_proc(self):
+        if self._proc is not None and self._proc.poll() is not None:
+            rc = self._proc.returncode
+            self._proc = None
+            self.launch_btn.setText("Launch Saiko (Cut Shaders)")
+            self.log_box.appendPlainText(f"[Exit] Game closed (code {rc})")
+
+    def closeEvent(self, event):
+        if self._proc is not None and self._proc.poll() is None:
+            self._proc.terminate()
+        super().closeEvent(event)

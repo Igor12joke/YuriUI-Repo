@@ -5,6 +5,33 @@ import hmac
 import json
 import math
 import os
+# === YURI_ANIMATION_CONFIG_26_3 ===
+ANIMATION_CONFIG = {
+    "time_allTmp": 0.31,
+    "valScaleApp": 90,
+    "valScaleWallpaper": 128,
+    "cubic_ratioParam": "cubic-bezier(0.00,0.75,1.00,1.00)",
+    "cubic_allParam": "cubic-bezier(0.00,0.48,1.00,1.00)",
+    "timeHidingIconAppTmp": 0.3,
+    "delayHidingIconAppTmp": 0,
+    "positionIconOpening": "top",
+    "sizeIconOpening": "100%",
+    "valTimeTransform": 0.4,
+    "valDampingTransform": 0,
+    "timeScale": 0.4,
+    "valDampingScale": 0,
+    "valEasing": 0,
+    "timeShowingIconAppTmp": 0.31,
+    "delayShowingIconAppTmp": 0.17,
+    "sensitivityNavBarValue": 0.11,
+    "maxDragNavValue": 100.0,
+    "easingForUnlockAnimation": 0.25,
+    "speedForUnlockAnimation": 0.6,
+    "animationGroupForUnlockAnimation": 1,
+    "animationForUnlockAnimation": 1
+}
+# === END YURI_ANIMATION_CONFIG_26_3 ===
+
 os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--renderer-process-limit=1 --disable-features=SpareRendererForSitePerProcess,BackForwardCache --js-flags=--max-old-space-size=64")
 import platform
 import random
@@ -69,7 +96,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
-YURIUI_VERSION = "26.2"
+YURIUI_VERSION = "26.3"
 
 HYPEROS_ANIM_CONFIG = {
     "time_allTmp": 0.25,
@@ -766,6 +793,7 @@ def _load_base_system_apps():
             "pkg_dir": str(app_d),
             "assets_dir": str(app_d / "Assests"),
             "libs_dir": str(app_d / "Libs"),
+            "bins_dir": str(app_d / "Bins"),
         }
         if meta.get("icon"):
             entry["icon"] = meta["icon"]
@@ -4888,6 +4916,16 @@ class YuriUIWindow(QMainWindow):
         refresh_btn.clicked.connect(self.fetch_github_store)
         top.addWidget(hdr)
         top.addStretch()
+        sideload_btn = QPushButton("+ .ypkg")
+        self.store_sideload_btn = sideload_btn
+        sideload_btn.setFixedHeight(38)
+        sideload_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        sideload_btn.setStyleSheet(
+            "background: rgba(56, 226, 199, 0.22); color: #38e2c7; "
+            "border: 1.5px solid #38e2c7; border-radius: 14px; padding: 0 12px; font-weight: bold;"
+        )
+        sideload_btn.clicked.connect(self._sideload_ypkg_dialog)
+        top.addWidget(sideload_btn)
         top.addWidget(refresh_btn)
         lay.addLayout(top)
 
@@ -7286,24 +7324,26 @@ class YuriUIWindow(QMainWindow):
                 self.kill_app_instance(oldest)
 
     def _cancel_opening_to_origin(self, prev_vn: str):
-        if not prev_vn or prev_vn == "home":
-            return
-        card = self._get_snap_card(prev_vn)
-        if prev_vn not in self.view_anims and not card.isVisible():
-            return
-        cur_geo = card.geometry() if card.isVisible() else QRect(0, 0, self.W, self.H)
-        self._stop_view_anim(prev_vn)
-        token = self.view_tokens.get(prev_vn, 0)
-        prev_w = self._widget_for_key(prev_vn)
-        if prev_w is not None:
-            self._pause_bg_timers(prev_w)
-            prev_w.hide()
-        origin = self.view_origins.get(prev_vn, self.last_origin_rect)
-        card.is_closing = True
-        card.anim_start_ms = time.monotonic() * 1000.0
-        card.anim_dur_ms = float(close_dur)
-        card.setGeometry(cur_geo)
-        card.show()
+        return None
+        # if not prev_vn or prev_vn == "home":
+        # return
+        # card = self._get_snap_card(prev_vn)
+        # if prev_vn not in self.view_anims and not card.isVisible():
+        # return
+        # cur_geo = card.geometry() if card.isVisible() else QRect(0, 0, self.W, self.H)
+        # self._stop_view_anim(prev_vn)
+        # token = self.view_tokens.get(prev_vn, 0)
+        # prev_w = self._widget_for_key(prev_vn)
+        # if prev_w is not None:
+        # self._pause_bg_timers(prev_w)
+        # prev_w.hide()
+        # origin = self.view_origins.get(prev_vn, self.last_origin_rect)
+        # card.is_closing = True
+        # card.anim_start_ms = time.monotonic() * 1000.0
+        # close_dur = locals().get('dur_ms') or locals().get('duration_ms') or getattr(self, 'anim_dur_ms', None) or 260
+        # card.anim_dur_ms = float(close_dur)
+        # card.setGeometry(cur_geo)
+        # card.show()
 
         cancel_dur = self._anim_dur(int(HYPEROS_ANIM_CONFIG["time_allTmp"] * 1000))
         card.anim_dur_ms = float(cancel_dur)
@@ -8426,6 +8466,7 @@ class YuriUIWindow(QMainWindow):
             app["pkg_dir"] = sys_match.get("pkg_dir", "")
             app["assets_dir"] = sys_match.get("assets_dir", "")
             app["libs_dir"] = sys_match.get("libs_dir", "")
+            app["bins_dir"] = sys_match.get("bins_dir", "")
             app["version"] = cur_ver
             if "code" in sys_match:
                 app["type"] = "qt6"
@@ -8452,6 +8493,7 @@ class YuriUIWindow(QMainWindow):
         pkg_root.mkdir(parents=True, exist_ok=True)
         (pkg_root / "Assests").mkdir(exist_ok=True)
         (pkg_root / "Libs").mkdir(exist_ok=True)
+        (pkg_root / "Bins").mkdir(exist_ok=True)
         if not (pkg_root / "Libs" / "__init__.py").exists():
             (pkg_root / "Libs" / "__init__.py").write_text("# App libs\n", encoding="utf-8")
 
@@ -8486,6 +8528,11 @@ class YuriUIWindow(QMainWindow):
                     dest = pkg_root / rel
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_bytes(zf.read(member))
+                    if member.startswith("Bins/"):
+                        try:
+                            os.chmod(dest, dest.stat().st_mode | 0o111)
+                        except Exception:
+                            pass
                 if "runme.script" in names:
                     code_txt = zf.read("runme.script").decode("utf-8", errors="replace")
                     low = code_txt.lstrip().lower()
@@ -8510,6 +8557,7 @@ class YuriUIWindow(QMainWindow):
             app["pkg_dir"] = str(pkg_root)
             app["assets_dir"] = str(pkg_root / "Assests")
             app["libs_dir"] = str(pkg_root / "Libs")
+            app["bins_dir"] = str(pkg_root / "Bins")
             return app, f"store_apps/{matched_ypkg.name}"
 
         (pkg_root / "name.txt").write_text(name + "\n", encoding="utf-8")
@@ -8530,11 +8578,110 @@ class YuriUIWindow(QMainWindow):
         app["pkg_dir"] = str(pkg_root)
         app["assets_dir"] = str(pkg_root / "Assests")
         app["libs_dir"] = str(pkg_root / "Libs")
+        app["bins_dir"] = str(pkg_root / "Bins")
         app["version"] = ver_app
         app["supported_devices"] = "tablet, pc, mobile, handheld"
         app["supported_yuriui_versions"] = f"{cur_ver} ~ {cur_ver}"
         return app, f"installed_apps/{app_id}"
 
+    def _sideload_ypkg_dialog(self):
+        yfs_root = DATA_DIR / "YFS"
+        yfs_root.mkdir(parents=True, exist_ok=True)
+        for sub in ("Downloads", "Documents", "Pictures", "Music"):
+            (yfs_root / sub).mkdir(exist_ok=True)
+
+        pkgs = sorted(yfs_root.rglob("*.ypkg"), key=lambda p: p.stat().st_mtime, reverse=True)
+        lang = str(self.state.get("lang", "ru")).lower()
+        title_txt = {
+            "ru": "Установка .ypkg из YFS",
+            "uk": "Встановлення .ypkg з YFS",
+            "en": "Sideload .ypkg from YFS",
+        }.get(lang, "Sideload .ypkg from YFS")
+
+        def build(lay):
+            hint = QLabel(f"YFS:/  ({len(pkgs)} .ypkg)")
+            hint.setStyleSheet("font-size: 12px; opacity: 0.78; background: transparent;")
+            lay.addWidget(hint)
+
+            sc = QScrollArea()
+            sc.setWidgetResizable(True)
+            sc.setFrameShape(QFrame.Shape.NoFrame)
+            sc.setStyleSheet("background: transparent;")
+            host = QWidget()
+            host.setStyleSheet("background: transparent;")
+            v = QVBoxLayout(host)
+            v.setContentsMargins(2, 2, 2, 2)
+            v.setSpacing(8)
+
+            if not pkgs:
+                empty_msg = {
+                    "ru": "В YFS пока нет .ypkg файлов.\nПоложи пакет в YFS/Downloads или в корень YFS.",
+                    "uk": "У YFS поки немає .ypkg файлів.\nПоклади пакет у YFS/Downloads або в корінь YFS.",
+                    "en": "No .ypkg files found in YFS.\nPut a package into YFS/Downloads or YFS root.",
+                }.get(lang, "No .ypkg files found in YFS.")
+                em = QLabel(empty_msg)
+                em.setWordWrap(True)
+                em.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                em.setStyleSheet("padding: 24px 10px; opacity: 0.75; font-size: 12px; background: transparent;")
+                v.addWidget(em)
+            else:
+                for p in pkgs:
+                    rel = p.relative_to(yfs_root).as_posix()
+                    pkg_name = p.stem
+                    pkg_ver = ""
+                    try:
+                        with zipfile.ZipFile(p, "r") as zf:
+                            znames = zf.namelist()
+                            if "name.txt" in znames:
+                                pkg_name = zf.read("name.txt").decode("utf-8", errors="replace").strip() or pkg_name
+                            if "manifest.ini" in znames:
+                                man = self._parse_ypkg_manifest(zf.read("manifest.ini").decode("utf-8", errors="replace"))
+                                pkg_ver = man.get("ver_of_app", man.get("ver", ""))
+                    except Exception:
+                        pass
+
+                    size_kb = max(1, p.stat().st_size // 1024)
+                    card = QFrame()
+                    card.setStyleSheet(
+                        "QFrame { background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.20); border-radius: 16px; }"
+                    )
+                    cl = QHBoxLayout(card)
+                    cl.setContentsMargins(12, 10, 12, 10)
+                    cl.setSpacing(10)
+
+                    info_col = QVBoxLayout()
+                    info_col.setSpacing(2)
+                    ver_tag = f" v{pkg_ver}" if pkg_ver else ""
+                    t_lbl = QLabel(f"{pkg_name}{ver_tag}")
+                    t_lbl.setStyleSheet("font-size: 13px; font-weight: bold; background: transparent; border: none;")
+                    sub_lbl = QLabel(f"YFS:/{rel}  ({size_kb} KB)")
+                    sub_lbl.setStyleSheet("font-size: 11px; opacity: 0.72; background: transparent; border: none;")
+                    info_col.addWidget(t_lbl)
+                    info_col.addWidget(sub_lbl)
+
+                    inst_btn = QPushButton("Install" if lang == "en" else ("Встановити" if lang == "uk" else "Установить"))
+                    inst_btn.setFixedHeight(34)
+                    inst_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                    inst_btn.setStyleSheet(
+                        "QPushButton { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #4c66f5, stop:1 #38e2c7); "
+                        "color: #fff; border: none; border-radius: 12px; padding: 0 14px; font-weight: bold; }"
+                    )
+                    def _do_install(_, path_str=str(p), pname=pkg_name, vstr=pkg_ver):
+                        self._pending_pkg_version = vstr
+                        self._install_ypkg_file(path_str, fallback_name=pname)
+                        if hasattr(self, "_close_system_modal"):
+                            self._close_system_modal()
+                    inst_btn.clicked.connect(_do_install)
+
+                    cl.addLayout(info_col, 1)
+                    cl.addWidget(inst_btn)
+                    v.addWidget(card)
+
+            v.addStretch()
+            sc.setWidget(host)
+            lay.addWidget(sc, 1)
+
+        self.show_system_modal(title_txt, build)
     def _install_ypkg_file(self, path: str, fallback_name=""):
         try:
             with zipfile.ZipFile(path, "r") as zf:
@@ -8581,6 +8728,7 @@ class YuriUIWindow(QMainWindow):
                 pkg_root.mkdir(parents=True, exist_ok=True)
                 (pkg_root / "Assests").mkdir(exist_ok=True)
                 (pkg_root / "Libs").mkdir(exist_ok=True)
+                (pkg_root / "Bins").mkdir(exist_ok=True)
 
                 for member in names:
                     if member.endswith("/"):
@@ -8592,6 +8740,11 @@ class YuriUIWindow(QMainWindow):
                     dest = pkg_root / rel
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_bytes(zf.read(member))
+                    if member.startswith("Bins/"):
+                        try:
+                            os.chmod(dest, dest.stat().st_mode | 0o111)
+                        except Exception:
+                            pass
 
                 icon_path = ""
                 icon_candidates = [
@@ -8626,6 +8779,7 @@ class YuriUIWindow(QMainWindow):
                 "pkg_dir": str(pkg_root),
                 "assets_dir": str(pkg_root / "Assests"),
                 "libs_dir": str(pkg_root / "Libs"),
+                "bins_dir": str(pkg_root / "Bins"),
                 "supported_devices": sup_devs,
                 "supported_yuriui_versions": ver_range,
             })
@@ -8807,6 +8961,7 @@ class YuriUIWindow(QMainWindow):
                 pkg_dir_str = str(cand_sys)
         assets_dir_str = str(app_info.get("assets_dir") or (Path(pkg_dir_str) / "Assests" if pkg_dir_str else ""))
         libs_dir_str = str(app_info.get("libs_dir") or (Path(pkg_dir_str) / "Libs" if pkg_dir_str else ""))
+        bins_dir_str = str(app_info.get("bins_dir") or (Path(pkg_dir_str) / "Bins" if pkg_dir_str else ""))
 
         if is_qt6:
             runme_file = (Path(pkg_dir_str) / "runme.script") if pkg_dir_str else (BASE_DIR / "main.py")
@@ -8817,6 +8972,7 @@ class YuriUIWindow(QMainWindow):
                 "APP_DIR": pkg_dir_str,
                 "ASSETS_DIR": assets_dir_str,
                 "LIBS_DIR": libs_dir_str,
+                "BINS_DIR": bins_dir_str,
             }
             try:
                 exec(compile(code_txt, app_info["name"], "exec"), ns)
@@ -8826,8 +8982,10 @@ class YuriUIWindow(QMainWindow):
                     api_obj.app_dir = pkg_dir_str
                     api_obj.assets_dir = assets_dir_str
                     api_obj.libs_dir = libs_dir_str
+                    api_obj.bins_dir = bins_dir_str
                     api_obj.get_assets_dir = lambda _d=assets_dir_str: _d
                     api_obj.get_libs_dir = lambda _d=libs_dir_str: _d
+                    api_obj.get_bins_dir = lambda _d=bins_dir_str: _d
                     nw = cls(api_obj, container)
                     container._yuri_native_widget = nw
                     c_lay.addWidget(nw)

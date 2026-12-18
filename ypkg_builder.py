@@ -11,7 +11,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-REQUIRED_DIRS = ("Assests", "Libs")
+REQUIRED_DIRS = ("Assests", "Bins", "Libs")
 REQUIRED_FILES = ("name.txt", "runme.script", "manifest.ini")
 DEFAULT_DEVICES = "tablet, pc, mobile, handheld"
 
@@ -153,6 +153,7 @@ def scaffold_app(
     app_dir.mkdir(parents=True, exist_ok=True)
     (app_dir / "Assests").mkdir(exist_ok=True)
     (app_dir / "Libs").mkdir(exist_ok=True)
+    (app_dir / "Bins").mkdir(exist_ok=True)
     (app_dir / "Libs" / "__init__.py").write_text("# App libraries\n", encoding="utf-8")
     (app_dir / "name.txt").write_text(app_name.strip() + "\n", encoding="utf-8")
 
@@ -272,6 +273,8 @@ def migrate_legacy_ypkg(
             with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as out_zf:
                 if not any(n.startswith("Assests/") for n in names):
                     out_zf.writestr("Assests/", "")
+                if not any(n.startswith("Bins/") for n in names):
+                    out_zf.writestr("Bins/", "")
                 if not any(n.startswith("Libs/") for n in names):
                     out_zf.writestr("Libs/", "")
                 for item in zf.infolist():
@@ -309,7 +312,7 @@ def migrate_legacy_ypkg(
                 fn = item.filename
                 if fn in skip or fn.endswith("/"):
                     continue
-                if fn.startswith("Assests/") or fn.startswith("Libs/"):
+                if fn.startswith("Assests/") or fn.startswith("Bins/") or fn.startswith("Libs/"):
                     out_zf.writestr(fn, zf.read(fn))
                 elif fn in ("icon.png", "icon.svg", "game_icon.svg") or fn.lower().endswith(
                     (".png", ".svg", ".jpg", ".jpeg", ".webp", ".wav", ".ogg", ".mp3", ".json")
