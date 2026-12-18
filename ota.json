@@ -1,9 +1,9 @@
 {
-  "version": "4.4.2",
-  "changelog": "YuriUI 4.4.2: Адаптация Yandere 3D (Mobile/Tablet/PC/XMB) и нативный геймпад в играх",
+  "version": "26.2",
+  "changelog": "YuriUI 26.2: модульные системные приложения, формат .ypkg (Assests/Bins/Libs/runme.script/manifest.ini), конфиг анимаций, кастомизация хоумскрина и поддержка портов игр (2.5D / Godot 4)",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
   "extra_files": [
     "setup_dpi.py"
   ],
-  "notes": "YuriUI 4.4.2"
+  "notes": "YuriUI 26.2"
 }
