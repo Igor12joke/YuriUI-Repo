@@ -63,19 +63,28 @@ def _ypkg_keystream_block(enc_key: bytes, nonce: bytes, counter: int) -> bytes:
 
 
 def _ypkg_xor_stream(data: bytes, enc_key: bytes, nonce: bytes) -> bytes:
-    out = bytearray(len(data))
-    mv = memoryview(data)
-    offset = 0
-    counter = 0
     n = len(data)
-    while offset < n:
-        ks = _ypkg_keystream_block(enc_key, nonce, counter)
-        chunk = mv[offset:offset + 32]
-        clen = len(chunk)
-        for i in range(clen):
-            out[offset + i] = chunk[i] ^ ks[i]
-        offset += clen
+    if n == 0:
+        return b""
+    out = bytearray(n)
+    mv = memoryview(data)
+    base_hash = hashlib.sha256(enc_key + nonce)
+    pack_q = struct.Struct(">Q").pack
+    from_b = int.from_bytes
+    full_end = n - (n % 32)
+    counter = 0
+    for offset in range(0, full_end, 32):
+        h = base_hash.copy()
+        h.update(pack_q(counter))
+        ks = h.digest()
+        out[offset:offset + 32] = (from_b(mv[offset:offset + 32], "big") ^ from_b(ks, "big")).to_bytes(32, "big")
         counter += 1
+    if full_end < n:
+        rem = n - full_end
+        h = base_hash.copy()
+        h.update(pack_q(counter))
+        ks = h.digest()[:rem]
+        out[full_end:n] = (from_b(mv[full_end:n], "big") ^ from_b(ks, "big")).to_bytes(rem, "big")
     return bytes(out)
 
 
@@ -5033,6 +5042,38 @@ class YuriUIWindow(QMainWindow):
                 return 550
         return val
 
+    def _current_device_key(self) -> str:
+        ui_m = getattr(self, "ui_mode", "mobile")
+        if ui_m == "xmb":
+            return "handheld"
+        if ui_m in ("pc", "tablet", "mobile"):
+            return ui_m
+        if getattr(self, "tablet_mode", False):
+            return "tablet"
+        if getattr(self, "pc_mode", False):
+            return "pc"
+        return "mobile"
+
+    def _parse_supported_devices(self, raw) -> list:
+        if not raw:
+            return ["tablet", "pc", "mobile", "handheld"]
+        txt = str(raw).strip().strip('"').strip("'").lower()
+        parts = [x.strip() for x in txt.replace(";", ",").split(",") if x.strip()]
+        norm = []
+        for x in parts:
+            if x in ("xmb", "console", "trimui"):
+                x = "handheld"
+            if x in ("desktop", "laptop"):
+                x = "pc"
+            if x in ("phone", "android"):
+                x = "mobile"
+            if x and x not in norm:
+                norm.append(x)
+        return norm or ["tablet", "pc", "mobile", "handheld"]
+
+    def _is_device_supported(self, raw) -> bool:
+        return self._current_device_key() in self._parse_supported_devices(raw)
+
     def _store_item_key(self, item: dict) -> str:
         return str(item.get("package_id") or item.get("name") or "").strip().lower()
 
@@ -5221,6 +5262,18 @@ class YuriUIWindow(QMainWindow):
                     "background: rgba(245,158,11,0.22); color: #fcd34d; border-radius: 6px; padding: 1px 6px; font-size: 10px; font-weight: bold; border: none;"
                 )
                 title_row.addWidget(p_lbl)
+            sup_raw = item.get("supported_devices", "")
+            if sup_raw:
+                sup_list = self._parse_supported_devices(sup_raw)
+                cur_dev = self._current_device_key()
+                if cur_dev not in sup_list:
+                    d_badge = QLabel(f"Not for {cur_dev}")
+                    d_badge.setStyleSheet("background: rgba(244,63,94,0.22); color: #fda4af; border-radius: 6px; padding: 1px 6px; font-size: 10px; font-weight: bold; border: none;")
+                    title_row.addWidget(d_badge)
+                elif len(sup_list) < 4:
+                    d_badge = QLabel("/".join(x.upper() for x in sup_list))
+                    d_badge.setStyleSheet("background: rgba(56,189,248,0.18); color: #bae6fd; border-radius: 6px; padding: 1px 6px; font-size: 10px; border: none;")
+                    title_row.addWidget(d_badge)
             title_row.addStretch()
             info.addLayout(title_row)
 
@@ -8978,18 +9031,27 @@ class YuriUIWindow(QMainWindow):
                     rel = p.relative_to(yfs_root).as_posix()
                     pkg_name = p.stem
                     pkg_ver = ""
+                    pkg_bytes = p.stat().st_size
+                    is_enc = False
                     try:
-                        with open_ypkg_zip(p, "r") as zf:
-                            znames = zf.namelist()
-                            if "name.txt" in znames:
-                                pkg_name = zf.read("name.txt").decode("utf-8", errors="replace").strip() or pkg_name
-                            if "manifest.ini" in znames:
-                                man = self._parse_ypkg_manifest(zf.read("manifest.ini").decode("utf-8", errors="replace"))
-                                pkg_ver = man.get("ver_of_app", man.get("ver", ""))
+                        with open(p, "rb") as _fh:
+                            _head = _fh.read(8)
+                        if _head == YPKG_ENC_MAGIC:
+                            is_enc = True
+                        elif pkg_bytes <= 5 * 1024 * 1024:
+                            with zipfile.ZipFile(p, "r") as zf:
+                                znames = zf.namelist()
+                                if "name.txt" in znames:
+                                    pkg_name = zf.read("name.txt").decode("utf-8", errors="replace").strip() or pkg_name
+                                if "manifest.ini" in znames:
+                                    man = self._parse_ypkg_manifest(zf.read("manifest.ini").decode("utf-8", errors="replace"))
+                                    pkg_ver = man.get("ver_of_app", man.get("ver", ""))
                     except Exception:
                         pass
 
-                    size_kb = max(1, p.stat().st_size // 1024)
+                    size_kb = max(1, pkg_bytes // 1024)
+                    size_txt = f"{pkg_bytes / (1024 * 1024):.1f} MB" if pkg_bytes >= 1024 * 1024 else f"{size_kb} KB"
+                    enc_badge = "  [YPKGENC1]" if is_enc else ""
                     card = QFrame()
                     card.setStyleSheet(
                         "QFrame { background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.20); border-radius: 16px; }"
@@ -9003,7 +9065,7 @@ class YuriUIWindow(QMainWindow):
                     ver_tag = f" v{pkg_ver}" if pkg_ver else ""
                     t_lbl = QLabel(f"{pkg_name}{ver_tag}")
                     t_lbl.setStyleSheet("font-size: 13px; font-weight: bold; background: transparent; border: none;")
-                    sub_lbl = QLabel(f"YFS:/{rel}  ({size_kb} KB)")
+                    sub_lbl = QLabel(f"YFS:/{rel}  ({size_txt}){enc_badge}")
                     sub_lbl.setStyleSheet("font-size: 11px; opacity: 0.72; background: transparent; border: none;")
                     info_col.addWidget(t_lbl)
                     info_col.addWidget(sub_lbl)
@@ -9116,6 +9178,9 @@ class YuriUIWindow(QMainWindow):
 
                 app_ver = manifest.get("ver_of_app", manifest.get("ver", getattr(self, "_pending_pkg_version", "")))
                 sup_devs = manifest.get("supported_devices", "tablet, pc, mobile, handheld")
+                if not self._is_device_supported(sup_devs):
+                    cur_dk = self._current_device_key()
+                    self.show_toast("YuriStore", f"Warning: built for {sup_devs} (current: {cur_dk})")
 
             self.state["apps"] = [a for a in self.state["apps"] if a["name"] != app_name]
             self.state["apps"].append({
@@ -9352,6 +9417,37 @@ class YuriUIWindow(QMainWindow):
             self.show_toast("YuriUI", "Install PyQt6-WebEngine for HTML apps")
             return
         wv = QWebEngineView(container)
+        try:
+            from PyQt6.QtWebEngineCore import QWebEnginePage as _QWEPage, QWebEngineSettings as _QWESettings
+            _ws = wv.settings()
+            for _an in (
+                "WebGLEnabled",
+                "Accelerated2dCanvasEnabled",
+                "FullScreenSupportEnabled",
+                "LocalContentCanAccessFileUrls",
+                "LocalContentCanAccessRemoteUrls",
+                "JavascriptEnabled",
+                "JavascriptCanAccessClipboard",
+                "AllowRunningInsecureContent",
+            ):
+                _attr = getattr(_QWESettings.WebAttribute, _an, None)
+                if _attr is not None:
+                    _ws.setAttribute(_attr, True)
+            if hasattr(_QWESettings.WebAttribute, "PlaybackRequiresUserGesture"):
+                _ws.setAttribute(_QWESettings.WebAttribute.PlaybackRequiresUserGesture, False)
+            _pg = wv.page()
+            def _yuri_perm(_origin, _feat, _p=_pg):
+                _p.setFeaturePermission(_origin, _feat, _QWEPage.PermissionPolicy.PermissionGrantedByUser)
+            _pg.featurePermissionRequested.connect(_yuri_perm)
+            def _yuri_fs(_req):
+                _req.accept()
+                if _req.toggleOn():
+                    self.showFullScreen()
+                else:
+                    self.showNormal()
+            _pg.fullScreenRequested.connect(_yuri_fs)
+        except Exception:
+            pass
         ch = QWebChannel(wv.page())
         br = YuriBridge(self)
         ch.registerObject("yuriBridge", br)
@@ -9362,8 +9458,10 @@ class YuriUIWindow(QMainWindow):
         c_lay.addWidget(wv)
         ui_m = getattr(self, "ui_mode", "mobile")
         has_pad = bool(hasattr(self, "gamepad") and self.gamepad.is_connected())
+        _yuri_dev = "handheld" if ui_m == "xmb" else (ui_m if ui_m in ("pc", "tablet", "mobile") else "mobile")
         mode_js = (
             f"window.YURI_UI_MODE={json.dumps(ui_m)};"
+            f"window.YURI_DEVICE={json.dumps(_yuri_dev)};"
             f"window.YURI_IS_PC={json.dumps(ui_m == 'pc')};"
             f"window.YURI_IS_TABLET={json.dumps(ui_m == 'tablet')};"
             f"window.YURI_IS_CONSOLE={json.dumps(ui_m == 'xmb')};"
@@ -9467,6 +9565,20 @@ class YuriUIWindow(QMainWindow):
             pass
 
     def _on_gamepad_action(self, act: str):
+        if getattr(self, "xmb_mode", False):
+            if getattr(self, "_xmb_menu_overlay", None) is not None:
+                if act in ("back", "menu", "start", "guide", "home"):
+                    self._close_xmb_menu()
+                elif act == "up":
+                    self._xmb_menu_move(-1)
+                elif act == "down":
+                    self._xmb_menu_move(1)
+                elif act in ("confirm", "click"):
+                    self._xmb_menu_activate()
+                return
+            if act in ("menu", "start", "guide"):
+                self._toggle_xmb_menu()
+                return
         if act == "home":
             if self.xmb_mode and self.current_view != "home":
                 self.gesture_go_home()
@@ -9867,6 +9979,134 @@ class YuriUIWindow(QMainWindow):
         target_mode = (not self.xmb_mode) if enable is None else bool(enable)
         self.set_ui_mode("xmb" if target_mode else "mobile")
 
+    def _close_xmb_menu(self):
+        ov = getattr(self, "_xmb_menu_overlay", None)
+        if ov is not None:
+            try:
+                ov.hide()
+                ov.deleteLater()
+            except Exception:
+                pass
+            self._xmb_menu_overlay = None
+        self._xmb_menu_buttons = []
+        self._xmb_menu_idx = 0
+
+    def _xmb_menu_move(self, delta: int):
+        btns = getattr(self, "_xmb_menu_buttons", [])
+        if not btns:
+            return
+        self._xmb_menu_idx = (getattr(self, "_xmb_menu_idx", 0) + delta) % len(btns)
+        for i, b in enumerate(btns):
+            sel = (i == self._xmb_menu_idx)
+            b.setProperty("xmb_sel", sel)
+            if sel:
+                b.setStyleSheet(
+                    "QPushButton { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #4c66f5, stop:1 #38e2c7); "
+                    "color: #ffffff; border: 1px solid rgba(255,255,255,0.45); border-radius: 14px; "
+                    "padding: 10px 16px; text-align: left; font-size: 13px; font-weight: bold; }"
+                )
+            else:
+                b.setStyleSheet(
+                    "QPushButton { background: rgba(255,255,255,0.08); color: #e2e8f0; "
+                    "border: 1px solid rgba(255,255,255,0.14); border-radius: 14px; "
+                    "padding: 10px 16px; text-align: left; font-size: 13px; font-weight: 500; }"
+                    "QPushButton:hover { background: rgba(255,255,255,0.16); color: #ffffff; }"
+                )
+
+    def _xmb_menu_activate(self):
+        btns = getattr(self, "_xmb_menu_buttons", [])
+        if not btns:
+            return
+        idx = getattr(self, "_xmb_menu_idx", 0) % len(btns)
+        btns[idx].click()
+
+    def _toggle_xmb_menu(self):
+        if getattr(self, "_xmb_menu_overlay", None) is not None:
+            self._close_xmb_menu()
+            return
+        parent_w = getattr(self, "canvas", self)
+        ov = QFrame(parent_w)
+        ov.setGeometry(0, 0, parent_w.width(), parent_w.height())
+        ov.setStyleSheet("QFrame { background: rgba(6, 10, 18, 0.72); border: none; }")
+
+        root_lay = QVBoxLayout(ov)
+        root_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        card = QFrame(ov)
+        card.setFixedWidth(min(360, max(260, parent_w.width() - 48)))
+        card.setStyleSheet(
+            "QFrame { background: rgba(16, 22, 36, 0.96); "
+            "border: 1px solid rgba(255,255,255,0.20); border-radius: 22px; }"
+        )
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(20, 18, 20, 18)
+        lay.setSpacing(10)
+
+        hdr = QLabel("YuriUI Menu")
+        hdr.setStyleSheet("color: #ffffff; font-size: 18px; font-weight: bold; background: transparent; border: none;")
+        lay.addWidget(hdr)
+
+        btns = []
+        vkey = self.current_view
+        has_game = (vkey != "home")
+        if has_game:
+            meta = self.app_meta.get(vkey, {})
+            g_info = meta.get("info", {})
+            g_btn = meta.get("btn", None)
+            g_name = str(g_info.get("name") or vkey)
+
+            cat_lbl = QLabel(f"Current Game  -  {g_name}")
+            cat_lbl.setStyleSheet("color: #38e2c7; font-size: 11px; font-weight: bold; letter-spacing: 0.6px; background: transparent; border: none; padding-top: 4px;")
+            lay.addWidget(cat_lbl)
+
+            def _do_close(_=False):
+                self._close_xmb_menu()
+                self.gesture_go_home()
+
+            def _do_fully_close(_=False, _vk=vkey):
+                self._close_xmb_menu()
+                try:
+                    self.kill_app_instance(_vk)
+                except Exception:
+                    self.gesture_go_home()
+
+            def _do_restart(_=False, _vk=vkey, _info=dict(g_info), _src=g_btn):
+                self._close_xmb_menu()
+                try:
+                    self.kill_app_instance(_vk)
+                except Exception:
+                    pass
+                QTimer.singleShot(80, lambda: self.launch_app(_info, _src))
+
+            for label, cb in (
+                ("Close", _do_close),
+                ("Fully close", _do_fully_close),
+                ("Restart", _do_restart),
+            ):
+                b = QPushButton(label)
+                b.setCursor(Qt.CursorShape.PointingHandCursor)
+                b.clicked.connect(cb)
+                lay.addWidget(b)
+                btns.append(b)
+
+        sys_lbl = QLabel("System")
+        sys_lbl.setStyleSheet("color: #94a3b8; font-size: 11px; font-weight: bold; letter-spacing: 0.6px; background: transparent; border: none; padding-top: 6px;")
+        lay.addWidget(sys_lbl)
+
+        b_resume = QPushButton("Resume" if has_game else "Close Menu")
+        b_resume.setCursor(Qt.CursorShape.PointingHandCursor)
+        b_resume.clicked.connect(lambda _=False: self._close_xmb_menu())
+        lay.addWidget(b_resume)
+        btns.append(b_resume)
+
+        root_lay.addWidget(card)
+        ov.show()
+        ov.raise_()
+        self._xmb_menu_overlay = ov
+        self._xmb_menu_buttons = btns
+        self._xmb_menu_idx = 0
+        self._xmb_menu_move(0)
+
     def keyPressEvent(self, event):
         key = event.key()
         if key == Qt.Key.Key_F10:
@@ -9882,6 +10122,29 @@ class YuriUIWindow(QMainWindow):
             event.accept()
             return
         if getattr(self, "xmb_mode", False):
+            if getattr(self, "_xmb_menu_overlay", None) is not None:
+                if key in (Qt.Key.Key_Escape, Qt.Key.Key_Backspace, Qt.Key.Key_Menu, Qt.Key.Key_F1):
+                    self._close_xmb_menu()
+                    event.accept()
+                    return
+                if key in (Qt.Key.Key_Up, Qt.Key.Key_W):
+                    self._xmb_menu_move(-1)
+                    event.accept()
+                    return
+                if key in (Qt.Key.Key_Down, Qt.Key.Key_S):
+                    self._xmb_menu_move(1)
+                    event.accept()
+                    return
+                if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space, Qt.Key.Key_Z):
+                    self._xmb_menu_activate()
+                    event.accept()
+                    return
+                event.accept()
+                return
+            if key in (Qt.Key.Key_Menu, Qt.Key.Key_F1) or (self.current_view == "home" and key == Qt.Key.Key_M):
+                self._toggle_xmb_menu()
+                event.accept()
+                return
             if self.current_view != "home":
                 if key in (Qt.Key.Key_Escape, Qt.Key.Key_Backspace):
                     self.gesture_go_home()
