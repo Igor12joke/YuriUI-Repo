@@ -48,7 +48,90 @@ import sys
 import tempfile
 import time
 import urllib.request
+import io
+import secrets
 import zipfile
+
+YPKG_ENC_MAGIC = b"YPKGENC1"
+YPKG_ENC_VERSION = 1
+YPKG_ENC_ITERATIONS = 200000
+YPKG_ENC_PASSWORD = "YPKG800AENCC"
+
+
+def _ypkg_keystream_block(enc_key: bytes, nonce: bytes, counter: int) -> bytes:
+    return hashlib.sha256(enc_key + nonce + struct.pack(">Q", counter)).digest()
+
+
+def _ypkg_xor_stream(data: bytes, enc_key: bytes, nonce: bytes) -> bytes:
+    out = bytearray(len(data))
+    mv = memoryview(data)
+    offset = 0
+    counter = 0
+    n = len(data)
+    while offset < n:
+        ks = _ypkg_keystream_block(enc_key, nonce, counter)
+        chunk = mv[offset:offset + 32]
+        clen = len(chunk)
+        for i in range(clen):
+            out[offset + i] = chunk[i] ^ ks[i]
+        offset += clen
+        counter += 1
+    return bytes(out)
+
+
+def ypkg_encrypt_bytes(zip_bytes: bytes, password: str = YPKG_ENC_PASSWORD) -> bytes:
+    salt = secrets.token_bytes(16)
+    nonce = secrets.token_bytes(16)
+    derived = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        salt,
+        YPKG_ENC_ITERATIONS,
+        dklen=64,
+    )
+    enc_key, mac_key = derived[:32], derived[32:64]
+    header = YPKG_ENC_MAGIC + bytes([YPKG_ENC_VERSION]) + struct.pack(">I", YPKG_ENC_ITERATIONS) + salt + nonce
+    ciphertext = _ypkg_xor_stream(zip_bytes, enc_key, nonce)
+    tag = hmac.new(mac_key, header + ciphertext, hashlib.sha256).digest()
+    return header + ciphertext + tag
+
+
+def ypkg_decrypt_bytes(raw_bytes: bytes, password: str = YPKG_ENC_PASSWORD) -> bytes:
+    if len(raw_bytes) < 77 or not raw_bytes.startswith(YPKG_ENC_MAGIC):
+        raise ValueError("Invalid YPKGENC1 header")
+    version = raw_bytes[8]
+    if version != YPKG_ENC_VERSION:
+        raise ValueError(f"Unsupported YPKGENC version: {version}")
+    iters = struct.unpack(">I", raw_bytes[9:13])[0]
+    salt = raw_bytes[13:29]
+    nonce = raw_bytes[29:45]
+    ciphertext = raw_bytes[45:-32]
+    tag = raw_bytes[-32:]
+    header = raw_bytes[:45]
+    derived = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        salt,
+        iters,
+        dklen=64,
+    )
+    enc_key, mac_key = derived[:32], derived[32:64]
+    expected = hmac.new(mac_key, header + ciphertext, hashlib.sha256).digest()
+    if not hmac.compare_digest(tag, expected):
+        raise ValueError("YPKG authentication failed (wrong password or corrupted file)")
+    return _ypkg_xor_stream(ciphertext, enc_key, nonce)
+
+
+def open_ypkg_zip(path_or_bytes, mode: str = "r") -> zipfile.ZipFile:
+    if isinstance(path_or_bytes, (bytes, bytearray)):
+        raw = bytes(path_or_bytes)
+    else:
+        raw = Path(path_or_bytes).read_bytes()
+    if raw.startswith(YPKG_ENC_MAGIC):
+        plain = ypkg_decrypt_bytes(raw, YPKG_ENC_PASSWORD)
+        return zipfile.ZipFile(io.BytesIO(plain), mode)
+    return zipfile.ZipFile(io.BytesIO(raw), mode)
+
 from pathlib import Path
 
 from PyQt6.QtSvg import QSvgRenderer
@@ -4854,10 +4937,46 @@ class YuriUIWindow(QMainWindow):
         top.addWidget(refresh_btn)
         lay.addLayout(top)
 
+        meta_row = QHBoxLayout()
+        meta_row.setSpacing(8)
         self.store_status_lbl = QLabel("Official YuriStore Catalog")
         self.store_status_lbl.setWordWrap(True)
-        self.store_status_lbl.setStyleSheet("font-size: 12px; background: transparent;")
-        lay.addWidget(self.store_status_lbl)
+        self.store_status_lbl.setStyleSheet("font-size: 12px; color: rgba(226,232,240,0.85); background: transparent;")
+        self.store_bal_lbl = QLabel(f"YP: {int(self.state.get('balance', 0))}")
+        self.store_bal_lbl.setStyleSheet(
+            "background: rgba(245, 159, 0, 0.22); color: #fcd34d; "
+            "border: 1px solid rgba(251, 191, 36, 0.45); border-radius: 11px; "
+            "padding: 3px 10px; font-size: 11px; font-weight: bold;"
+        )
+        meta_row.addWidget(self.store_status_lbl, 1)
+        meta_row.addWidget(self.store_bal_lbl)
+        lay.addLayout(meta_row)
+
+        self.store_filter_mode = "all"
+        self.store_search_in = QLineEdit()
+        self.store_search_in.setPlaceholderText("Search YuriStore apps...")
+        self.store_search_in.setClearButtonEnabled(True)
+        self.store_search_in.setFixedHeight(36)
+        self.store_search_in.setStyleSheet(
+            "QLineEdit { background: rgba(15, 20, 34, 0.72); color: #f8fafc; "
+            "border: 1px solid rgba(255,255,255,0.16); border-radius: 12px; padding: 0 12px; font-size: 12px; }"
+            "QLineEdit:focus { border: 1px solid #38e2c7; }"
+        )
+        self.store_search_in.textChanged.connect(lambda _t: self._render_store_list())
+        lay.addWidget(self.store_search_in)
+
+        f_row = QHBoxLayout()
+        f_row.setSpacing(6)
+        self.store_filter_btns = {}
+        for fkey, flbl in (("all", "All"), ("free", "Free"), ("paid", "Paid YP"), ("installed", "Installed")):
+            fb = QPushButton(flbl)
+            fb.setFixedHeight(30)
+            fb.setCursor(Qt.CursorShape.PointingHandCursor)
+            fb.clicked.connect(lambda _, k=fkey: self._set_store_filter(k))
+            f_row.addWidget(fb, 1)
+            self.store_filter_btns[fkey] = fb
+        lay.addLayout(f_row)
+        self._refresh_store_filter_btns()
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -4900,9 +5019,129 @@ class YuriUIWindow(QMainWindow):
             self.last_store_items = []
         self._render_store_list(err)
 
+    def _store_item_price(self, item: dict) -> int:
+        raw = item.get("price_yp", item.get("price", None))
+        val = 0
+        try:
+            if raw is not None and str(raw).strip() != "":
+                val = max(0, int(raw))
+        except Exception:
+            val = 0
+        if val <= 0:
+            key = f"{item.get('package_id', '')} {item.get('name', '')}".strip().lower()
+            if "saiko" in key and "sutoka" in key:
+                return 550
+        return val
+
+    def _store_item_key(self, item: dict) -> str:
+        return str(item.get("package_id") or item.get("name") or "").strip().lower()
+
+    def _is_store_app_owned(self, item: dict, is_inst: bool) -> bool:
+        if is_inst:
+            return True
+        if self._store_item_price(item) <= 0:
+            return True
+        purchased = {str(x).strip().lower() for x in self.state.get("purchased_apps", [])}
+        k1 = self._store_item_key(item)
+        k2 = str(item.get("name") or "").strip().lower()
+        return (k1 in purchased) or (k2 in purchased)
+
+    def _set_store_filter(self, mode: str):
+        self.store_filter_mode = str(mode or "all").lower()
+        self._refresh_store_filter_btns()
+        self._render_store_list()
+
+    def _refresh_store_filter_btns(self):
+        cur = getattr(self, "store_filter_mode", "all")
+        on_css = (
+            "background: #4c66f5; color: #ffffff; border-radius: 10px; "
+            "font-weight: bold; font-size: 11px; border: 1px solid rgba(255,255,255,0.32);"
+        )
+        off_css = (
+            "background: rgba(255,255,255,0.10); color: #cbd5e1; border-radius: 10px; "
+            "font-weight: bold; font-size: 11px; border: 1px solid rgba(255,255,255,0.12);"
+        )
+        for k, b in getattr(self, "store_filter_btns", {}).items():
+            b.setStyleSheet(on_css if k == cur else off_css)
+
+    def _confirm_buy_store_app(self, item: dict):
+        name = str(item.get("name", "App"))
+        price = self._store_item_price(item)
+        bal = int(self.state.get("balance", 0))
+        remote_ver = str(item.get("version", "")).strip()
+        can_buy = bal >= price
+
+        def build(body):
+            lbl_info = QLabel(f"Purchase {name} for {price} YP?")
+            lbl_info.setWordWrap(True)
+            lbl_info.setStyleSheet("font-size: 14px; font-weight: bold; background: transparent;")
+            body.addWidget(lbl_info)
+
+            lbl_bal = QLabel(f"Your balance: {bal} YP   |   After purchase: {bal - price} YP")
+            lbl_bal.setWordWrap(True)
+            lbl_bal.setStyleSheet(
+                "font-size: 12px; background: transparent; color: #a7f3d0;"
+                if can_buy else
+                "font-size: 12px; background: transparent; color: #fca5a5;"
+            )
+            body.addWidget(lbl_bal)
+
+            if not can_buy:
+                lbl_err = QLabel("Not enough YP balance to buy this app.")
+                lbl_err.setWordWrap(True)
+                lbl_err.setStyleSheet("font-size: 11px; color: #f87171; background: transparent;")
+                body.addWidget(lbl_err)
+
+            row = QHBoxLayout()
+            row.setSpacing(8)
+            btn_cancel = QPushButton("Cancel")
+            btn_cancel.setFixedHeight(40)
+            btn_cancel.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_cancel.setStyleSheet("background: rgba(255,255,255,0.14); color: #fff; border-radius: 12px; font-weight: bold;")
+            btn_cancel.clicked.connect(self.close_system_modal)
+
+            btn_buy = QPushButton(f"Buy • {price} YP")
+            btn_buy.setFixedHeight(40)
+            btn_buy.setEnabled(can_buy)
+            btn_buy.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_buy.setStyleSheet(
+                "background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #f59e0b, stop:1 #f97316); "
+                "color: #0b0f19; border-radius: 12px; font-weight: bold;"
+                if can_buy else
+                "background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.35); border-radius: 12px; font-weight: bold;"
+            )
+
+            def do_buy():
+                cur_bal = int(self.state.get("balance", 0))
+                if cur_bal < price:
+                    self.show_toast("YuriStore", "Not enough YP!")
+                    return
+                self.record_wallet_tx(-price, f"YuriStore: {name}")
+                purchased = list(self.state.get("purchased_apps", []))
+                key = self._store_item_key(item)
+                if key and key not in purchased:
+                    purchased.append(key)
+                if name.lower() not in [str(x).lower() for x in purchased]:
+                    purchased.append(name.lower())
+                self.state["purchased_apps"] = purchased
+                save_state(self.state)
+                self.close_system_modal()
+                self.show_toast("YuriStore", f"Purchased {name} (-{price} YP)")
+                self._render_store_list()
+                self.install_from_github(item["url"], name, remote_ver)
+
+            btn_buy.clicked.connect(do_buy)
+            row.addWidget(btn_cancel, 1)
+            row.addWidget(btn_buy, 1)
+            body.addLayout(row)
+
+        self.show_system_modal("Confirm Purchase", build)
+
     def _render_store_list(self, err: str = ""):
         if 'store' not in getattr(self, '_built_views', set()):
             return
+        if hasattr(self, "store_bal_lbl"):
+            self.store_bal_lbl.setText(f"YP: {int(self.state.get('balance', 0))}")
         while self.store_list_layout.count():
             it = self.store_list_layout.takeAt(0)
             if it.widget():
@@ -4912,48 +5151,107 @@ class YuriUIWindow(QMainWindow):
             self.store_status_lbl.setText(err)
             return
 
-        items = [it for it in self.last_store_items if it.get("name") not in BASE_APP_NAMES]
+        all_items = [it for it in self.last_store_items if it.get("name") not in BASE_APP_NAMES]
         installed_map = {a["name"]: a for a in self.state.get("apps", [])}
+        q = self.store_search_in.text().strip().lower() if hasattr(self, "store_search_in") else ""
+        fmode = getattr(self, "store_filter_mode", "all")
+
+        items = []
+        for it in all_items:
+            is_inst = it["name"] in installed_map
+            price = self._store_item_price(it)
+            if fmode == "free" and price > 0:
+                continue
+            if fmode == "paid" and price <= 0:
+                continue
+            if fmode == "installed" and not is_inst:
+                continue
+            if q:
+                loc_n, loc_d = self.display_store_item(it)
+                hay = f"{it.get('name','')} {loc_n} {loc_d}".lower()
+                if q not in hay:
+                    continue
+            items.append(it)
+
         self.store_status_lbl.setText(self.tr("store_count", n=len(items)))
+
+        if not items:
+            empty_lbl = QLabel("No matching apps found.")
+            empty_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            empty_lbl.setStyleSheet("color: rgba(226,232,240,0.60); font-size: 12px; padding: 24px; background: transparent;")
+            self.store_list_layout.addWidget(empty_lbl)
+            return
 
         for item in items:
             card = QFrame()
-            card.setStyleSheet("background: rgba(255,255,255,0.14); border-radius: 18px;")
+            is_inst = item["name"] in installed_map
+            price = self._store_item_price(item)
+            owned = self._is_store_app_owned(item, is_inst)
+            border_col = "rgba(251, 191, 36, 0.35)" if (price > 0 and not owned) else "rgba(255, 255, 255, 0.12)"
+            card.setStyleSheet(
+                f"QFrame {{ background: rgba(15, 20, 34, 0.72); border: 1px solid {border_col}; border-radius: 18px; }}"
+            )
             c_lay = QHBoxLayout(card)
             c_lay.setContentsMargins(14, 12, 14, 12)
+            c_lay.setSpacing(10)
 
             info = QVBoxLayout()
-            is_inst = item["name"] in installed_map
+            info.setSpacing(3)
 
             loc_name, loc_desc = self.display_store_item(item)
+            title_row = QHBoxLayout()
+            title_row.setSpacing(6)
             title_btn = QPushButton(loc_name)
             title_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            title_btn.setStyleSheet("text-align: left; background: transparent; border: none; font-size: 14px; font-weight: bold; padding: 0;")
+            title_btn.setStyleSheet("text-align: left; background: transparent; border: none; color: #ffffff; font-size: 14px; font-weight: bold; padding: 0;")
             title_btn.clicked.connect(lambda _, it=item: self.show_store_details(it))
+            title_row.addWidget(title_btn)
+
+            remote_ver = str(item.get("version", "")).strip()
+            if remote_ver:
+                v_lbl = QLabel(f"v{remote_ver}")
+                v_lbl.setStyleSheet("background: rgba(255,255,255,0.10); color: #cbd5e1; border-radius: 6px; padding: 1px 6px; font-size: 10px; border: none;")
+                title_row.addWidget(v_lbl)
+
+            if price > 0:
+                p_lbl = QLabel("OWNED" if owned else f"{price} YP")
+                p_lbl.setStyleSheet(
+                    "background: rgba(16,185,129,0.22); color: #6ee7b7; border-radius: 6px; padding: 1px 6px; font-size: 10px; font-weight: bold; border: none;"
+                    if owned else
+                    "background: rgba(245,158,11,0.22); color: #fcd34d; border-radius: 6px; padding: 1px 6px; font-size: 10px; font-weight: bold; border: none;"
+                )
+                title_row.addWidget(p_lbl)
+            title_row.addStretch()
+            info.addLayout(title_row)
 
             sub_txt = (self.tr("store_installed_dot") if is_inst else "") + (loc_desc or self.tr("store_tap_details"))
             d_lbl = QLabel(sub_txt)
             d_lbl.setWordWrap(True)
-            d_lbl.setStyleSheet("font-size: 11px; opacity: 0.8;")
-            info.addWidget(title_btn)
+            d_lbl.setStyleSheet("font-size: 11px; color: rgba(226,232,240,0.75); border: none; background: transparent;")
             info.addWidget(d_lbl)
 
             inst_app = installed_map.get(item["name"]) if is_inst else None
-            remote_ver = str(item.get("version", "")).strip()
             local_ver = str(inst_app.get("version", "")).strip() if inst_app else ""
             has_update = bool(is_inst and remote_ver and remote_ver != local_ver)
             if has_update:
                 act_btn = QPushButton(self.tr("store_update"))
-                act_btn.setStyleSheet("background: #f59f00; color: #071514; border-radius: 12px; padding: 0 14px; font-weight: bold;")
+                act_btn.setStyleSheet("background: #f59f00; color: #071514; border-radius: 12px; padding: 0 14px; font-weight: bold; border: none;")
                 act_btn.clicked.connect(lambda _, u=item["url"], n=item["name"], v=remote_ver: self.install_from_github(u, n, v))
             elif is_inst:
                 act_btn = QPushButton(self.tr("store_open"))
-                act_btn.setStyleSheet("background: #4c66f5; color: #fff; border-radius: 12px; padding: 0 14px; font-weight: bold;")
-                act_btn.clicked.connect(lambda _, app_obj=inst_app, b=None: self.launch_app(app_obj, self.dock_store_btn))
+                act_btn.setStyleSheet("background: #4c66f5; color: #fff; border-radius: 12px; padding: 0 14px; font-weight: bold; border: none;")
+                act_btn.clicked.connect(lambda _, app_obj=inst_app: self.launch_app(app_obj, self.dock_store_btn))
+            elif price > 0 and not owned:
+                act_btn = QPushButton(f"Buy {price} YP")
+                act_btn.setStyleSheet(
+                    "background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #f59e0b, stop:1 #f97316); "
+                    "color: #0b0f19; border-radius: 12px; padding: 0 14px; font-weight: bold; border: none;"
+                )
+                act_btn.clicked.connect(lambda _, it=item: self._confirm_buy_store_app(it))
             else:
                 act_btn = QPushButton(self.tr("store_install"))
-                act_btn.setStyleSheet("background: #18bfa5; color: #071514; border-radius: 12px; padding: 0 14px; font-weight: bold;")
-                act_btn.clicked.connect(lambda _, u=item["url"], n=item["name"]: self.install_from_github(u, n))
+                act_btn.setStyleSheet("background: #18bfa5; color: #071514; border-radius: 12px; padding: 0 14px; font-weight: bold; border: none;")
+                act_btn.clicked.connect(lambda _, u=item["url"], n=item["name"], v=remote_ver: self.install_from_github(u, n, v))
             act_btn.setFixedHeight(38)
             act_btn.setCursor(Qt.CursorShape.PointingHandCursor)
 
@@ -8559,7 +8857,7 @@ class YuriUIWindow(QMainWindow):
                     matched_ypkg = cand
                     break
                 try:
-                    with zipfile.ZipFile(cand, "r") as zf:
+                    with open_ypkg_zip(cand, "r") as zf:
                         if "name.txt" in zf.namelist():
                             zname = zf.read("name.txt").decode("utf-8", errors="replace").strip()
                             if zname == name:
@@ -8569,7 +8867,7 @@ class YuriUIWindow(QMainWindow):
                     pass
 
         if matched_ypkg is not None:
-            with zipfile.ZipFile(matched_ypkg, "r") as zf:
+            with open_ypkg_zip(matched_ypkg, "r") as zf:
                 names = zf.namelist()
                 for member in names:
                     if member.endswith("/"):
@@ -8681,7 +8979,7 @@ class YuriUIWindow(QMainWindow):
                     pkg_name = p.stem
                     pkg_ver = ""
                     try:
-                        with zipfile.ZipFile(p, "r") as zf:
+                        with open_ypkg_zip(p, "r") as zf:
                             znames = zf.namelist()
                             if "name.txt" in znames:
                                 pkg_name = zf.read("name.txt").decode("utf-8", errors="replace").strip() or pkg_name
@@ -8735,7 +9033,7 @@ class YuriUIWindow(QMainWindow):
         self.show_system_modal(title_txt, build)
     def _install_ypkg_file(self, path: str, fallback_name=""):
         try:
-            with zipfile.ZipFile(path, "r") as zf:
+            with open_ypkg_zip(path, "r") as zf:
                 names = zf.namelist()
                 manifest = {}
                 if "manifest.ini" in names:
