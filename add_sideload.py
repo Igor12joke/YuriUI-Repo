@@ -28,9 +28,8 @@ SIDELOAD_METHOD_CODE = '''    def _sideload_ypkg_dialog(self):
             (yfs_root / sub).mkdir(exist_ok=True)
 
         pkgs = sorted(yfs_root.rglob("*.ypkg"), key=lambda p: p.stat().st_mtime, reverse=True)
-        lang = str(self.state.get("lang", "ru")).lower()
+        lang = str(self.state.get("lang", "en")).lower()
         title_txt = {
-            "ru": "Установка .ypkg из YFS",
             "uk": "Встановлення .ypkg з YFS",
             "en": "Sideload .ypkg from YFS",
         }.get(lang, "Sideload .ypkg from YFS")
@@ -52,7 +51,6 @@ SIDELOAD_METHOD_CODE = '''    def _sideload_ypkg_dialog(self):
 
             if not pkgs:
                 empty_msg = {
-                    "ru": "В YFS пока нет .ypkg файлов.\\nПоложи пакет в YFS/Downloads или в корень YFS.",
                     "uk": "У YFS поки немає .ypkg файлів.\\nПоклади пакет у YFS/Downloads або в корінь YFS.",
                     "en": "No .ypkg files found in YFS.\\nPut a package into YFS/Downloads or YFS root.",
                 }.get(lang, "No .ypkg files found in YFS.")
@@ -96,7 +94,7 @@ SIDELOAD_METHOD_CODE = '''    def _sideload_ypkg_dialog(self):
                     info_col.addWidget(t_lbl)
                     info_col.addWidget(sub_lbl)
 
-                    inst_btn = QPushButton("Install" if lang == "en" else ("Встановити" if lang == "uk" else "Установить"))
+                    inst_btn = QPushButton("Install" if lang == "en" else ("Встановити" if lang == "uk" else "Install"))
                     inst_btn.setFixedHeight(34)
                     inst_btn.setCursor(Qt.CursorShape.PointingHandCursor)
                     inst_btn.setStyleSheet(

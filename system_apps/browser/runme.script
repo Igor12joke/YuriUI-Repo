@@ -6,7 +6,6 @@ from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWidgets import QHBoxLayout, QLineEdit, QPushButton, QTextBrowser, QVBoxLayout, QWidget
 
 T_BR = {
-    "ru": {"go": "Перейти", "ph": "Введите адрес или запрос...", "dl": "Скачано в YFS/Downloads: {f}", "lite": "Lite"},
     "uk": {"go": "Перейти", "ph": "Введіть адресу або запит...", "dl": "Завантажено в YFS/Downloads: {f}", "lite": "Lite"},
     "en": {"go": "Go", "ph": "Enter URL or search...", "dl": "Saved to YFS/Downloads: {f}", "lite": "Lite"},
 }
@@ -17,7 +16,7 @@ class YuriApp(QWidget):
         super().__init__(parent)
         self.api = yuri_api
         lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"
-        self.t = T_BR.get(lang, T_BR["ru"])
+        self.t = T_BR.get(lang, T_BR["en"])
         if hasattr(yuri_api, "get_yfs_dir"):
             self.dl_dir = Path(yuri_api.get_yfs_dir()) / "Downloads"
         else:

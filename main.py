@@ -7,7 +7,7 @@ import math
 import os
 # === YURI_ANIMATION_CONFIG_26_3 ===
 ANIMATION_CONFIG = {
-    "time_allTmp": 0.31,
+    "time_allTmp": 0.47,
     "valScaleApp": 90,
     "valScaleWallpaper": 128,
     "cubic_ratioParam": "cubic-bezier(0.00,0.75,1.00,1.00)",
@@ -16,20 +16,27 @@ ANIMATION_CONFIG = {
     "delayHidingIconAppTmp": 0,
     "positionIconOpening": "top",
     "sizeIconOpening": "100%",
-    "valTimeTransform": 0.4,
+    "valTimeTransform": 0.75,
     "valDampingTransform": 0,
-    "timeScale": 0.4,
+    "timeScale": 0.7,
     "valDampingScale": 0,
     "valEasing": 0,
     "timeShowingIconAppTmp": 0.31,
     "delayShowingIconAppTmp": 0.17,
-    "sensitivityNavBarValue": 0.11,
-    "maxDragNavValue": 100.0,
+    "sensitivityNavBarValue": 0.15,
+    "maxDragNavValue": 150,
     "easingForUnlockAnimation": 0.25,
     "speedForUnlockAnimation": 0.6,
     "animationGroupForUnlockAnimation": 1,
     "animationForUnlockAnimation": 1
 }
+YURI_ANIM_TIME_ALL = ANIMATION_CONFIG['time_allTmp']
+YURI_ANIM_SCALE_APP = ANIMATION_CONFIG['valScaleApp']
+YURI_ANIM_SCALE_WALLPAPER = ANIMATION_CONFIG['valScaleWallpaper']
+YURI_ANIM_TIME_SCALE = ANIMATION_CONFIG['timeScale']
+YURI_ANIM_TIME_TRANSFORM = ANIMATION_CONFIG['valTimeTransform']
+YURI_ANIM_UNLOCK_SPEED = ANIMATION_CONFIG['speedForUnlockAnimation']
+YURI_ANIM_UNLOCK_EASING = ANIMATION_CONFIG['easingForUnlockAnimation']
 # === END YURI_ANIMATION_CONFIG_26_3 ===
 
 os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--renderer-process-limit=1 --disable-features=SpareRendererForSitePerProcess,BackForwardCache --js-flags=--max-old-space-size=64")
@@ -53,17 +60,18 @@ from PyQt6.QtCore import (
     QParallelAnimationGroup,
     QPoint,
     QPointF,
-    QPropertyAnimation,
+    QPropertyAnimation, QVariantAnimation,
     QRect,
     QSize,
     Qt,
     QThread,
     QTimer,
+    QUrl,
     pyqtProperty,
     pyqtSignal,
     pyqtSlot,
 )
-from PyQt6.QtGui import QColor, QFont, QIcon, QKeyEvent, QPainter, QPainterPath, QLinearGradient, QRadialGradient, QPen, QBrush, QPixmap, QSurfaceFormat
+from PyQt6.QtGui import QColor, QFont, QIcon, QKeyEvent, QMouseEvent, QPainter, QPainterPath, QLinearGradient, QRadialGradient, QPen, QBrush, QPixmap, QSurfaceFormat
 try:
     from PyQt6.QtWebChannel import QWebChannel
     from PyQt6.QtWebEngineWidgets import QWebEngineView
@@ -81,7 +89,7 @@ from PyQt6.QtWidgets import (
     QLabel,
     QMessageBox,
     QLineEdit,
-    QListWidget,
+    QListWidget, QListWidgetItem,
     QMainWindow,
     QPlainTextEdit,
     QAbstractButton, QPushButton,
@@ -95,35 +103,66 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-# === ОФИЦИАЛЬНЫЙ РЕПОЗИТОРИЙ YURISTORE И OTA (ЗАДАЁТСЯ ТОЛЬКО В КОДЕ) ===
+# === OFFICIAL YURISTORE AND OTA REPOSITORY (SET IN CODE ONLY) ===
 YURIUI_VERSION = "26.3"
 
 HYPEROS_ANIM_CONFIG = {
-    "time_allTmp": 0.25,
+    "time_allTmp": 0.47,
     "valScaleApp": 90,
     "valScaleWallpaper": 128,
-    "cubic_ratioParam": (0.00, 0.54, 1.00, 1.00),
-    "cubic_allParam": (0.00, 0.33, 1.00, 1.00),
-    "timeHidingIconAppTmp": 0.30,
-    "delayHidingIconAppTmp": 0.00,
+    "cubic_ratioParam": (0.00, 0.75, 1.00, 1.00),
+    "cubic_allParam": (0.00, 0.48, 1.00, 1.00),
+    "timeHidingIconAppTmp": 0.3,
+    "delayHidingIconAppTmp": 0,
     "positionIconOpening": "top",
     "sizeIconOpening": "100%",
-    "valTimeTransform": 0.40,
+    "valTimeTransform": 0.75,
     "valDampingTransform": 0,
-    "timeScale": 0.40,
+    "timeScale": 0.7,
     "valDampingScale": 0,
     "valEasing": 0,
-    "timeShowingIconAppTmp": 0.32,
-    "delayShowingIconAppTmp": 0.26,
-    "sensitivityNavBarValue": 0.20,
-    "maxDragNavValue": 150.0,
+    "timeShowingIconAppTmp": 0.31,
+    "delayShowingIconAppTmp": 0.17,
+    "sensitivityNavBarValue": 0.15,
+    "maxDragNavValue": 150,
 }
 
 
 def _make_bezier_curve(x1: float, y1: float, x2: float, y2: float) -> QEasingCurve:
+    cx1 = max(0.0, min(1.0, float(x1)))
+    cy1 = float(y1)
+    cx2 = max(0.0, min(1.0, float(x2)))
+    cy2 = float(y2)
     c = QEasingCurve(QEasingCurve.Type.BezierSpline)
-    c.addCubicBezierSegment(QPointF(x1, y1), QPointF(x2, y2), QPointF(1.0, 1.0))
+    c.addCubicBezierSegment(QPointF(cx1, cy1), QPointF(cx2, cy2), QPointF(1.0, 1.0))
     return c
+
+
+def _originos_close_curves(cfg: dict) -> tuple[QEasingCurve, QEasingCurve]:
+    """OriginOS_web closing curves: separate transform and scale bezier splines."""
+    ex = max(0.0, min(1.0, float(cfg.get("valEasing", 0.25))))
+    d_tf = float(cfg.get("valDampingTransform", 0.0))
+    d_sc = float(cfg.get("valDampingScale", 0.0))
+    c_tf = _make_bezier_curve(0.25, 0.1, ex, 1.0 + d_tf)
+    c_sc = _make_bezier_curve(0.25, 0.1, ex, 1.0 + d_sc)
+    return c_tf, c_sc
+
+
+def _parse_icon_size_factor(raw) -> float:
+    if isinstance(raw, (int, float)):
+        v = float(raw)
+        return max(0.3, min(1.6, v / 100.0 if v > 3.0 else v))
+    s = str(raw or "100%").strip()
+    if s.endswith("%"):
+        try:
+            return max(0.3, min(1.6, float(s[:-1]) / 100.0))
+        except Exception:
+            return 1.0
+    try:
+        v = float(s)
+        return max(0.3, min(1.6, v / 100.0 if v > 3.0 else v))
+    except Exception:
+        return 1.0
 
 # --- DPI_CONFIG_DEFAULTS_START ---
 DEFAULT_DPI_CONFIG = {
@@ -174,7 +213,7 @@ def is_termux_env() -> bool:
 
 
 def configure_hardware_acceleration(dpi_cfg: dict):
-    """Настройка аппаратного ускорения GPU/OpenGL/WebEngine (включая Termux / proot)."""
+    """Configure hardware GPU/OpenGL/WebEngine acceleration (including Termux / proot)."""
     hw = bool(dpi_cfg.get("hw_accel", True))
     if "--software-gl" in sys.argv[1:]:
         hw = False
@@ -232,146 +271,25 @@ def configure_hardware_acceleration(dpi_cfg: dict):
 STORE_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 OTA_GITHUB_REPO = "Igor12joke/YuriUI-Repo"
 
-SUPPORTED_LANGS = [("ru", "Русский"), ("uk", "Українська"), ("en", "English")]
+def _load_supported_langs():
+    langs = [("en", "English (Built-in)")]
+    packs_dir = Path(__file__).resolve().parent / "yuriui_data" / "lang_packs"
+    if packs_dir.is_dir():
+        for pf in sorted(packs_dir.glob("*.json")):
+            try:
+                meta = json.loads(pf.read_text(encoding="utf-8"))
+                code = str(meta.get("code", pf.stem)).strip().lower()
+                if code in ("en", "ru", "rus", "russian"):
+                    continue
+                label = str(meta.get("native_name") or meta.get("name") or code)
+                langs.append((code, f"{label} (Pack)"))
+            except Exception:
+                continue
+    return langs
+
+SUPPORTED_LANGS = _load_supported_langs()
 
 I18N = {
-    "ru": {
-        "tab_general": "Общие",
-        "tab_display": "Экран",
-        "tab_apps": "Программы",
-        "lang_label": "Язык системы",
-        "clock_prefix": "Формат времени",
-        "clock_24": "24Ч",
-        "clock_12": "12Ч",
-        "theme_prefix": "Тема",
-        "theme_dark": "Тёмная",
-        "theme_light": "Светлая",
-        "ota_current": "Текущая версия: {ver}",
-        "ota_check": "Проверить OTA",
-        "ota_install": "Установить обновление",
-        "ota_checking": "Проверка обновлений...",
-        "ota_avail": "Доступна новая версия {ver}: {log}",
-        "ota_toast_avail": "Доступно обновление YuriUI {ver}!",
-        "ota_uptodate": "Установлена актуальная версия ({ver})",
-        "ota_downloading": "Скачивание и установка OTA...",
-        "rerun_setup": "Запустить Сетапер (базовый пак)",
-        "setup_welcome": "Добро пожаловать в YuriUI",
-        "setup_desc": "Сетапер установит базовый пакет программ (Заметки, Калькулятор, Браузер, Часы, Файлы) и настроит систему.",
-        "setup_theme": "Переключить тему ({theme})",
-        "setup_finish": "Установить базовый пак и начать",
-        "setup_done_added": "Установлено базовых программ: {n}",
-        "setup_done_exists": "Базовый пакет уже установлен",
-        "store_refresh": "Обновить",
-        "store_official": "Официальный каталог YuriStore",
-        "store_loading": "Загрузка каталога...",
-        "store_count": "Доступно программ: {n}",
-        "store_installed_dot": "Установлено • ",
-        "store_tap_details": "Нажми на имя для подробностей",
-        "store_open": "Открыть",
-        "store_update": "Обновить",
-        "wp_pick": "Выбрать обои...",
-        "wp_reset": "Сбросить обои",
-        "wp_set_ok": "Обои обновлены!",
-        "wp_rst_ok": "Стандартные обои восстановлены",
-        "store_install": "Установить",
-        "store_reinstall": "Переустановить",
-        "store_status_inst": "Статус: Установлено",
-        "store_status_not": "Статус: Не установлено",
-        "store_no_desc": "Описание отсутствует",
-        "store_pkg": "Пакет: {url}",
-        "store_downloading": "Скачиваю {name}...",
-        "store_dl_err": "Ошибка загрузки {name}: {err}",
-        "store_no_code": "Ошибка: нет кода в пакете",
-        "store_installed_toast": "Установлено: {name}!",
-        "store_err_toast": "Ошибка: {err}",
-        "wallet_balance": "Баланс: {bal} YP",
-        "app_delete": "Удалить",
-        "cc_wifi": "Wi-Fi",
-        "cc_store": "Магазин",
-        "cc_theme": "Тема",
-        "cc_wifi_ok": "Wi-Fi: Подключено",
-        "qt6_err": "Ошибка Qt6: {err}",
-        "set_title": "Настройки",
-        "set_back": "< Назад",
-        "set_about": "Про систему",
-        "set_langs": "Языки",
-        "set_apps": "Программы",
-        "set_home": "Рабочий стол",
-        "set_home": "Робочий стіл",
-        "set_display": "Дисплей",
-        "set_cc": "Центр управления",
-        "set_lock": "Экран блокировки",
-        "about_ver": "Версия OS: {ver}",
-        "about_res": "Экран: {w} x {h}",
-        "ota_btn_check": "Проверить обновления",
-        "ota_btn_update": "Обновить",
-        "lock_toggle": "Экран блокировки: {val}",
-        "lock_on": "Вкл",
-        "lock_off": "Выкл",
-        "lock_style": "Часы на блокировке: {val}",
-        "lock_center": "По центру",
-        "lock_top": "Сверху",
-        "nc_title": "Уведомления",
-        "nc_clear": "Очистить",
-        "nc_empty": "Нет новых уведомлений",
-        "lock_hint": "Свайп вверх для разблокировки",
-        "lock_notifs": "Уведомлений: {n}",
-        "vol_label": "Громкость",
-        "pin_title": "PIN-код блокировки",
-        "pin_ph": "Новый PIN (4-6 цифр)",
-        "pin_set": "Установить PIN",
-        "pin_clear": "Убрать PIN",
-        "pin_saved": "PIN-код сохранён!",
-        "pin_removed": "PIN-код убран!",
-        "pin_invalid": "Введите 4-6 цифр",
-        "pin_enter": "Введите PIN-код",
-        "pin_wrong": "Неверный PIN",
-        "pin_cancel": "Назад",
-        "cc_bt": "Bluetooth",
-        "cc_bright": "Яркость",
-        "cc_vol": "Звук",
-        "cc_dnd": "Тишина",
-        "cc_lock": "Блок",
-        "cc_wallet": "Кошелёк",
-        "cc_settings": "Настройки",
-        "pin_dlg_title": "Новый PIN (4-6 цифр)",
-        "pin_ok": "Сохранить",
-        "kbd_toggle": "Экранная клавиатура: {val}",
-        "rec_title": "Недавние",
-        "rec_clear": "Закрыть все",
-        "rec_empty": "Нет запущенных программ",
-        "rec_open": "Открыть",
-        "rec_bg": "В фоне",
-        "wal_id": "ID: {wid}",
-        "wal_copy": "Копировать",
-        "wal_copied": "ID кошелька скопирован!",
-        "wal_topup": "Пополнить",
-        "wal_send": "Перевод",
-        "wal_promo": "Промокод",
-        "wal_daily": "Бонус",
-        "wal_hist": "История операций",
-        "wal_no_hist": "Операций пока нет",
-        "wal_enter_amt": "Сумма (YP):",
-        "wal_enter_to": "ID получателя (напр. 123 456):",
-        "wal_enter_note": "Комментарий (необязательно):",
-        "wal_enter_promo": "Введите промокод (YURIUI, VIP, BONUS):",
-        "wal_bad_amt": "Введите корректную сумму > 0",
-        "wal_no_funds": "Недостаточно средств на балансе",
-        "wal_sent_ok": "Переведено {amt} YP на {to}",
-        "wal_topup_ok": "Пополнено на +{amt} YP",
-        "wal_daily_ok": "Ежедневный бонус: +25 YP!",
-        "wal_daily_wait": "Бонус уже получен сегодня",
-        "wal_promo_ok": "Промокод {code}: +{amt} YP!",
-        "wal_promo_used": "Этот промокод уже использован",
-        "wal_promo_bad": "Неверный промокод",
-        "wal_ok": "Подтвердить",
-        "wal_cancel": "Отмена",
-        "ac_title": "Античит YuriOS",
-        "ac_msg": "Обнаружено читерство ({reason})! Ваш баланс сброшен до 0 YP.",
-        "ac_r_tx": "слишком высокая транзакция",
-        "ac_r_sig": "подмена баланса в файле",
-        "ac_r_rec": "фальшивый игровой рекорд",
-    },
     "uk": {
         "tab_general": "Загальні",
         "tab_display": "Екран",
@@ -789,7 +707,7 @@ def _load_base_system_apps():
         entry = {
             "key": k,
             "name": name,
-            "titles": meta.get("titles", {"ru": name, "uk": name, "en": name}),
+            "titles": meta.get("titles", {"uk": name, "en": name}),
             "pkg_dir": str(app_d),
             "assets_dir": str(app_d / "Assests"),
             "libs_dir": str(app_d / "Libs"),
@@ -816,100 +734,100 @@ BASE_SYSTEM_APPS = _load_base_system_apps()
 
 STORE_APP_I18N = {
     "YP Catcher": {
-        "titles": {"ru": "YP Catcher", "uk": "YP Catcher", "en": "YP Catcher"},
-        "descs": {"ru": "Лови монеты YP в аркадной мини-игре", "uk": "Лови монети YP в аркадній міні-грі", "en": "Catch YP coins in an arcade mini-game"},
+        "titles": {"uk": "YP Catcher", "en": "YP Catcher"},
+        "descs": {"uk": "Лови монети YP в аркадній міні-грі", "en": "Catch YP coins in an arcade mini-game"},
     },
     "BytesFree": {
-        "titles": {"ru": "BytesFree", "uk": "BytesFree", "en": "BytesFree"},
-        "descs": {"ru": "Утилита для быстрого просмотра памяти", "uk": "Утиліта для швидкого перегляду пам'яті", "en": "Quick storage and memory utility"},
+        "titles": {"uk": "BytesFree", "en": "BytesFree"},
+        "descs": {"uk": "Утиліта для швидкого перегляду пам'яті", "en": "Quick storage and memory utility"},
     },
     "Telegram": {
-        "titles": {"ru": "Telegram", "uk": "Telegram", "en": "Telegram"},
-        "descs": {"ru": "Нативный клиент Telegram с чатами и медиа", "uk": "Нативний клієнт Telegram з чатами та медіа", "en": "Native Telegram client with chats and media"},
+        "titles": {"uk": "Telegram", "en": "Telegram"},
+        "descs": {"uk": "Нативний клієнт Telegram з чатами та медіа", "en": "Native Telegram client with chats and media"},
     },
     "Музыка": {
-        "titles": {"ru": "Музыка", "uk": "Музика", "en": "Music"},
-        "descs": {"ru": "Аудиоплеер с фоновым воспроизведением", "uk": "Аудіоплеєр з фоновим відтворенням", "en": "Audio player with background playback"},
+        "titles": {"uk": "Музика", "en": "Music"},
+        "descs": {"uk": "Аудіоплеєр з фоновим відтворенням", "en": "Audio player with background playback"},
     },
     "Погода": {
-        "titles": {"ru": "Погода", "uk": "Погода", "en": "Weather"},
-        "descs": {"ru": "Текущая погода и прогноз по городу", "uk": "Поточна погода та прогноз за містом", "en": "Current weather and city forecast"},
+        "titles": {"uk": "Погода", "en": "Weather"},
+        "descs": {"uk": "Поточна погода та прогноз за містом", "en": "Current weather and city forecast"},
     },
     "Терминал": {
-        "titles": {"ru": "Терминал", "uk": "Термінал", "en": "Terminal"},
-        "descs": {"ru": "Встроенная консоль Linux/Shell", "uk": "Вбудована консоль Linux/Shell", "en": "Built-in Linux/Shell console"},
+        "titles": {"uk": "Термінал", "en": "Terminal"},
+        "descs": {"uk": "Вбудована консоль Linux/Shell", "en": "Built-in Linux/Shell console"},
     },
     "Рисовалка": {
-        "titles": {"ru": "Рисовалка", "uk": "Малювалка", "en": "Paint"},
-        "descs": {"ru": "Графический редактор с кистями и цветами", "uk": "Графічний редактор з пензлями та кольорами", "en": "Drawing app with brushes and colors"},
+        "titles": {"uk": "Малювалка", "en": "Paint"},
+        "descs": {"uk": "Графічний редактор з пензлями та кольорами", "en": "Drawing app with brushes and colors"},
     },
     "Монитор": {
-        "titles": {"ru": "Монитор", "uk": "Монітор", "en": "Monitor"},
-        "descs": {"ru": "Системный монитор CPU, RAM и диска", "uk": "Системний монітор CPU, RAM та диска", "en": "System monitor for CPU, RAM and disk"},
+        "titles": {"uk": "Монітор", "en": "Monitor"},
+        "descs": {"uk": "Системний монітор CPU, RAM та диска", "en": "System monitor for CPU, RAM and disk"},
     },
     "2048 YP": {
-        "titles": {"ru": "2048 YP", "uk": "2048 YP", "en": "2048 YP"},
-        "descs": {"ru": "Головоломка 2048 с наградами в YP", "uk": "Головоломка 2048 з нагородами у YP", "en": "2048 puzzle game with YP rewards"},
+        "titles": {"uk": "2048 YP", "en": "2048 YP"},
+        "descs": {"uk": "Головоломка 2048 з нагородами у YP", "en": "2048 puzzle game with YP rewards"},
     },
     "Камера": {
-        "titles": {"ru": "Камера", "uk": "Камера", "en": "Camera"},
-        "descs": {"ru": "Фотосъемка с сохранением в YFS/Pictures", "uk": "Фотозйомка зі збереженням у YFS/Pictures", "en": "Photo camera saving to YFS/Pictures"},
+        "titles": {"uk": "Камера", "en": "Camera"},
+        "descs": {"uk": "Фотозйомка зі збереженням у YFS/Pictures", "en": "Photo camera saving to YFS/Pictures"},
     },
     "Галерея": {
-        "titles": {"ru": "Галерея", "uk": "Галерея", "en": "Gallery"},
-        "descs": {"ru": "Просмотр, листание и удаление фото из YFS/Pictures", "uk": "Перегляд, гортання та видалення фото з YFS/Pictures", "en": "Browse, swipe and delete photos from YFS/Pictures"},
+        "titles": {"uk": "Галерея", "en": "Gallery"},
+        "descs": {"uk": "Перегляд, гортання та видалення фото з YFS/Pictures", "en": "Browse, swipe and delete photos from YFS/Pictures"},
     },
     "Алгебра": {
-        "titles": {"ru": "Алгебра", "uk": "Алгебра", "en": "Algebra"},
-        "descs": {"ru": "Решатель уравнений, систем 2x2 и научных выражений", "uk": "Розв'язувач рівнянь, систем 2x2 та наукових виразів", "en": "Equation, 2x2 system and scientific expression solver"},
+        "titles": {"uk": "Алгебра", "en": "Algebra"},
+        "descs": {"uk": "Розв'язувач рівнянь, систем 2x2 та наукових виразів", "en": "Equation, 2x2 system and scientific expression solver"},
     },
     "Геометрия": {
-        "titles": {"ru": "Геометрия", "uk": "Геометрія", "en": "Geometry"},
-        "descs": {"ru": "Калькулятор 2D/3D фигур с визуальными чертежами", "uk": "Калькулятор 2D/3D фігур з візуальними кресленнями", "en": "2D/3D shape calculator with visual diagrams"},
+        "titles": {"uk": "Геометрія", "en": "Geometry"},
+        "descs": {"uk": "Калькулятор 2D/3D фігур з візуальними кресленнями", "en": "2D/3D shape calculator with visual diagrams"},
     },
     "Физика": {
-        "titles": {"ru": "Физика", "uk": "Фізика", "en": "Physics"},
-        "descs": {"ru": "Кинематика, закон Ома, энергия и справочник констант", "uk": "Кінематика, закон Ома, енергія та довідник констант", "en": "Kinematics, Ohm law, energy and constants reference"},
+        "titles": {"uk": "Фізика", "en": "Physics"},
+        "descs": {"uk": "Кінематика, закон Ома, енергія та довідник констант", "en": "Kinematics, Ohm law, energy and constants reference"},
     },
     "Фин. грамотность": {
-        "titles": {"ru": "Фин. грамотность", "uk": "Фін. грамотність", "en": "Finance"},
-        "descs": {"ru": "Сложный процент, бюджет 50/30/20 и кредитный калькулятор", "uk": "Складний відсоток, бюджет 50/30/20 та кредитний калькулятор", "en": "Compound interest, 50/30/20 budget and loan calculator"},
+        "titles": {"uk": "Фін. грамотність", "en": "Finance"},
+        "descs": {"uk": "Складний відсоток, бюджет 50/30/20 та кредитний калькулятор", "en": "Compound interest, 50/30/20 budget and loan calculator"},
     },
     "PDF Ридер": {
-        "titles": {"ru": "PDF Ридер", "uk": "PDF Рідер", "en": "PDF Reader"},
-        "descs": {"ru": "Чтение и масштабирование PDF из YFS/Documents и Downloads", "uk": "Читання та масштабування PDF з YFS/Documents та Downloads", "en": "Read and zoom PDF files from YFS/Documents & Downloads"},
+        "titles": {"uk": "PDF Рідер", "en": "PDF Reader"},
+        "descs": {"uk": "Читання та масштабування PDF з YFS/Documents та Downloads", "en": "Read and zoom PDF files from YFS/Documents & Downloads"},
     },
     "QEMU": {
-        "titles": {"ru": "QEMU", "uk": "QEMU", "en": "QEMU"},
-        "descs": {"ru": "Headless QEMU ВМ (x86_64 / ARM64) с VNC, тачпадом и клавиатурой", "uk": "Headless QEMU ВМ (x86_64 / ARM64) з VNC, тачпадом та клавіатурою", "en": "Headless QEMU VM (x86_64 / ARM64) with VNC, touchpad & VKB"},
+        "titles": {"uk": "QEMU", "en": "QEMU"},
+        "descs": {"uk": "Headless QEMU ВМ (x86_64 / ARM64) з VNC, тачпадом та клавіатурою", "en": "Headless QEMU VM (x86_64 / ARM64) with VNC, touchpad & VKB"},
     },
     "Yandere 3D": {
-        "titles": {"ru": "Yandere 3D", "uk": "Yandere 3D", "en": "Yandere 3D"},
-        "descs": {"ru": "2-этажная школа в 3D, кабинеты, фонарик и +15 YP", "uk": "2-поверхова школа в 3D, кабінети, ліхтарик і +15 YP", "en": "2-story 3D school exploration with +15 YP reward"},
+        "titles": {"uk": "Yandere 3D", "en": "Yandere 3D"},
+        "descs": {"uk": "2-поверхова школа в 3D, кабінети, ліхтарик і +15 YP", "en": "2-story 3D school exploration with +15 YP reward"},
     },
     "Диктофон": {
-        "titles": {"ru": "Диктофон", "uk": "Диктофон", "en": "Recorder"},
-        "descs": {"ru": "Запись голоса с микрофона и прослушивание записей", "uk": "Запис голосу з мікрофона та прослуховування записів", "en": "Voice recorder and playback"},
+        "titles": {"uk": "Диктофон", "en": "Recorder"},
+        "descs": {"uk": "Запис голосу з мікрофона та прослуховування записів", "en": "Voice recorder and playback"},
     },
     "Календарь": {
-        "titles": {"ru": "Календарь", "uk": "Календар", "en": "Calendar"},
-        "descs": {"ru": "Календарь с событиями и напоминаниями", "uk": "Календар з подіями та нагадуваннями", "en": "Calendar with events and reminders"},
+        "titles": {"uk": "Календар", "en": "Calendar"},
+        "descs": {"uk": "Календар з подіями та нагадуваннями", "en": "Calendar with events and reminders"},
     },
     "Конвертер": {
-        "titles": {"ru": "Конвертер", "uk": "Конвертер", "en": "Converter"},
-        "descs": {"ru": "Конвертер длины, веса, температуры, данных и скорости", "uk": "Конвертер довжини, ваги, температури, даних та швидкості", "en": "Unit converter for length, weight, temp, data and speed"},
+        "titles": {"uk": "Конвертер", "en": "Converter"},
+        "descs": {"uk": "Конвертер довжини, ваги, температури, даних та швидкості", "en": "Unit converter for length, weight, temp, data and speed"},
     },
     "Задачи": {
-        "titles": {"ru": "Задачи", "uk": "Завдання", "en": "Tasks"},
-        "descs": {"ru": "Список дел с прогрессом и бонусом +2 YP за задачу", "uk": "Список справ з прогресом та бонусом +2 YP за завдання", "en": "To-do list with progress and +2 YP per task"},
+        "titles": {"uk": "Завдання", "en": "Tasks"},
+        "descs": {"uk": "Список справ з прогресом та бонусом +2 YP за завдання", "en": "To-do list with progress and +2 YP per task"},
     },
     "Змейка YP": {
-        "titles": {"ru": "Змейка YP", "uk": "Змійка YP", "en": "Snake YP"},
-        "descs": {"ru": "Классическая змейка с рекордами и бонусом +5 YP", "uk": "Класична змійка з рекордами та бонусом +5 YP", "en": "Classic snake with high scores and +5 YP bonus"},
+        "titles": {"uk": "Змійка YP", "en": "Snake YP"},
+        "descs": {"uk": "Класична змійка з рекордами та бонусом +5 YP", "en": "Classic snake with high scores and +5 YP bonus"},
     },
     "Пароли": {
-        "titles": {"ru": "Пароли", "uk": "Паролі", "en": "Passwords"},
-        "descs": {"ru": "Генератор надежных паролей с настройкой длины", "uk": "Генератор надійних паролів з налаштуванням довжини", "en": "Strong password generator with length settings"},
+        "titles": {"uk": "Паролі", "en": "Passwords"},
+        "descs": {"uk": "Генератор надійних паролів з налаштуванням довжини", "en": "Strong password generator with length settings"},
     },
 }
 
@@ -1057,7 +975,7 @@ def load_state() -> dict:
         "dark_theme": False,
         "clock_24h": True,
         "setup_done": False,
-        "lang": "ru",
+        "lang": "en",
         "volume": 70,
         "lock_pin": "",
         "brightness": 100,
@@ -1079,12 +997,53 @@ def save_state(state: dict) -> None:
     STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+
+def _merge_lang_packs_into_i18n():
+    packs_dir = Path(__file__).resolve().parent / "yuriui_data" / "lang_packs"
+    if not packs_dir.is_dir() or "en" not in I18N:
+        return
+    base = dict(I18N["en"])
+    for pf in sorted(packs_dir.glob("*.json")):
+        try:
+            meta = json.loads(pf.read_text(encoding="utf-8"))
+            code = str(meta.get("code", pf.stem)).strip().lower()
+            if code in ("en", "ru", "rus", "russian"):
+                continue
+            if code not in I18N:
+                I18N[code] = dict(base)
+            else:
+                for bk, bv in base.items():
+                    I18N[code].setdefault(bk, bv)
+            strs = meta.get("strings", {})
+            if isinstance(strs, dict):
+                legacy_map = {
+                    "settings.about": "set_about",
+                    "settings.language": "set_langs",
+                    "settings.display": "set_display",
+                    "settings.updates": "ota_btn_check",
+                    "cc.title": "cc_title",
+                    "app.store": "cc_store",
+                    "common.delete": "app_delete",
+                    "settings.lang_builtin": "lang_label",
+                }
+                for sk, sv in strs.items():
+                    if not isinstance(sv, str):
+                        continue
+                    if sk in base:
+                        I18N[code][sk] = sv
+                    if sk in legacy_map and legacy_map[sk] in base:
+                        I18N[code][legacy_map[sk]] = sv
+        except Exception:
+            continue
+
+_merge_lang_packs_into_i18n()
+
 class YuriNativeAPI:
     def __init__(self, window: "YuriUIWindow"):
         self.window = window
 
     def get_lang(self) -> str:
-        return str(self.window.state.get("lang", "ru"))
+        return str(self.window.state.get("lang", "en"))
 
     def get_ui_mode(self) -> str:
         return str(getattr(self.window, "ui_mode", "mobile"))
@@ -1212,7 +1171,7 @@ class GitHubCatalogWorker(QThread):
 
     def run(self):
         if not self.repo or self.repo == "OWNER/REPO" or "/" not in self.repo:
-            self.finished_catalog.emit([], "Репозиторий ещё не привязан (задай STORE_GITHUB_REPO в main.py)")
+            self.finished_catalog.emit([], "Repository is not linked yet (set STORE_GITHUB_REPO in main.py)")
             return
         items = []
         # 1. Bypass raw.githubusercontent.com 5-min CDN cache via GitHub Contents API
@@ -1269,7 +1228,7 @@ class GitHubCatalogWorker(QThread):
         if items:
             self.finished_catalog.emit(items, "")
         else:
-            self.finished_catalog.emit([], "В репозитории пока нет .ypkg или store.json")
+            self.finished_catalog.emit([], "No .ypkg packages or store.json found in repository")
 
 
 class GitHubDownloadWorker(QThread):
@@ -1333,7 +1292,7 @@ class OtaCheckWorker(QThread):
 
     def run(self):
         if not self.repo or self.repo == "OWNER/REPO" or "/" not in self.repo:
-            self.finished_check.emit({}, "OTA репо не задан (OTA_GITHUB_REPO в main.py)")
+            self.finished_check.emit({}, "OTA repository is not configured (set OTA_GITHUB_REPO in main.py)")
             return
         # 1. Try GitHub Contents API first (bypasses 5-minute raw.githubusercontent.com CDN cache!)
         for branch in ("master", "main"):
@@ -1366,7 +1325,7 @@ class OtaCheckWorker(QThread):
                     return
             except Exception:
                 pass
-        self.finished_check.emit({}, "Не найден ota.json в репозитории")
+        self.finished_check.emit({}, "ota.json not found in repository")
 
 
 class OtaInstallWorker(QThread):
@@ -1452,7 +1411,7 @@ class OtaInstallWorker(QThread):
                             raise RuntimeError("curl download failed")
                         shutil.copy2(dl_main, main_file)
 
-            self.finished_install.emit(True, "Обновление через curl установлено! Перезапуск...")
+            self.finished_install.emit(True, "Update installed via curl! Restarting...")
         except Exception as exc:
             self.finished_install.emit(False, f"Ошибка OTA: {exc}")
 
@@ -1584,7 +1543,7 @@ class WallpaperCanvas(QWidget):
 
 
 class LauncherPager(QWidget):
-    """Горизонтальный лаунчер со страницами 4x5 и плавным свайпом влево/вправо."""
+    """Horizontal launcher with 4x5 pages and smooth left/right swipe."""
 
     def __init__(self, on_page_changed=None, parent=None):
         super().__init__(parent)
@@ -2013,7 +1972,7 @@ class BlurredDock(QFrame):
 
 
 class BlurredControlCenter(QWidget):
-    """Шторка и центр сообщений с Real Liquid Glass + Highlights & Glow."""
+    """Control center and notification shade with Real Liquid Glass + Highlights & Glow."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -2058,7 +2017,7 @@ class BlurredControlCenter(QWidget):
 
 
 class GlassTileButton(QPushButton):
-    """Плитка Real Liquid Glass с живым преломлением фона и перетекающим бликом за курсором."""
+    """Real Liquid Glass tile with live background refraction and cursor-tracking highlight."""
 
     def __init__(self, text="", parent=None, radius=22.0):
         super().__init__(text, parent)
@@ -2236,7 +2195,7 @@ class GlassTileButton(QPushButton):
 
 
 class GlassCardFrame(QFrame):
-    """Карточка уведомлений и виджетов с Real Liquid Glass и оптическим преломлением."""
+    """Notification and widget card with Real Liquid Glass and optical refraction."""
 
     def __init__(self, glass_mode="liquid", radius=20.0, parent=None):
         super().__init__(parent)
@@ -2293,7 +2252,7 @@ class GlassCardFrame(QFrame):
 
 
 class BatteryHandle(QLabel):
-    """Иконка в статус-баре — потяни вниз (или нажми), чтобы открыть шторку."""
+    """Status bar handle - pull down (or click) to open Control Center."""
 
     def __init__(self, on_pull_open, on_pull_close, is_open_fn, parent=None, text="100"):
         super().__init__(text, parent)
@@ -2506,7 +2465,7 @@ class OnScreenKeyboard(QFrame):
         self.setStyleSheet("background: rgba(18, 22, 34, 0.96); border-top: 1px solid rgba(255,255,255,0.18); border-radius: 18px;")
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.shift = False
-        self.mode = "en"  # "en", "ru", "uk", "num"
+        self.mode = "en"  # "en", "uk", "num"
         self.last_lang = "en"
 
         self.layouts = {
@@ -2514,12 +2473,6 @@ class OnScreenKeyboard(QFrame):
                 list("qwertyuiop"),
                 list("asdfghjkl"),
                 ["SHIFT"] + list("zxcvbnm") + ["DEL"],
-                ["123", "LANG", "SPACE", "ENTER", "HIDE"],
-            ],
-            "ru": [
-                list("йцукенгшщзх"),
-                list("фывапролджэ"),
-                ["SHIFT"] + list("ячсмитьбю") + ["DEL"],
                 ["123", "LANG", "SPACE", "ENTER", "HIDE"],
             ],
             "uk": [
@@ -2542,7 +2495,7 @@ class OnScreenKeyboard(QFrame):
         self._build_keys()
 
     def set_lang_mode(self, lang: str):
-        if lang in ("ru", "uk", "en"):
+        if lang in ("uk", "en"):
             self.last_lang = lang
             if self.mode != "num":
                 self.mode = lang
@@ -2571,7 +2524,7 @@ class OnScreenKeyboard(QFrame):
                 elif key == "ENTER":
                     disp = "OK"
                 elif key == "LANG":
-                    disp = {"en": "EN", "ru": "RU", "uk": "UA"}.get(self.last_lang, "EN")
+                    disp = {"en": "EN", "uk": "UA"}.get(self.last_lang, "EN")
                 elif len(key) == 1 and self.shift and self.mode != "num":
                     disp = key.upper()
 
@@ -2622,7 +2575,7 @@ class OnScreenKeyboard(QFrame):
             self._build_keys()
             return
         if key == "LANG":
-            order = ["en", "ru", "uk"]
+            order = ["en", "uk"]
             nxt = order[(order.index(self.last_lang) + 1) % len(order)] if self.last_lang in order else "en"
             self.last_lang = nxt
             self.mode = nxt
@@ -3206,9 +3159,17 @@ class _AnimSnapCard(QWidget):
             p.save()
             p.setOpacity(ia)
             p.fillRect(0, 0, w, h, QColor(22, 26, 40, int(185 * ia)))
-            side = max(28, int(min(w, h) * 0.78))
+            size_fac = _parse_icon_size_factor(HYPEROS_ANIM_CONFIG.get("sizeIconOpening", "100%"))
+            base_side = min(w, h) * 0.78
+            side = max(28, int(min(max(w, h), base_side * size_fac)))
             ix = (w - side) // 2
-            iy = (h - side) // 2
+            pos_mode = str(HYPEROS_ANIM_CONFIG.get("positionIconOpening", "top")).strip().lower()
+            if pos_mode == "top":
+                iy = max(0, min(h - side, int((h - side) * 0.18)))
+            elif pos_mode == "bottom":
+                iy = max(0, min(h - side, int((h - side) * 0.82)))
+            else:
+                iy = (h - side) // 2
             p.drawPixmap(QRect(ix, iy, side, side), self.icon_pm)
             p.restore()
         p.end()
@@ -3550,32 +3511,6 @@ class _XmbColdBootOverlay(QWidget):
         p.end()
 
 XMB_I18N = {
-    "ru": {
-        "installed_desc": "Установленное приложение",
-        "builtin_desc": "Встроенное приложение YuriUI",
-        "store_title": "Магазин YuriStore",
-        "store_sub": "Установка игр и программ",
-        "wallet_title": "Кошелёк",
-        "wallet_sub": "Баланс YP и транзакции",
-        "games_store_title": "Магазин игр (YuriStore)",
-        "games_store_sub": "Скачать сторонние игры и программы",
-        "cat_games": "Игры",
-        "cat_apps": "Приложения",
-        "cat_settings": "Настройки",
-        "open_hint": "Enter / A - Открыть",
-        "controls_hint": "Стрелки: Навигация   |   Enter / A: Открыть   |   Esc / B: Назад в XMB   |   F10: Режим UI",
-        "set_all": ("Все настройки", "Главное меню настроек"),
-        "set_about": ("О системе", "Версия YuriUI, железо, статус"),
-        "set_lang": ("Язык", "Выбор языка интерфейса"),
-        "set_apps": ("Приложения", "Управление установленными программами"),
-        "set_home": ("Рабочий стол", "Обои и оформление"),
-        "set_disp": ("Дисплей и DPI", "Масштаб и ускорение GPU"),
-        "set_cc": ("Центр управления", "Настройки шторки"),
-        "set_lock": ("Блокировка", "PIN-код и экран блокировки"),
-        "set_ota": ("Обновления OTA", "Проверка и установка обновлений"),
-        "set_tab": ("Планшет (Android)", "Широкий планшетный интерфейс"),
-        "set_quit": ("Выход", "Закрыть YuriUI"),
-    },
     "uk": {
         "installed_desc": "Встановлений застосунок",
         "builtin_desc": "Вбудований застосунок YuriUI",
@@ -3655,11 +3590,11 @@ class XmbConsoleView(QWidget):
             self._anim_timer.start(16)
 
     def _xt(self) -> dict:
-        lang = str(self.win.state.get("lang", "ru"))
-        return XMB_I18N.get(lang, XMB_I18N["ru"])
+        lang = str(self.win.state.get("lang", "en"))
+        return XMB_I18N.get(lang, XMB_I18N["en"])
 
     def refresh_catalog(self):
-        lang = str(self.win.state.get("lang", "ru"))
+        lang = str(self.win.state.get("lang", "en"))
         xt = self._xt()
         all_apps = list(self.win.state.get("apps", []))
         builtin_keys = {"browser", "notes", "calc", "clock", "files"}
@@ -3932,20 +3867,10 @@ class _V26UpgradeOverlay(QFrame):
         self._done = False
         self._running = False
 
-        lang = str(win.state.get("lang", "ru")).lower()
-        if lang not in ("ru", "uk", "en"):
-            lang = "ru"
+        lang = str(win.state.get("lang", "en")).lower()
+        if lang not in ("uk", "en"):
+            lang = "en"
         self._t = {
-            "ru": {
-                "title": "Обновление до YuriUI 26.0",
-                "sub": "Обнаружены программы со старой структурой (4.x). Переустановить их в новый формат пакетов (Assests, Libs, runme.script, manifest.ini)?",
-                "btn_start": "Переустановить программы",
-                "btn_later": "Позже",
-                "btn_done": "Готово",
-                "status_wait": "Готово к обновлению: {n} прил.",
-                "status_work": "Обновление ({i}/{n}): {name}",
-                "status_done": "Все программы ({n}) обновлены под YuriUI 26.0!",
-            },
             "uk": {
                 "title": "Оновлення до YuriUI 26.0",
                 "sub": "Виявлено програми зі старою структурою (4.x). Перевстановити їх у новий формат пакетів (Assests, Libs, runme.script, manifest.ini)?",
@@ -4623,9 +4548,9 @@ class YuriUIWindow(QMainWindow):
         QTimer.singleShot(600, self._maybe_show_v26_upgrade_modal)
 
     def tr(self, key: str, **kwargs) -> str:
-        lang = self.state.get("lang", "ru")
-        table = I18N.get(lang, I18N["ru"])
-        txt = table.get(key, I18N["ru"].get(key, key))
+        lang = self.state.get("lang", "en")
+        table = I18N.get(lang, I18N["en"])
+        txt = table.get(key, I18N["en"].get(key, key))
         return txt.format(**kwargs) if kwargs else txt
 
     def _migrate_base_apps(self):
@@ -4655,7 +4580,7 @@ class YuriUIWindow(QMainWindow):
             save_state(self.state)
 
     def display_app_name(self, app_info: dict) -> str:
-        lang = self.state.get("lang", "ru")
+        lang = self.state.get("lang", "en")
         bk = app_info.get("base_key")
         if bk and bk in BASE_APP_BY_KEY:
             return BASE_APP_BY_KEY[bk]["titles"].get(lang, app_info.get("name", ""))
@@ -4669,7 +4594,7 @@ class YuriUIWindow(QMainWindow):
         return raw_name
 
     def display_store_item(self, item: dict) -> tuple:
-        lang = self.state.get("lang", "ru")
+        lang = self.state.get("lang", "en")
         raw_name = str(item.get("name", "")).strip()
         raw_desc = str(item.get("desc", "")).strip()
         sk = STORE_ALIAS_TO_KEY.get(raw_name.lower())
@@ -4715,22 +4640,22 @@ class YuriUIWindow(QMainWindow):
             self.apply_theme()
 
     def apply_language(self):
-        lang = self.state.get("lang", "ru")
+        lang = self.state.get("lang", "en")
         if hasattr(self, "xmb_view"):
             self.xmb_view.refresh_catalog()
             self.xmb_view.update()
         if hasattr(self, "win_tb_search"):
-            self.win_tb_search.setText({"ru": "Поиск", "uk": "Пошук", "en": "Search"}.get(lang, "Search"))
-            self.win_tb_files.setText({"ru": "Проводник", "uk": "Провідник", "en": "Explorer"}.get(lang, "Explorer"))
-            self.win_tb_browser.setText({"ru": "Браузер", "uk": "Браузер", "en": "Browser"}.get(lang, "Browser"))
-            self.win_tb_set.setText({"ru": "Параметры", "uk": "Параметри", "en": "Settings"}.get(lang, "Settings"))
-            self.win_start_search.setPlaceholderText({"ru": "Поиск приложений...", "uk": "Пошук програм...", "en": "Type here to search..."}.get(lang, "Type here to search..."))
-            self.win_start_hdr.setText({"ru": "Закреплено", "uk": "Закріплено", "en": "Pinned"}.get(lang, "Pinned"))
-            self.win_sm_pwr.setText({"ru": "Завершение", "uk": "Вимкнення", "en": "Shut down"}.get(lang, "Shut down"))
+            self.win_tb_search.setText({"uk": "Пошук", "en": "Search"}.get(lang, "Search"))
+            self.win_tb_files.setText({"uk": "Провідник", "en": "Explorer"}.get(lang, "Explorer"))
+            self.win_tb_browser.setText({"uk": "Браузер", "en": "Browser"}.get(lang, "Browser"))
+            self.win_tb_set.setText({"uk": "Параметри", "en": "Settings"}.get(lang, "Settings"))
+            self.win_start_search.setPlaceholderText({"uk": "Пошук програм...", "en": "Type here to search..."}.get(lang, "Type here to search..."))
+            self.win_start_hdr.setText({"uk": "Закріплено", "en": "Pinned"}.get(lang, "Pinned"))
+            self.win_sm_pwr.setText({"uk": "Вимкнення", "en": "Shut down"}.get(lang, "Shut down"))
         if hasattr(self, "and_btn_back"):
-            self.and_btn_back.setText({"ru": "< Назад", "uk": "< Назад", "en": "< Back"}.get(lang, "< Back"))
-            self.and_btn_home.setText({"ru": "O Домой", "uk": "O Додому", "en": "O Home"}.get(lang, "O Home"))
-            self.and_btn_rec.setText({"ru": "[] Недавние", "uk": "[] Недавні", "en": "[] Recents"}.get(lang, "[] Recents"))
+            self.and_btn_back.setText({"uk": "< Назад", "en": "< Back"}.get(lang, "< Back"))
+            self.and_btn_home.setText({"uk": "O Додому", "en": "O Home"}.get(lang, "O Home"))
+            self.and_btn_rec.setText({"uk": "[] Недавні", "en": "[] Recents"}.get(lang, "[] Recents"))
         # Language buttons highlight (Settings + Setup)
         for code_k, btn in getattr(self, 'lang_btns_settings', {}).items():
             active = (code_k == lang)
@@ -4760,11 +4685,11 @@ class YuriUIWindow(QMainWindow):
                 lbl.setText(self.tr(k))
 
             if hasattr(self, "about_plaque_hint"):
-                self.about_plaque_hint.setText({"ru": "Нажмите для проверки обновлений", "uk": "Натисніть для перевірки оновлень", "en": "Tap to check for updates"}.get(lang, "Tap to check for updates"))
+                self.about_plaque_hint.setText({"uk": "Натисніть для перевірки оновлень", "en": "Tap to check for updates"}.get(lang, "Tap to check for updates"))
             if hasattr(self, "ota_back_btn"):
                 self.ota_back_btn.setText(self.tr("set_back"))
             if hasattr(self, "ota_hdr_lbl"):
-                self.ota_hdr_lbl.setText({"ru": "Обновление ПО", "uk": "Оновлення ПЗ", "en": "Software Update"}.get(lang, "Software Update"))
+                self.ota_hdr_lbl.setText({"uk": "Оновлення ПЗ", "en": "Software Update"}.get(lang, "Software Update"))
             self._refresh_ota_button()
 
             self.lang_title_lbl.setText(self.tr("lang_label"))
@@ -4908,7 +4833,7 @@ class YuriUIWindow(QMainWindow):
         top = QHBoxLayout()
         hdr = QLabel("YuriStore")
         hdr.setFont(QFont("Sans", 18, QFont.Weight.Bold))
-        refresh_btn = LiquidGlassButton("Обновить", radius=18.0, accent="blue")
+        refresh_btn = LiquidGlassButton("Refresh", radius=18.0, accent="blue")
         self.store_refresh_btn = refresh_btn
         refresh_btn.setFixedHeight(38)
         refresh_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -4929,7 +4854,7 @@ class YuriUIWindow(QMainWindow):
         top.addWidget(refresh_btn)
         lay.addLayout(top)
 
-        self.store_status_lbl = QLabel("Официальный каталог YuriStore")
+        self.store_status_lbl = QLabel("Official YuriStore Catalog")
         self.store_status_lbl.setWordWrap(True)
         self.store_status_lbl.setStyleSheet("font-size: 12px; background: transparent;")
         lay.addWidget(self.store_status_lbl)
@@ -5485,7 +5410,7 @@ class YuriUIWindow(QMainWindow):
         self.set_home_back_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.set_home_back_btn.setFont(QFont("Sans", 13, QFont.Weight.Bold))
         self.set_home_back_btn.clicked.connect(lambda: self.animate_to_view("home", self.set_home_back_btn))
-        self.set_home_hdr = QLabel("Настройки")
+        self.set_home_hdr = QLabel("Settings")
         self.set_home_hdr.setFont(QFont("Sans", 22, QFont.Weight.Bold))
         sh_row.addWidget(self.set_home_back_btn)
         sh_row.addWidget(self.set_home_hdr, 1)
@@ -5543,7 +5468,7 @@ class YuriUIWindow(QMainWindow):
         pl_ver.setAlignment(Qt.AlignmentFlag.AlignCenter)
         pl_ver.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         pl_ver.setStyleSheet("font-size: 12px; font-weight: bold; color: #ffffff; background: rgba(0,0,0,0.22); border-radius: 9px; padding: 2px 12px;")
-        self.about_plaque_hint = QLabel("Нажмите для проверки обновлений")
+        self.about_plaque_hint = QLabel("Tap to check for updates")
         self.about_plaque_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.about_plaque_hint.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.about_plaque_hint.setStyleSheet("font-size: 11px; color: rgba(255,255,255,0.88); background: transparent;")
@@ -5583,7 +5508,7 @@ class YuriUIWindow(QMainWindow):
 
         # === Page 2: Languages ===
         p_lang, lg_lay = self._make_settings_subpage("set_langs")
-        self.lang_title_lbl = QLabel("Язык системы")
+        self.lang_title_lbl = QLabel("System Language")
         self.lang_title_lbl.setStyleSheet("font-size: 13px; font-weight: bold; background: transparent;")
         lg_lay.addWidget(self.lang_title_lbl)
 
@@ -5597,7 +5522,7 @@ class YuriUIWindow(QMainWindow):
             self.lang_btns_settings[l_code] = lb
 
         lg_lay.addSpacing(8)
-        btn_rerun_setup = QPushButton("Запустить Сетапер (базовый пак)")
+        btn_rerun_setup = QPushButton("Run Setup (Base Pack)")
         self.btn_rerun_setup = btn_rerun_setup
         btn_rerun_setup.setFixedHeight(48)
         btn_rerun_setup.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -5641,20 +5566,32 @@ class YuriUIWindow(QMainWindow):
             self.hs_icon_btns[val] = b
         hs_lay.addLayout(r_isz)
 
+        l_spd_row = QHBoxLayout()
         l_spd = QLabel("Animation Speed")
         l_spd.setStyleSheet("font-size: 13px; font-weight: bold; opacity: 0.85; background: transparent; padding-top: 6px;")
-        hs_lay.addWidget(l_spd)
-        r_spd = QHBoxLayout()
-        r_spd.setSpacing(6)
+        cur_spd_init = max(0.5, min(5.0, float(self.state.get("anim_speed", 1.0))))
+        self.hs_speed_lbl = QLabel(f"{cur_spd_init:.1f}x")
+        self.hs_speed_lbl.setStyleSheet("font-size: 13px; font-weight: bold; color: #38e2c7; background: transparent; padding-top: 6px;")
+        l_spd_row.addWidget(l_spd)
+        l_spd_row.addStretch()
+        l_spd_row.addWidget(self.hs_speed_lbl)
+        hs_lay.addLayout(l_spd_row)
+
+        self.hs_speed_slider = QSlider(Qt.Orientation.Horizontal)
+        self.hs_speed_slider.setRange(5, 50)
+        self.hs_speed_slider.setSingleStep(1)
+        self.hs_speed_slider.setPageStep(5)
+        self.hs_speed_slider.setValue(int(round(cur_spd_init * 10)))
+        self.hs_speed_slider.setFixedHeight(32)
+        self.hs_speed_slider.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.hs_speed_slider.setStyleSheet(
+            "QSlider::groove:horizontal { height: 8px; border-radius: 4px; background: rgba(255,255,255,0.16); }"
+            "QSlider::sub-page:horizontal { height: 8px; border-radius: 4px; background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #4c66f5, stop:1 #38e2c7); }"
+            "QSlider::handle:horizontal { width: 20px; height: 20px; margin: -6px 0; border-radius: 10px; background: #ffffff; border: 2px solid #38e2c7; }"
+        )
+        self.hs_speed_slider.valueChanged.connect(lambda v: self.set_anim_speed(round(v / 10.0, 1)))
+        hs_lay.addWidget(self.hs_speed_slider)
         self.hs_speed_btns = {}
-        for val, lbl in ((1, "1X"), (2, "2X"), (3, "3X")):
-            b = QPushButton(lbl)
-            b.setFixedHeight(44)
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.clicked.connect(lambda _, v=val: self.set_anim_speed(v))
-            r_spd.addWidget(b, 1)
-            self.hs_speed_btns[val] = b
-        hs_lay.addLayout(r_spd)
 
         l_grid = QLabel("App Rows")
         l_grid.setStyleSheet("font-size: 13px; font-weight: bold; opacity: 0.85; background: transparent; padding-top: 6px;")
@@ -5670,6 +5607,15 @@ class YuriUIWindow(QMainWindow):
             r_grid.addWidget(b, 1)
             self.hs_grid_btns[val] = b
         hs_lay.addLayout(r_grid)
+
+        btn_anim_custom = QPushButton("Animation Customizer")
+        btn_anim_custom.setFixedHeight(48)
+        btn_anim_custom.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_anim_custom.setStyleSheet("background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #4c66f5, stop:1 #38e2c7); color: #ffffff; border-radius: 16px; font-weight: bold;")
+        btn_anim_custom.clicked.connect(lambda: _yuriui_open_anim_customizer(self))
+        self.btn_anim_custom = btn_anim_custom
+        hs_lay.addSpacing(8)
+        hs_lay.addWidget(btn_anim_custom)
 
         hs_lay.addStretch()
         self.settings_stack.addWidget(p_home)
@@ -5840,7 +5786,7 @@ class YuriUIWindow(QMainWindow):
 
         ota_lay.addWidget(ota_card, 1)
 
-        self.btn_ota_action = QPushButton("Проверить обновления")
+        self.btn_ota_action = QPushButton("Check for Updates")
         self.btn_ota_action.setFixedHeight(54)
         self.btn_ota_action.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_ota_action.clicked.connect(self._on_ota_action_clicked)
@@ -6034,7 +5980,7 @@ class YuriUIWindow(QMainWindow):
         # Step 0: Welcome
         p0 = QWidget(); p0.setStyleSheet("background: transparent;")
         l0 = QVBoxLayout(p0); l0.setSpacing(12)
-        hdr = QLabel("Добро пожаловать в YuriUI")
+        hdr = QLabel("Welcome to YuriUI")
         hdr.setFont(QFont("Sans", 20, QFont.Weight.Bold))
         hdr.setWordWrap(True)
         hdr.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -6061,7 +6007,7 @@ class YuriUIWindow(QMainWindow):
         # Step 1: Language & Theme
         p1 = QWidget(); p1.setStyleSheet("background: transparent;")
         l1 = QVBoxLayout(p1); l1.setSpacing(12)
-        self.setup_s1_lbl = QLabel("Язык и тема / Language & Theme")
+        self.setup_s1_lbl = QLabel("Language & Theme")
         self.setup_s1_lbl.setFont(QFont("Sans", 15, QFont.Weight.Bold))
         self.setup_s1_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         l1.addStretch()
@@ -6092,7 +6038,7 @@ class YuriUIWindow(QMainWindow):
         # Step 2: Glass Style & Wallpaper
         p2 = QWidget(); p2.setStyleSheet("background: transparent;")
         l2 = QVBoxLayout(p2); l2.setSpacing(10)
-        self.setup_s2_lbl = QLabel("Стекло и обои / Glass & Wallpaper")
+        self.setup_s2_lbl = QLabel("Glass & Wallpaper")
         self.setup_s2_lbl.setFont(QFont("Sans", 15, QFont.Weight.Bold))
         self.setup_s2_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         l2.addWidget(self.setup_s2_lbl)
@@ -6142,7 +6088,7 @@ class YuriUIWindow(QMainWindow):
         # Step 3: Security PIN & Finish
         p3 = QWidget(); p3.setStyleSheet("background: transparent;")
         l3 = QVBoxLayout(p3); l3.setSpacing(12)
-        self.setup_s3_lbl = QLabel("PIN-код (необязательно)")
+        self.setup_s3_lbl = QLabel("PIN Code (optional)")
         self.setup_s3_lbl.setFont(QFont("Sans", 15, QFont.Weight.Bold))
         self.setup_s3_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setup_pin_in = QLineEdit()
@@ -6273,10 +6219,10 @@ class YuriUIWindow(QMainWindow):
         lay.setSpacing(10)
 
         top = QHBoxLayout()
-        self.rec_title_lbl = QLabel("Недавние")
+        self.rec_title_lbl = QLabel("Recents")
         self.rec_title_lbl.setFont(QFont("Sans", 18, QFont.Weight.Bold))
         self.rec_title_lbl.setStyleSheet("color: #fff; background: transparent;")
-        self.rec_clear_btn = QPushButton("Закрыть все")
+        self.rec_clear_btn = QPushButton("Clear All")
         self.rec_clear_btn.setFixedHeight(34)
         self.rec_clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.rec_clear_btn.setStyleSheet("background: rgba(224,49,90,0.88); color: #fff; border-radius: 17px; padding: 0 14px; font-weight: bold; border: 1px solid rgba(255,255,255,0.22);")
@@ -6462,10 +6408,10 @@ class YuriUIWindow(QMainWindow):
         p_lay.setSpacing(12)
 
         top = QHBoxLayout()
-        self.nc_title_lbl = QLabel("Уведомления")
+        self.nc_title_lbl = QLabel("Notifications")
         self.nc_title_lbl.setFont(QFont("Sans", 16, QFont.Weight.Bold))
         self.nc_title_lbl.setStyleSheet("color: #fff; background: transparent;")
-        self.nc_clear_btn = QPushButton("Очистить")
+        self.nc_clear_btn = QPushButton("Clear")
         self.nc_clear_btn.setFixedHeight(32)
         self.nc_clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.nc_clear_btn.setStyleSheet("background: rgba(255,255,255,0.20); color: #fff; border-radius: 14px; padding: 0 14px; font-weight: bold; border: 1px solid rgba(255,255,255,0.25);")
@@ -7047,7 +6993,7 @@ class YuriUIWindow(QMainWindow):
             self.osk.hide()
         self.cc_open = True
         self._refresh_cc_styles()
-        # Снимаем кадр экрана для блюра перед показом шторки
+        # Capture screen frame for blur before showing Control Center
         self.cc_overlay.hide()
         snap = self.canvas.grab()
         self.cc_overlay.set_blur_snapshot(snap)
@@ -7192,8 +7138,11 @@ class YuriUIWindow(QMainWindow):
             self.gesture_pill.raise_()
 
     def _anim_dur(self, base_ms: int) -> int:
-        spd = int(self.state.get("anim_speed", 1))
-        mult = 1.0 if spd <= 1 else (1.45 if spd == 2 else 2.15)
+        try:
+            spd = float(self.state.get("anim_speed", 1.0))
+        except Exception:
+            spd = 1.0
+        mult = max(0.5, min(5.0, spd))
         return max(55, int(round(base_ms * mult)))
 
     def _refresh_home_settings_btns(self):
@@ -7202,9 +7151,16 @@ class YuriUIWindow(QMainWindow):
         cur_sc = float(self.state.get("icon_scale", 1.0))
         for val, btn in getattr(self, "hs_icon_btns", {}).items():
             btn.setStyleSheet(on_css if abs(cur_sc - val) < 0.05 else off_css)
-        cur_sp = int(self.state.get("anim_speed", 1))
-        for val, btn in getattr(self, "hs_speed_btns", {}).items():
-            btn.setStyleSheet(on_css if cur_sp == val else off_css)
+        try:
+            cur_sp = max(0.5, min(5.0, float(self.state.get("anim_speed", 1.0))))
+        except Exception:
+            cur_sp = 1.0
+        if hasattr(self, "hs_speed_lbl"):
+            self.hs_speed_lbl.setText(f"{cur_sp:.1f}x")
+        if hasattr(self, "hs_speed_slider"):
+            self.hs_speed_slider.blockSignals(True)
+            self.hs_speed_slider.setValue(int(round(cur_sp * 10)))
+            self.hs_speed_slider.blockSignals(False)
         cur_gr = str(self.state.get("app_grid", "4x5")).lower()
         for val, btn in getattr(self, "hs_grid_btns", {}).items():
             btn.setStyleSheet(on_css if cur_gr == val else off_css)
@@ -7215,10 +7171,38 @@ class YuriUIWindow(QMainWindow):
         self._refresh_home_settings_btns()
         self.refresh_apps_grid()
 
-    def set_anim_speed(self, speed: int):
-        self.state["anim_speed"] = int(speed)
-        save_state(self.state)
-        self._refresh_home_settings_btns()
+    def apply_animation_config(self, new_cfg: dict):
+        if not isinstance(new_cfg, dict):
+            return
+        ANIMATION_CONFIG.update(new_cfg)
+        for k, v in new_cfg.items():
+            if k in ("cubic_ratioParam", "cubic_allParam"):
+                if isinstance(v, (list, tuple)) and len(v) == 4:
+                    HYPEROS_ANIM_CONFIG[k] = tuple(float(x) for x in v)
+                elif isinstance(v, str) and "cubic-bezier(" in v:
+                    nums = re.findall(r"-?\d+(?:\.\d+)?", v)
+                    if len(nums) == 4:
+                        HYPEROS_ANIM_CONFIG[k] = tuple(float(x) for x in nums)
+            elif k in HYPEROS_ANIM_CONFIG:
+                HYPEROS_ANIM_CONFIG[k] = v
+        try:
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+            (DATA_DIR / "animation_config.json").write_text(
+                json.dumps(ANIMATION_CONFIG, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+        except Exception:
+            pass
+
+    def set_anim_speed(self, speed: float):
+        try:
+            spd = max(0.5, min(5.0, round(float(speed), 1)))
+        except Exception:
+            spd = 1.0
+        self.state["anim_speed"] = spd
+        if hasattr(self, "hs_speed_lbl"):
+            self.hs_speed_lbl.setText(f"{spd:.1f}x")
+        self._schedule_save(200)
 
     def set_app_grid(self, grid_key: str):
         self.state["app_grid"] = str(grid_key).lower()
@@ -7255,36 +7239,95 @@ class YuriUIWindow(QMainWindow):
             self.snap_cards[view_name] = card
         return card
 
+    def _anim_speed_mult(self) -> float:
+        try:
+            spd = float(self.state.get("anim_speed", 1.0))
+        except Exception:
+            spd = 1.0
+        return max(0.5, min(5.0, spd))
+
     def _sync_snap_card(self, view_name: str, rect: QRect):
         card = self._get_snap_card(view_name)
         origin = self.view_origins.get(view_name, self.last_origin_rect)
         ow = max(1, origin.width())
         denom = max(1, self.W - ow)
         t = max(0.0, min(1.0, (rect.width() - ow) / denom))
+        spd = self._anim_speed_mult()
         rx1, ry1, rx2, ry2 = HYPEROS_ANIM_CONFIG["cubic_ratioParam"]
         ratio_curve = _make_bezier_curve(rx1, ry1, rx2, ry2)
-        ratio_val = max(0.0, min(1.0, ratio_curve.valueForProgress(t)))
         if card.anim_start_ms > 0.0:
             elapsed_ms = max(0.0, time.monotonic() * 1000.0 - card.anim_start_ms)
             total_ms = max(80.0, float(getattr(card, "anim_dur_ms", 400.0)))
+            elapsed_sec = elapsed_ms / 1000.0
             if card.is_closing:
-                # Delay proportional to close duration so icon smoothly reaches 1.0 before landing
-                prog = max(0.0, min(1.0, elapsed_ms / total_ms))
-                u = max(0.0, min(1.0, (prog - 0.34) / 0.60))
+                # OriginOS_web showing icon timing during close
+                dly = max(0.0, float(HYPEROS_ANIM_CONFIG.get("delayShowingIconAppTmp", 0.05))) * spd
+                dur = max(0.05, float(HYPEROS_ANIM_CONFIG.get("timeShowingIconAppTmp", 0.3))) * spd
+                if elapsed_sec <= dly:
+                    u = 0.0
+                else:
+                    u = max(0.0, min(1.0, (elapsed_sec - dly) / dur))
                 card.icon_alpha = u * u * (3.0 - 2.0 * u)
+                ratio_val = max(0.0, min(1.0, ratio_curve.valueForProgress(t)))
             else:
-                elapsed_sec = elapsed_ms / 1000.0
-                dly = HYPEROS_ANIM_CONFIG["delayHidingIconAppTmp"]
-                dur = max(0.05, HYPEROS_ANIM_CONFIG["timeHidingIconAppTmp"])
-                u = max(0.0, min(1.0, 1.0 - (elapsed_sec - dly) / dur))
+                # OriginOS_web: aspect-ratio timeline runs at 0.9x opening duration
+                ratio_dur_ms = max(60.0, total_ms * 0.9)
+                rt = max(0.0, min(1.0, elapsed_ms / ratio_dur_ms))
+                ratio_val = max(0.0, min(1.0, ratio_curve.valueForProgress(rt)))
+                # OriginOS_web hiding icon timing during open
+                dly = max(0.0, float(HYPEROS_ANIM_CONFIG.get("delayHidingIconAppTmp", 0.0))) * spd
+                dur = max(0.05, float(HYPEROS_ANIM_CONFIG.get("timeHidingIconAppTmp", 0.3))) * spd
+                if elapsed_sec <= dly:
+                    u = 1.0
+                else:
+                    u = max(0.0, min(1.0, 1.0 - (elapsed_sec - dly) / dur))
                 card.icon_alpha = u * u * (3.0 - 2.0 * u)
         else:
+            ratio_val = max(0.0, min(1.0, ratio_curve.valueForProgress(t)))
             fade_span = 0.45 if not card.is_closing else 0.55
             card.icon_alpha = max(0.0, min(1.0, 1.0 - t / fade_span)) if t < fade_span else 0.0
         card.icon_rot = 0.0
         card.icon_fixed_side = max(32, int(min(ow, origin.height()) * 0.82))
         card.radius = max(0.0, 22.0 * (1.0 - ratio_val))
         card.update()
+
+    def _animate_home_depth(self, opening: bool, dur_ms: int):
+        """OriginOS_web home & wallpaper scale/depth transition."""
+        if not hasattr(self, "home_view") or self.home_view is None:
+            return
+        if self.home_anim is not None:
+            try:
+                self.home_anim.stop()
+            except Exception:
+                pass
+            self.home_anim = None
+        self.home_view.setGraphicsEffect(None)
+        if opening:
+            sc_app = max(0.75, min(1.0, float(HYPEROS_ANIM_CONFIG.get("valScaleApp", 90)) / 100.0))
+            wp_sc = max(1.0, min(1.5, float(HYPEROS_ANIM_CONFIG.get("valScaleWallpaper", 128)) / 100.0))
+            # Subtle depth inset proportional to OriginOS valScaleApp + wallpaper zoom cue
+            inset_x = int(round(self.W * (1.0 - sc_app) * 0.35))
+            inset_y = int(round((self.H - 68) * (1.0 - sc_app) * 0.35))
+            target_geo = QRect(inset_x, 40 + inset_y + int(round((wp_sc - 1.0) * 18)), self.W - 2 * inset_x, max(120, self.H - 68 - 2 * inset_y))
+            curve = _make_bezier_curve(0.23, 0.55, 0.54, 0.97)
+        else:
+            target_geo = QRect(0, 40, self.W, self.H - 68)
+            curve = _make_bezier_curve(0.13, 0.21, 0.45, 0.95)
+        a_h_geo = QPropertyAnimation(self.home_view, b"geometry", self)
+        a_h_geo.setDuration(max(80, int(dur_ms)))
+        a_h_geo.setStartValue(self.home_view.geometry())
+        a_h_geo.setEndValue(target_geo)
+        a_h_geo.setEasingCurve(curve)
+        self.home_anim = a_h_geo
+        a_h_geo.start()
+
+    def _set_nav_bar_height(self, opened: bool):
+        """OriginOS_web gesture bar height shift: 40px when app is open, 30px on home."""
+        if not hasattr(self, "gesture_pill") or self.gesture_pill is None:
+            return
+        base_h = max(20, int(self.dpi_cfg.get("gesture_bar_h", 38)))
+        target_h = max(base_h, 40) if opened else min(base_h, 30)
+        self.gesture_pill.setGeometry(0, self.H - target_h, self.W, target_h)
 
     def _pause_bg_timers(self, container):
         nw = getattr(container, "_yuri_native_widget", None)
@@ -7324,35 +7367,49 @@ class YuriUIWindow(QMainWindow):
                 self.kill_app_instance(oldest)
 
     def _cancel_opening_to_origin(self, prev_vn: str):
-        return None
-        # if not prev_vn or prev_vn == "home":
-        # return
-        # card = self._get_snap_card(prev_vn)
-        # if prev_vn not in self.view_anims and not card.isVisible():
-        # return
-        # cur_geo = card.geometry() if card.isVisible() else QRect(0, 0, self.W, self.H)
-        # self._stop_view_anim(prev_vn)
-        # token = self.view_tokens.get(prev_vn, 0)
-        # prev_w = self._widget_for_key(prev_vn)
-        # if prev_w is not None:
-        # self._pause_bg_timers(prev_w)
-        # prev_w.hide()
-        # origin = self.view_origins.get(prev_vn, self.last_origin_rect)
-        # card.is_closing = True
-        # card.anim_start_ms = time.monotonic() * 1000.0
-        # close_dur = locals().get('dur_ms') or locals().get('duration_ms') or getattr(self, 'anim_dur_ms', None) or 260
-        # card.anim_dur_ms = float(close_dur)
-        # card.setGeometry(cur_geo)
-        # card.show()
-
-        cancel_dur = self._anim_dur(int(HYPEROS_ANIM_CONFIG["time_allTmp"] * 1000))
+        if not prev_vn or prev_vn == "home":
+            return
+        card = self._get_snap_card(prev_vn)
+        if prev_vn not in self.view_anims and not card.isVisible():
+            return
+        cur_geo = card.geometry() if card.isVisible() else QRect(0, 0, self.W, self.H)
+        self._stop_view_anim(prev_vn)
+        token = self.view_tokens.get(prev_vn, 0)
+        prev_w = self._widget_for_key(prev_vn)
+        if prev_w is not None:
+            self._pause_bg_timers(prev_w)
+            prev_w.hide()
+        origin = self.view_origins.get(prev_vn, self.last_origin_rect)
+        card.is_closing = True
+        card.anim_start_ms = time.monotonic() * 1000.0
+        cancel_dur = self._anim_dur(int(max(0.18, float(HYPEROS_ANIM_CONFIG.get("time_allTmp", 0.47))) * 1000))
         card.anim_dur_ms = float(cancel_dur)
-        c_anim = QPropertyAnimation(card, b"geometry", self)
+        card.setGeometry(cur_geo)
+        card.show()
+
+        c_tf, c_sc = _originos_close_curves(HYPEROS_ANIM_CONFIG)
+        c_anim = QVariantAnimation(self)
         c_anim.setDuration(cancel_dur)
-        c_anim.setStartValue(cur_geo)
-        c_anim.setEndValue(origin)
-        c_anim.setEasingCurve(_make_bezier_curve(*HYPEROS_ANIM_CONFIG["cubic_allParam"]))
-        c_anim.valueChanged.connect(lambda val, v=prev_vn: self._sync_snap_card(v, val))
+        c_anim.setStartValue(0.0)
+        c_anim.setEndValue(1.0)
+        sx, sy, sw, sh = cur_geo.x(), cur_geo.y(), cur_geo.width(), cur_geo.height()
+        scx, scy = sx + sw / 2.0, sy + sh / 2.0
+        ex, ey, ew, eh = origin.x(), origin.y(), origin.width(), origin.height()
+        ecx, ecy = ex + ew / 2.0, ey + eh / 2.0
+
+        def on_cancel_step(val):
+            t = max(0.0, min(1.0, float(val)))
+            pt = c_tf.valueForProgress(t)
+            ps = c_sc.valueForProgress(t)
+            nw = max(12, int(round(sw + (ew - sw) * ps)))
+            nh = max(12, int(round(sh + (eh - sh) * ps)))
+            ncx = scx + (ecx - scx) * pt
+            ncy = scy + (ecy - scy) * pt
+            geo = QRect(int(round(ncx - nw / 2.0)), int(round(ncy - nh / 2.0)), nw, nh)
+            card.setGeometry(geo)
+            self._sync_snap_card(prev_vn, geo)
+
+        c_anim.valueChanged.connect(on_cancel_step)
 
         def on_cancel_done():
             if self.view_tokens.get(prev_vn, 0) != token:
@@ -7373,7 +7430,7 @@ class YuriUIWindow(QMainWindow):
         c_anim.finished.connect(on_cancel_done)
         self.view_anims[prev_vn] = c_anim
         c_anim.start()
-        QTimer.singleShot(self._anim_dur(190) + 60, on_cancel_done)
+        QTimer.singleShot(cancel_dur + 80, on_cancel_done)
 
     def animate_to_view(self, view_name: str, source_widget: QWidget | None = None, app_id: str = "", from_cc: bool = False, close_widget: QWidget | None = None):
         self._ensure_view_built(view_name)
@@ -7577,23 +7634,14 @@ class YuriUIWindow(QMainWindow):
         self.gesture_pill.raise_()
         self.toast_banner.raise_()
 
-        dist_ratio = min(1.0, max(0.28, abs(end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
-        base_open_ms = int(HYPEROS_ANIM_CONFIG["valTimeTransform"] * 1000)
-        open_dur = self._anim_dur(max(240, int((base_open_ms * 0.88 if catching else base_open_ms) * dist_ratio)))
+        dist_ratio = min(1.0, max(0.32, abs(end_geo.height() - start_geo.height()) / max(1, end_geo.height())))
+        base_open_ms = int(max(0.18, float(HYPEROS_ANIM_CONFIG.get("time_allTmp", 0.47))) * 1000)
+        open_dur = self._anim_dur(max(220, int((base_open_ms * 0.88 if catching else base_open_ms) * dist_ratio)))
         card.anim_dur_ms = float(open_dur)
+        self._set_nav_bar_height(view_name != "home")
 
         if view_name != "home" and self.home_view.isVisible():
-            if self.home_anim is not None:
-                self.home_anim.stop()
-                self.home_anim = None
-            self.home_view.setGraphicsEffect(None)
-            a_h_geo = QPropertyAnimation(self.home_view, b"pos", self)
-            a_h_geo.setDuration(open_dur)
-            a_h_geo.setStartValue(self.home_view.pos())
-            a_h_geo.setEndValue(QPoint(0, 52))
-            a_h_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
-            self.home_anim = a_h_geo
-            a_h_geo.start()
+            self._animate_home_depth(True, open_dur)
 
         anim = QPropertyAnimation(card, b"geometry", self)
         anim.setDuration(open_dur)
@@ -7692,17 +7740,15 @@ class YuriUIWindow(QMainWindow):
         w.setMinimumSize(0, 0)
         if w.layout():
             w.layout().setSizeConstraint(w.layout().SizeConstraint.SetNoConstraint)
-        max_drag = max(120.0, float(HYPEROS_ANIM_CONFIG["maxDragNavValue"]) * 2.2)
-        sens = float(HYPEROS_ANIM_CONFIG["sensitivityNavBarValue"])
-        progress = max(0.0, min(1.0, dy / max_drag))
-        full_w, full_h = self.W, self.H
-        min_w, min_h = int(full_w * 0.54), int(full_h * 0.54)
-        end_w = min(base.width(), min_w)
-        end_h = min(base.height(), min_h)
-        nw = max(64, int(base.width() + (end_w - base.width()) * progress))
-        nh = max(84, int(base.height() + (end_h - base.height()) * progress))
-        cx = int(base.center().x() + dx * sens * 1.8)
-        cy = int(base.center().y() - dy * sens * 1.6)
+        max_drag = max(60.0, float(HYPEROS_ANIM_CONFIG.get("maxDragNavValue", 150)))
+        sens = max(0.04, min(0.6, float(HYPEROS_ANIM_CONFIG.get("sensitivityNavBarValue", 0.15))))
+        y_clamped = max(0.0, min(max_drag, float(dy)))
+        # OriginOS_web updateTransform: scale = 1 - y / 250 (smoothly clamped)
+        scale = max(0.46, min(1.0, 1.0 - y_clamped / 250.0))
+        nw = max(64, int(round(base.width() * scale)))
+        nh = max(84, int(round(base.height() * scale)))
+        cx = int(round(base.center().x() + float(dx) * sens * 2.0))
+        cy = int(round(base.center().y() - y_clamped * (0.45 + sens)))
         nx = max(-40, min(self.W - nw + 40, cx - nw // 2))
         ny = max(42, min(self.H - 90, cy - nh // 2))
         geo = QRect(nx, ny, nw, nh)
@@ -7730,7 +7776,7 @@ class YuriUIWindow(QMainWindow):
         if dy > 55 and hold_ms >= 320 and vel_y < 180:
             self.gesture_go_home(overshoot=0.14)
             self.open_recents()
-        elif dy > 75 or vel_y > 420 or (abs(dx) < 8 and abs(dy) <= 8):
+        elif dy > 40 or vel_y > 420 or (abs(dx) < 8 and abs(dy) <= 8):
             force = max(0.0, dy) + vel_y * 0.25
             bounce = min(0.45, 0.12 + (force / 10.0) * 0.004)
             self.gesture_go_home(overshoot=bounce, vel_y=vel_y)
@@ -7789,6 +7835,12 @@ class YuriUIWindow(QMainWindow):
             anim.start()
 
     def gesture_go_home(self, overshoot: float = 0.18, vel_y: float = 0.0):
+        if getattr(self, "_yfs_picker_overlay", None) is not None:
+            _yuriui_close_yfs_config_picker(self)
+            return
+        if getattr(self, "_anim_customizer_overlay", None) is not None:
+            _yuriui_close_anim_customizer(self)
+            return
         if self.cc_open:
             self.close_cc()
         if self.nc_open:
@@ -7852,20 +7904,11 @@ class YuriUIWindow(QMainWindow):
         cur.hide()
 
         origin = self.view_origins.get(vn, self.last_origin_rect)
-        open_ratio = cur_geo.height() / max(1.0, float(self.H))
-        mid_juggle_close = (0.45 <= open_ratio <= 0.75)
-        dist_ratio = min(1.0, max(0.22, (cur_geo.height() - origin.height()) / max(1, self.H - origin.height())))
-        speed_norm = max(0.0, min(1.0, float(vel_y) / 1800.0))
-        base_close_ms = (HYPEROS_ANIM_CONFIG["timeScale"] * 1000.0) - 160.0 * speed_norm
-        close_dur = self._anim_dur(max(135, int(base_close_ms * dist_ratio)))
-
-        if mid_juggle_close:
-            close_curve = _make_bezier_curve(*HYPEROS_ANIM_CONFIG["cubic_allParam"])
-        elif speed_norm >= 0.35:
-            close_curve = QEasingCurve(QEasingCurve.Type.OutBack)
-            close_curve.setOvershoot(min(0.85, max(overshoot, 0.22 + 0.60 * speed_norm)))
-        else:
-            close_curve = _make_bezier_curve(*HYPEROS_ANIM_CONFIG["cubic_allParam"])
+        dist_ratio = min(1.0, max(0.28, (cur_geo.height() - origin.height()) / max(1, self.H - origin.height())))
+        tf_dur = self._anim_dur(max(200, int(float(HYPEROS_ANIM_CONFIG.get("valTimeTransform", 0.75)) * 1000.0 * dist_ratio)))
+        sc_dur = self._anim_dur(max(200, int(float(HYPEROS_ANIM_CONFIG.get("timeScale", 0.7)) * 1000.0 * dist_ratio)))
+        close_dur = max(tf_dur, sc_dur)
+        close_tf_curve, close_sc_curve = _originos_close_curves(HYPEROS_ANIM_CONFIG)
 
         anim = None
 
@@ -7914,20 +7957,12 @@ class YuriUIWindow(QMainWindow):
             return
 
         self.home_view.show()
-        if self.home_anim is not None:
-            self.home_anim.stop()
-            self.home_anim = None
-        self.home_view.setGraphicsEffect(None)
-        a_h_geo = QPropertyAnimation(self.home_view, b"pos", self)
-        a_h_geo.setDuration(close_dur)
-        a_h_geo.setStartValue(self.home_view.pos())
-        a_h_geo.setEndValue(QPoint(0, 40))
-        a_h_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self.home_anim = a_h_geo
-        a_h_geo.start()
+        self._set_nav_bar_height(False)
+        self._animate_home_depth(False, close_dur)
 
         card.is_closing = True
         card.anim_start_ms = time.monotonic() * 1000.0
+        card.anim_dur_ms = float(close_dur)
         card.setGeometry(cur_geo)
         self._sync_snap_card(vn, cur_geo)
         card.show()
@@ -7935,12 +7970,30 @@ class YuriUIWindow(QMainWindow):
         self.status_bar.raise_()
         self.gesture_pill.raise_()
 
-        anim = QPropertyAnimation(card, b"geometry", self)
+        anim = QVariantAnimation(self)
         anim.setDuration(close_dur)
-        anim.setStartValue(cur_geo)
-        anim.setEndValue(origin)
-        anim.setEasingCurve(close_curve)
-        anim.valueChanged.connect(lambda val, vname=vn: self._sync_snap_card(vname, val))
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+        sx, sy, sw, sh = cur_geo.x(), cur_geo.y(), cur_geo.width(), cur_geo.height()
+        scx, scy = sx + sw / 2.0, sy + sh / 2.0
+        ex, ey, ew, eh = origin.x(), origin.y(), origin.width(), origin.height()
+        ecx, ecy = ex + ew / 2.0, ey + eh / 2.0
+
+        def on_close_step(val):
+            elapsed_ms = max(0.0, float(val) * close_dur)
+            t_tf = max(0.0, min(1.0, elapsed_ms / max(1.0, float(tf_dur))))
+            t_sc = max(0.0, min(1.0, elapsed_ms / max(1.0, float(sc_dur))))
+            pt = close_tf_curve.valueForProgress(t_tf)
+            ps = close_sc_curve.valueForProgress(t_sc)
+            nw = max(12, int(round(sw + (ew - sw) * ps)))
+            nh = max(12, int(round(sh + (eh - sh) * ps)))
+            ncx = scx + (ecx - scx) * pt
+            ncy = scy + (ecy - scy) * pt
+            geo = QRect(int(round(ncx - nw / 2.0)), int(round(ncy - nh / 2.0)), nw, nh)
+            card.setGeometry(geo)
+            self._sync_snap_card(vn, geo)
+
+        anim.valueChanged.connect(on_close_step)
         anim.finished.connect(finish_close)
         self.view_anims[vn] = anim
         anim.start()
@@ -7983,7 +8036,7 @@ class YuriUIWindow(QMainWindow):
     def eventFilter(self, obj, event):
         if event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.FocusIn):
             if isinstance(obj, (QLineEdit, QPlainTextEdit, QTextEdit)) and self.state.get("osk_enabled", True) and not getattr(self, "lock_open", False):
-                self.osk.set_lang_mode(self.state.get("lang", "ru"))
+                self.osk.set_lang_mode(self.state.get("lang", "en"))
                 self.osk.show()
                 self.osk.raise_()
                 self.gesture_pill.raise_()
@@ -8591,9 +8644,8 @@ class YuriUIWindow(QMainWindow):
             (yfs_root / sub).mkdir(exist_ok=True)
 
         pkgs = sorted(yfs_root.rglob("*.ypkg"), key=lambda p: p.stat().st_mtime, reverse=True)
-        lang = str(self.state.get("lang", "ru")).lower()
+        lang = str(self.state.get("lang", "en")).lower()
         title_txt = {
-            "ru": "Установка .ypkg из YFS",
             "uk": "Встановлення .ypkg з YFS",
             "en": "Sideload .ypkg from YFS",
         }.get(lang, "Sideload .ypkg from YFS")
@@ -8615,7 +8667,6 @@ class YuriUIWindow(QMainWindow):
 
             if not pkgs:
                 empty_msg = {
-                    "ru": "В YFS пока нет .ypkg файлов.\nПоложи пакет в YFS/Downloads или в корень YFS.",
                     "uk": "У YFS поки немає .ypkg файлів.\nПоклади пакет у YFS/Downloads або в корінь YFS.",
                     "en": "No .ypkg files found in YFS.\nPut a package into YFS/Downloads or YFS root.",
                 }.get(lang, "No .ypkg files found in YFS.")
@@ -8659,7 +8710,7 @@ class YuriUIWindow(QMainWindow):
                     info_col.addWidget(t_lbl)
                     info_col.addWidget(sub_lbl)
 
-                    inst_btn = QPushButton("Install" if lang == "en" else ("Встановити" if lang == "uk" else "Установить"))
+                    inst_btn = QPushButton("Встановити" if lang == "uk" else "Install")
                     inst_btn.setFixedHeight(34)
                     inst_btn.setCursor(Qt.CursorShape.PointingHandCursor)
                     inst_btn.setStyleSheet(
@@ -9582,6 +9633,429 @@ class YuriUIWindow(QMainWindow):
             except Exception:
                 pass
         super().closeEvent(event)
+
+
+def _yuriui_get_yfs_root() -> Path:
+    yfs = (DATA_DIR / "YFS").resolve(strict=False)
+    yfs.mkdir(parents=True, exist_ok=True)
+    for sub in ("Documents", "Downloads", "Music", "Pictures", "System"):
+        (yfs / sub).mkdir(exist_ok=True)
+    return yfs
+
+
+def _yuriui_is_inside_yfs(candidate: Path, yfs_root: Path) -> bool:
+    try:
+        resolved = candidate.resolve(strict=False)
+        root_res = yfs_root.resolve(strict=False)
+        return resolved == root_res or resolved.is_relative_to(root_res)
+    except Exception:
+        return False
+
+
+def _yuriui_parse_anim_config_file(cfg_path: Path, yfs_root: Path) -> dict:
+    if not _yuriui_is_inside_yfs(cfg_path, yfs_root) or not cfg_path.is_file():
+        raise ValueError("Access denied: file is outside YFS")
+    raw = cfg_path.read_text(encoding="utf-8", errors="ignore").strip()
+    if not raw:
+        raise ValueError("File is empty")
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict) and parsed:
+            return parsed
+    except Exception:
+        pass
+    result = {}
+    for line in raw.splitlines():
+        s = line.strip()
+        if not s or s.startswith("//") or s.startswith("#") or s in ("{", "}"):
+            continue
+        m = re.match(r'^["\']?([A-Za-z_][A-Za-z0-9_]*)["\']?\s*[:=]\s*(.+?)\s*,?\s*$', s)
+        if not m:
+            continue
+        key = m.group(1)
+        val_s = m.group(2).strip().rstrip(",").strip()
+        if (val_s.startswith('"') and val_s.endswith('"')) or (val_s.startswith("'") and val_s.endswith("'")):
+            result[key] = val_s[1:-1]
+        elif val_s.lower() == "true":
+            result[key] = True
+        elif val_s.lower() == "false":
+            result[key] = False
+        else:
+            try:
+                num = float(val_s)
+                result[key] = int(num) if num.is_integer() and "." not in val_s else num
+            except Exception:
+                result[key] = val_s
+    if not result:
+        raise ValueError("No valid animation parameters found")
+    return result
+
+
+def _yuriui_close_yfs_config_picker(window_obj):
+    ov = getattr(window_obj, "_yfs_picker_overlay", None)
+    if ov is not None:
+        try:
+            ov.hide()
+            ov.deleteLater()
+        except Exception:
+            pass
+        window_obj._yfs_picker_overlay = None
+
+
+def _yuriui_open_yfs_config_picker(window_obj, on_selected):
+    """Sandboxed YuriUI file explorer strictly restricted to DATA_DIR/YFS."""
+    _yuriui_close_yfs_config_picker(window_obj)
+    yfs_root = _yuriui_get_yfs_root()
+    state = {"cur_dir": yfs_root, "selected_file": None}
+
+    host = getattr(window_obj, "canvas", None) or window_obj
+    hw = max(320, host.width())
+    hh = max(400, host.height())
+    top_pad = 40 if hasattr(window_obj, "status_bar") and window_obj.status_bar.isVisible() else 12
+    bot_pad = 36 if hasattr(window_obj, "gesture_pill") and window_obj.gesture_pill.isVisible() else 12
+
+    overlay = QFrame(host)
+    overlay.setObjectName("YuriYFSPickerOverlay")
+    overlay.setGeometry(0, top_pad, hw, max(240, hh - top_pad - bot_pad))
+    overlay.setStyleSheet(
+        "#YuriYFSPickerOverlay { background: rgba(11, 15, 26, 0.98); "
+        "border-top-left-radius: 22px; border-top-right-radius: 22px; "
+        "border: 1px solid rgba(56, 226, 199, 0.28); }"
+    )
+    lay = QVBoxLayout(overlay)
+    lay.setContentsMargins(12, 10, 12, 12)
+    lay.setSpacing(8)
+
+    hdr = QHBoxLayout()
+    hdr.setSpacing(6)
+    btn_up = QPushButton("Up")
+    btn_up.setFixedHeight(34)
+    btn_up.setCursor(Qt.CursorShape.PointingHandCursor)
+    btn_up.setStyleSheet(
+        "QPushButton { background: rgba(255,255,255,0.12); color: #f1f5f9; "
+        "border-radius: 14px; padding: 0 12px; font-weight: bold; font-size: 12px; "
+        "border: 1px solid rgba(255,255,255,0.18); }"
+        "QPushButton:hover { background: rgba(255,255,255,0.22); }"
+        "QPushButton:disabled { color: rgba(255,255,255,0.30); background: rgba(255,255,255,0.05); }"
+    )
+    path_lbl = QLabel("YFS")
+    path_lbl.setStyleSheet("color: #38e2c7; font-size: 13px; font-weight: bold; background: transparent;")
+    btn_x = QPushButton("X")
+    btn_x.setFixedSize(34, 34)
+    btn_x.setCursor(Qt.CursorShape.PointingHandCursor)
+    btn_x.setStyleSheet(
+        "QPushButton { background: rgba(239,68,68,0.24); color: #fca5a5; "
+        "border-radius: 17px; font-weight: bold; font-size: 12px; "
+        "border: 1px solid rgba(248,113,113,0.35); }"
+        "QPushButton:hover { background: rgba(239,68,68,0.42); color: #ffffff; }"
+    )
+    btn_x.clicked.connect(lambda: _yuriui_close_yfs_config_picker(window_obj))
+    hdr.addWidget(btn_up)
+    hdr.addWidget(path_lbl, 1)
+    hdr.addWidget(btn_x)
+    lay.addLayout(hdr)
+
+    hint_lbl = QLabel("Protected YFS Explorer: choose a .json or .txt config from any folder inside YFS")
+    hint_lbl.setWordWrap(True)
+    hint_lbl.setStyleSheet("color: rgba(226,232,240,0.72); font-size: 11px; background: transparent;")
+    lay.addWidget(hint_lbl)
+
+    lst = QListWidget()
+    lst.setStyleSheet(
+        "QListWidget { background: rgba(255,255,255,0.05); color: #f8fafc; "
+        "border-radius: 14px; border: 1px solid rgba(255,255,255,0.12); padding: 6px; font-size: 13px; }"
+        "QListWidget::item { padding: 10px 12px; border-radius: 10px; margin: 2px 0; }"
+        "QListWidget::item:selected { background: rgba(76,102,245,0.42); color: #ffffff; }"
+        "QListWidget::item:hover { background: rgba(255,255,255,0.10); }"
+    )
+    lay.addWidget(lst, 1)
+
+    ftr = QHBoxLayout()
+    ftr.setSpacing(8)
+    sel_lbl = QLabel("No file selected")
+    sel_lbl.setStyleSheet("color: rgba(226,232,240,0.78); font-size: 12px; background: transparent;")
+    btn_import = QPushButton("Import")
+    btn_import.setFixedHeight(38)
+    btn_import.setMinimumWidth(110)
+    btn_import.setEnabled(False)
+    btn_import.setCursor(Qt.CursorShape.PointingHandCursor)
+    btn_import.setStyleSheet(
+        "QPushButton { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #4c66f5, stop:1 #38e2c7); "
+        "color: #ffffff; border-radius: 14px; font-weight: bold; font-size: 13px; padding: 0 18px; }"
+        "QPushButton:disabled { background: rgba(255,255,255,0.10); color: rgba(255,255,255,0.35); }"
+    )
+    ftr.addWidget(sel_lbl, 1)
+    ftr.addWidget(btn_import)
+    lay.addLayout(ftr)
+
+    def _rel_label(p: Path) -> str:
+        try:
+            rel = p.resolve(strict=False).relative_to(yfs_root)
+            parts = rel.parts
+            return "YFS" if not parts else "YFS / " + " / ".join(parts)
+        except Exception:
+            return "YFS"
+
+    def _populate():
+        cur = state["cur_dir"]
+        if not _yuriui_is_inside_yfs(cur, yfs_root):
+            cur = yfs_root
+            state["cur_dir"] = yfs_root
+        path_lbl.setText(_rel_label(cur))
+        btn_up.setEnabled(cur.resolve(strict=False) != yfs_root)
+        lst.clear()
+        state["selected_file"] = None
+        sel_lbl.setText("No file selected")
+        btn_import.setEnabled(False)
+
+        dirs = []
+        files = []
+        try:
+            for entry in cur.iterdir():
+                if entry.name.startswith("."):
+                    continue
+                if not _yuriui_is_inside_yfs(entry, yfs_root):
+                    continue
+                if entry.is_dir():
+                    dirs.append(entry)
+                elif entry.is_file() and entry.suffix.lower() in (".json", ".txt"):
+                    files.append(entry)
+        except Exception:
+            pass
+
+        for d in sorted(dirs, key=lambda x: x.name.lower()):
+            it = QListWidgetItem(f"[DIR]  {d.name}")
+            it.setData(Qt.ItemDataRole.UserRole, ("dir", str(d)))
+            lst.addItem(it)
+        for f in sorted(files, key=lambda x: x.name.lower()):
+            it = QListWidgetItem(f.name)
+            it.setData(Qt.ItemDataRole.UserRole, ("file", str(f)))
+            lst.addItem(it)
+        if not dirs and not files:
+            empty_it = QListWidgetItem("(No folders or .json/.txt files)")
+            empty_it.setFlags(Qt.ItemFlag.NoItemFlags)
+            lst.addItem(empty_it)
+
+    def _go_up():
+        cur = state["cur_dir"].resolve(strict=False)
+        if cur == yfs_root:
+            return
+        parent = cur.parent
+        state["cur_dir"] = parent if _yuriui_is_inside_yfs(parent, yfs_root) else yfs_root
+        _populate()
+
+    def _on_item_click(item):
+        data = item.data(Qt.ItemDataRole.UserRole)
+        if not data:
+            return
+        kind, pstr = data
+        p = Path(pstr)
+        if not _yuriui_is_inside_yfs(p, yfs_root):
+            return
+        if kind == "file":
+            state["selected_file"] = p
+            sel_lbl.setText(p.name)
+            btn_import.setEnabled(True)
+        else:
+            state["selected_file"] = None
+            sel_lbl.setText("Open folder to browse")
+            btn_import.setEnabled(False)
+
+    def _on_item_double(item):
+        data = item.data(Qt.ItemDataRole.UserRole)
+        if not data:
+            return
+        kind, pstr = data
+        p = Path(pstr)
+        if not _yuriui_is_inside_yfs(p, yfs_root):
+            return
+        if kind == "dir":
+            state["cur_dir"] = p
+            _populate()
+        elif kind == "file":
+            _confirm_import(p)
+
+    def _confirm_import(target_path: Path | None = None):
+        tp = target_path or state["selected_file"]
+        if tp is None:
+            return
+        if not _yuriui_is_inside_yfs(tp, yfs_root):
+            if hasattr(window_obj, "show_toast"):
+                window_obj.show_toast("YFS Security", "Blocked path outside YFS")
+            return
+        try:
+            cfg = _yuriui_parse_anim_config_file(tp, yfs_root)
+        except Exception as e:
+            if hasattr(window_obj, "show_toast"):
+                window_obj.show_toast("YuriUI", f"Import error: {e}")
+            return
+        _yuriui_close_yfs_config_picker(window_obj)
+        on_selected(tp, cfg)
+
+    btn_up.clicked.connect(_go_up)
+    lst.itemClicked.connect(_on_item_click)
+    lst.itemDoubleClicked.connect(_on_item_double)
+    btn_import.clicked.connect(lambda: _confirm_import())
+
+    _populate()
+    overlay.show()
+    overlay.raise_()
+    if hasattr(window_obj, "status_bar"):
+        window_obj.status_bar.raise_()
+    if hasattr(window_obj, "gesture_pill"):
+        window_obj.gesture_pill.raise_()
+    if hasattr(window_obj, "toast_banner"):
+        window_obj.toast_banner.raise_()
+    window_obj._yfs_picker_overlay = overlay
+
+
+def _yuriui_close_anim_customizer(window_obj):
+    _yuriui_close_yfs_config_picker(window_obj)
+    ov = getattr(window_obj, "_anim_customizer_overlay", None)
+    if ov is not None:
+        try:
+            ov.hide()
+            ov.deleteLater()
+        except Exception:
+            pass
+        window_obj._anim_customizer_overlay = None
+
+
+def _yuriui_open_anim_customizer(window_obj):
+    _yuriui_close_anim_customizer(window_obj)
+    base_dir = Path(__file__).resolve().parent
+    try:
+        from system_apps.anim_studio.animation_customizer_window import AnimationCustomizerWindow, load_active_config
+    except Exception:
+        try:
+            from animation_customizer_window import AnimationCustomizerWindow, load_active_config
+        except Exception:
+            AnimationCustomizerWindow = None
+            load_active_config = None
+    if AnimationCustomizerWindow is None:
+        if hasattr(window_obj, "show_toast"):
+            window_obj.show_toast("YuriUI", "Animation Customizer module not found")
+        return
+    init_cfg = getattr(window_obj, "anim_config", None)
+    if init_cfg is None and load_active_config is not None:
+        init_cfg = load_active_config(base_dir)
+
+    host = getattr(window_obj, "canvas", None) or window_obj
+    hw = max(320, host.width())
+    hh = max(400, host.height())
+    top_pad = 40 if hasattr(window_obj, "status_bar") and window_obj.status_bar.isVisible() else 12
+    bot_pad = 36 if hasattr(window_obj, "gesture_pill") and window_obj.gesture_pill.isVisible() else 12
+
+    overlay = QFrame(host)
+    overlay.setObjectName("YuriAnimCustomizerOverlay")
+    overlay.setGeometry(0, top_pad, hw, max(240, hh - top_pad - bot_pad))
+    overlay.setStyleSheet(
+        "#YuriAnimCustomizerOverlay { background: rgba(14, 18, 30, 0.96); "
+        "border-top-left-radius: 22px; border-top-right-radius: 22px; "
+        "border: 1px solid rgba(255, 255, 255, 0.16); }"
+    )
+    ov_lay = QVBoxLayout(overlay)
+    ov_lay.setContentsMargins(10, 8, 10, 10)
+    ov_lay.setSpacing(6)
+
+    hdr = QHBoxLayout()
+    hdr.setContentsMargins(4, 2, 4, 2)
+    hdr.setSpacing(6)
+    btn_back = QPushButton("Back")
+    btn_back.setFixedHeight(34)
+    btn_back.setCursor(Qt.CursorShape.PointingHandCursor)
+    btn_back.setStyleSheet(
+        "QPushButton { background: rgba(255,255,255,0.12); color: #f1f5f9; "
+        "border-radius: 14px; padding: 0 14px; font-weight: bold; font-size: 12px; "
+        "border: 1px solid rgba(255,255,255,0.18); }"
+        "QPushButton:hover { background: rgba(255,255,255,0.22); }"
+    )
+    btn_back.clicked.connect(lambda: _yuriui_close_anim_customizer(window_obj))
+    title_lbl = QLabel("Animation Customizer")
+    title_lbl.setStyleSheet("color: #ffffff; font-size: 15px; font-weight: bold; background: transparent;")
+
+    def _on_yfs_picked(tp: Path, new_cfg: dict):
+        setattr(window_obj, "anim_config", new_cfg)
+        if hasattr(window_obj, "apply_animation_config"):
+            window_obj.apply_animation_config(new_cfg)
+        try:
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+            (DATA_DIR / "user_preset.json").write_text(
+                json.dumps(new_cfg, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+        except Exception:
+            pass
+        if hasattr(window_obj, "show_toast"):
+            window_obj.show_toast("YuriUI", f"Imported: {tp.name}")
+        _yuriui_open_anim_customizer(window_obj)
+
+    btn_add_from = QPushButton("Add from...")
+    btn_add_from.setFixedHeight(34)
+    btn_add_from.setCursor(Qt.CursorShape.PointingHandCursor)
+    btn_add_from.setStyleSheet(
+        "QPushButton { background: rgba(56,226,199,0.20); color: #5eead4; "
+        "border-radius: 14px; padding: 0 14px; font-weight: bold; font-size: 12px; "
+        "border: 1px solid rgba(56,226,199,0.40); }"
+        "QPushButton:hover { background: rgba(56,226,199,0.34); color: #ffffff; }"
+    )
+    btn_add_from.clicked.connect(lambda: _yuriui_open_yfs_config_picker(window_obj, _on_yfs_picked))
+
+    btn_close = QPushButton("X")
+    btn_close.setFixedSize(34, 34)
+    btn_close.setCursor(Qt.CursorShape.PointingHandCursor)
+    btn_close.setStyleSheet(
+        "QPushButton { background: rgba(239,68,68,0.24); color: #fca5a5; "
+        "border-radius: 17px; font-weight: bold; font-size: 12px; "
+        "border: 1px solid rgba(248,113,113,0.35); }"
+        "QPushButton:hover { background: rgba(239,68,68,0.42); color: #ffffff; }"
+    )
+    btn_close.clicked.connect(lambda: _yuriui_close_anim_customizer(window_obj))
+    hdr.addWidget(btn_back)
+    hdr.addWidget(title_lbl, 1)
+    hdr.addWidget(btn_add_from)
+    hdr.addWidget(btn_close)
+    ov_lay.addLayout(hdr)
+
+    dlg = AnimationCustomizerWindow(init_cfg, base_dir=base_dir, parent=overlay)
+    dlg.setWindowFlags(Qt.WindowType.Widget)
+    if hasattr(dlg, "setModal"):
+        try:
+            dlg.setModal(False)
+        except Exception:
+            pass
+    if hasattr(dlg, "setSizeGripEnabled"):
+        try:
+            dlg.setSizeGripEnabled(False)
+        except Exception:
+            pass
+
+    def _on_cfg(new_cfg):
+        setattr(window_obj, "anim_config", new_cfg)
+        if hasattr(window_obj, "apply_animation_config"):
+            window_obj.apply_animation_config(new_cfg)
+        if hasattr(window_obj, "show_toast"):
+            window_obj.show_toast("YuriUI", "Animation settings applied")
+
+    dlg.config_applied.connect(_on_cfg)
+    if hasattr(dlg, "finished"):
+        dlg.finished.connect(lambda _r=0: _yuriui_close_anim_customizer(window_obj))
+    if hasattr(dlg, "rejected"):
+        dlg.rejected.connect(lambda: _yuriui_close_anim_customizer(window_obj))
+    if hasattr(dlg, "accepted"):
+        dlg.accepted.connect(lambda: _yuriui_close_anim_customizer(window_obj))
+
+    ov_lay.addWidget(dlg, 1)
+    dlg.show()
+    overlay.show()
+    overlay.raise_()
+    if hasattr(window_obj, "status_bar"):
+        window_obj.status_bar.raise_()
+    if hasattr(window_obj, "gesture_pill"):
+        window_obj.gesture_pill.raise_()
+    if hasattr(window_obj, "toast_banner"):
+        window_obj.toast_banner.raise_()
+    window_obj._anim_customizer_overlay = overlay
 
 if __name__ == "__main__":
     _dpi_cfg_path = get_dpi_config_path()

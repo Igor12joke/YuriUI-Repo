@@ -6,13 +6,6 @@ from PyQt6.QtWidgets import (
 )
 
 T_CLOCK = {
-    "ru": {
-        "tab_clock": "Час", "tab_sw": "Секундомер", "tab_tmr": "Таймер",
-        "start": "Старт", "pause": "Пауза", "reset": "Сброс", "lap": "Круг",
-        "done": "Таймер: Время вышло!",
-        "days": ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],
-        "months": ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"],
-    },
     "uk": {
         "tab_clock": "Час", "tab_sw": "Секундомір", "tab_tmr": "Таймер",
         "start": "Старт", "pause": "Пауза", "reset": "Скинути", "lap": "Коло",
@@ -35,7 +28,7 @@ class YuriApp(QWidget):
         super().__init__(parent)
         self.api = yuri_api
         lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"
-        self.t = T_CLOCK.get(lang, T_CLOCK["ru"])
+        self.t = T_CLOCK.get(lang, T_CLOCK["en"])
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(14, 14, 14, 14)

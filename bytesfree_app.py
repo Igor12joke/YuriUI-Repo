@@ -42,44 +42,6 @@ DEFAULT_GAMES = [
 ]
 
 T_BF = {
-    "ru": {
-        "busy_msg": "Сервер занят! Сейчас играет {pl} ({gm})", "qual": "Качество: {q}", "snd_on": "Звук: ВКЛ", "snd_off": "Звук: ВЫКЛ",
-        "menu": "Меню", "pad_on": "Геймпад: ВКЛ", "pad_off": "Геймпад: ВЫКЛ", "rot_on": "Поворот: 90 deg", "rot_off": "Поворот: 0 deg",
-        "title": "BytesFree",
-        "login_hdr": "Вход в BytesFree",
-        "login_sub": "Подключение к серверу облачного гейминга",
-        "num_ph": "Номер / Логин",
-        "pass_ph": "Пароль",
-        "login_btn": "Войти",
-        "logout": "Выйти",
-        "err_fields": "Введите номер и пароль",
-        "login_ok": "Вход выполнен! Тариф: {p}",
-        "bal": "{b} YP",
-        "tab_games": "Игры",
-        "tab_plans": "Тарифы",
-        "tab_set": "Настройки",
-        "play": "Играть",
-        "need": "Нужен {p}",
-        "stop": "Остановить",
-        "launching": "Запуск {g} на сервере...",
-        "waiting_frame": "Ожидание видеопотока (:1488/frame)...",
-        "cur_plan": "Текущий тариф",
-        "buy": "Купить за {p} YP",
-        "plan_ok": "Тариф обновлен на {p}!",
-        "srv_url": "Сервер авторизации (:8080):",
-        "strm_url": "Сервер стрима (:1488):",
-        "device": "Устройство:",
-        "save_btn": "Сохранить и обновить",
-        "saved": "Настройки сохранены",
-        "srv_ver": "Сервер: {v}",
-        "srv_off": "Сервер: офлайн / демо-режим",
-        "tariffs_desc": {
-            "Trial": "Стартовый доступ к базовым играм",
-            "Basic": "Расширенный каталог игр",
-            "Pro": "Требовательные 3D-игры и низкий пинг",
-            "Premium": "Полный доступ и максимум FPS",
-        },
-    },
     "uk": {
         "busy_msg": "Сервер зайнятий! Зараз грає {pl} ({gm})", "qual": "Якість: {q}", "snd_on": "Звук: УВІМК", "snd_off": "Звук: ВИМК",
         "menu": "Меню", "pad_on": "Геймпад: УВІМК", "pad_off": "Геймпад: ВИМК", "rot_on": "Поворот: 90 deg", "rot_off": "Поворот: 0 deg",
@@ -560,7 +522,7 @@ class YuriApp(QWidget):
         super().__init__(parent)
         self.api = yuri_api
         lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"
-        self.t = T_BF.get(lang, T_BF["ru"])
+        self.t = T_BF.get(lang, T_BF["en"])
         data_dir = yuri_api.get_data_dir() if hasattr(yuri_api, "get_data_dir") else (Path.cwd() / "yuriui_data")
         self.cfg_file = Path(data_dir) / "bytesfree_real.json"
         self.cfg = self._load()

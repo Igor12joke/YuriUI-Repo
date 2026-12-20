@@ -1,6 +1,6 @@
 # QEMU Setup Guide for YuriUI (English)
 
-[<- Back to Guide](README.md) | [Русский](../RU/QEMU.md) | [Українська](../UK/QEMU.md)
+[<- Back to Guide](README.md) | [Українська](../UK/QEMU.md)
 
 The **QEMU** app in **YuriStore** runs virtual machines headlessly (`vnc=127.0.0.1:1`) and streams the display, touchpad, and keyboard directly inside YuriUI.
 

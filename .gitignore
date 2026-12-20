@@ -16,3 +16,4 @@ test_*.py
 *_bak
 YFS/
 *.log
+installed_apps/

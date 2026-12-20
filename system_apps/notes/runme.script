@@ -8,12 +8,6 @@ from PyQt6.QtWidgets import (
 )
 
 T_NOTES = {
-    "ru": {
-        "title": "Заметки", "new": "+ Новая", "del": "Удалить",
-        "search": "Поиск заметок...", "hdr": "Заголовок", "body": "Текст заметки...",
-        "untitled": "Без названия", "first_t": "Первая заметка", "first_b": "Привет из YuriUI Notes!",
-        "new_t": "Новая заметка",
-    },
     "uk": {
         "title": "Нотатки", "new": "+ Нова", "del": "Видалити",
         "search": "Пошук нотаток...", "hdr": "Заголовок", "body": "Текст нотатки...",
@@ -34,7 +28,7 @@ class YuriApp(QWidget):
         super().__init__(parent)
         self.api = yuri_api
         lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"
-        self.t = T_NOTES.get(lang, T_NOTES["ru"])
+        self.t = T_NOTES.get(lang, T_NOTES["en"])
         data_dir = yuri_api.get_data_dir() if hasattr(yuri_api, "get_data_dir") else (Path.cwd() / "yuriui_data")
         self.notes_file = Path(data_dir) / "notes_app.json"
         self.notes = self._load()

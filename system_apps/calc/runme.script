@@ -3,7 +3,6 @@ from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QGridLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 T_CALC = {
-    "ru": {"err": "Ошибка"},
     "uk": {"err": "Помилка"},
     "en": {"err": "Error"},
 }
@@ -13,7 +12,7 @@ class YuriApp(QWidget):
     def __init__(self, yuri_api, parent=None):
         super().__init__(parent)
         lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"
-        self.t = T_CALC.get(lang, T_CALC["ru"])
+        self.t = T_CALC.get(lang, T_CALC["en"])
         self.expr = ""
         lay = QVBoxLayout(self)
         lay.setContentsMargins(16, 16, 16, 16)

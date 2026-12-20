@@ -8,21 +8,6 @@ from PyQt6.QtWidgets import (
 )
 
 T_FILES = {
-    "ru": {
-        "up": "<",
-        "new_dir": "+ Папка",
-        "new_file": "+ Файл",
-        "save": "Сохранить",
-        "back": "< Назад",
-        "dir_q": "Имя папки...",
-        "file_q": "Имя файла...",
-        "saved": "Сохранено в YFS!",
-        "moved_mus": "Перенесено в YFS/Music",
-        "empty": "Папка пуста",
-        "err": "Ошибка: ",
-        "to_mus": "-> Music",
-        "welcome": "Добро пожаловать в YFS (Yuri File System)!\nСкачанные в Браузере файлы попадают в YFS/Downloads.\nМузыка играет треки из YFS/Music.",
-    },
     "uk": {
         "up": "<",
         "new_dir": "+ Папка",
@@ -61,7 +46,7 @@ class YuriApp(QWidget):
         super().__init__(parent)
         self.api = yuri_api
         lang = yuri_api.get_lang() if hasattr(yuri_api, "get_lang") else "ru"
-        self.t = T_FILES.get(lang, T_FILES["ru"])
+        self.t = T_FILES.get(lang, T_FILES["en"])
 
         if hasattr(yuri_api, "get_yfs_dir"):
             self.yfs_root = Path(yuri_api.get_yfs_dir()).resolve()

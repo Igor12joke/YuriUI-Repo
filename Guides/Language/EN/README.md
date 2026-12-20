@@ -1,6 +1,6 @@
 # YuriUI OS V3 — Guide (English)
 
-[<- Back to Main README](../../../README.md) | [Русский](../RU/README.md) | [Українська](../UK/README.md)
+[<- Back to Main README](../../../README.md) | [Українська](../UK/README.md)
 
 **YuriUI OS V3** is a custom interactive mobile-style OS shell built with **Python + PyQt6**, supporting native `.ypkg` apps, the isolated **YFS** filesystem, **YuriStore**, and headless **QEMU** VM streaming.
 
