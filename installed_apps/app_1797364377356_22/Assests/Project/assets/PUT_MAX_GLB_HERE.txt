@@ -1,4 +1,0 @@
-Положи сюда:
-- Max.glb
-- Yuriko.glb
-- Blood_Chainsaw.glb
