@@ -1,6 +1,6 @@
 {
-  "version": "26.3",
-  "changelog": "YuriUI 26.3: new animation config, Home Screen animation customizer app, close_dur & fast-close gesture fix, and live OS/device compatibility in YuriStore",
+  "version": "26.5",
+  "changelog": "YuriUI 26.5: fixed YuriStore price display and fallback logic for paid apps, improved store cache handling and compatibility checks, and general stability fixes",
   "download_url": "https://raw.githubusercontent.com/Igor12joke/YuriUI-Repo/master/main.py",
   "extra_files": [
     "setup_dpi.py",
@@ -8,5 +8,5 @@
     "system_apps/anim_studio/homescreen_anim_app.py",
     "system_apps/anim_studio/anim_studio_app.py"
   ],
-  "notes": "YuriUI 26.3"
+  "notes": "YuriUI 26.5"
 }
