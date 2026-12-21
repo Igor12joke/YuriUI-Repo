@@ -196,7 +196,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === OFFICIAL YURISTORE AND OTA REPOSITORY (SET IN CODE ONLY) ===
-YURIUI_VERSION = "26.3"
+YURIUI_VERSION = "26.5"
 
 HYPEROS_ANIM_CONFIG = {
     "time_allTmp": 0.47,
@@ -5039,7 +5039,7 @@ class YuriUIWindow(QMainWindow):
         if val <= 0:
             key = f"{item.get('package_id', '')} {item.get('name', '')}".strip().lower()
             if "saiko" in key and "sutoka" in key:
-                return 550
+                return 1700
         return val
 
     def _current_device_key(self) -> str:
