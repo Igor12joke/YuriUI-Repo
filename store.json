@@ -373,5 +373,15 @@
       "mobile",
       "handheld"
     ]
+  },
+  {
+    "package_id": "sns_port_2_2_8",
+    "name": "Saiko No Sutoka",
+    "desc": "3D anime survival horror port for YuriUI",
+    "ypkg_url": "https://media.githubusercontent.com/media/Igor12joke/YuriUI-Repo/master/store_apps/sns_port_2_2_8.ypkg",
+    "version": "2.2.8",
+    "price_yp": 1770,
+    "min_yuriui": "26.3",
+    "supported_devices": "pc, handheld"
   }
 ]
