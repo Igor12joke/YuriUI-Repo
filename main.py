@@ -196,7 +196,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === OFFICIAL YURISTORE AND OTA REPOSITORY (SET IN CODE ONLY) ===
-YURIUI_VERSION = "26.3"
+YURIUI_VERSION = "26.5"
 
 HYPEROS_ANIM_CONFIG = {
     "time_allTmp": 0.47,
@@ -1185,6 +1185,18 @@ class YuriNativeAPI:
         self.window.show_toast("Wallet", "Insufficient Funds. Nothing Was Changed.")
         return "notenough"
 
+    def install_ypkg(self, path: str) -> str:
+        try:
+            p = Path(str(path)).expanduser().resolve()
+            if not p.is_file() or p.suffix.lower() != ".ypkg":
+                self.window.show_toast("Package Installer", "Invalid .ypkg package")
+                return "error"
+            self.window.show_ypkg_installer_dialog(str(p), fallback_name=p.stem)
+            return "opened"
+        except Exception as exc:
+            self.window.show_toast("Package Installer", f"Error: {exc}")
+            return "error"
+
 
 class YuriBridge(QObject):
     def __init__(self, window: "YuriUIWindow"):
@@ -1215,6 +1227,12 @@ class YuriBridge(QObject):
             else:
                 self.window.show_toast("Wallet", "Insufficient Funds. Nothing Was Changed.")
                 return "notenough"
+        elif msg.startswith("install.ypkg(") and msg.endswith(")"):
+            pkg_path = msg[13:-1].strip().strip('"').strip("'")
+            if pkg_path and Path(pkg_path).is_file():
+                self.window.show_ypkg_installer_dialog(pkg_path, fallback_name=Path(pkg_path).stem)
+                return "opened"
+            return "error"
         return "ignored"
 
 
@@ -4451,11 +4469,13 @@ class YuriUIWindow(QMainWindow):
         self.win_tb_search = LiquidGlassButton("Search", radius=12.0)
         self.win_tb_files = LiquidGlassButton("Explorer", radius=12.0)
         self.win_tb_browser = LiquidGlassButton("Browser", radius=12.0)
+        self.win_tb_store = LiquidGlassButton("Store", radius=12.0)
         self.win_tb_set = LiquidGlassButton("Settings", radius=12.0)
         for wb, act_fn in (
             (self.win_tb_search, lambda: (self.toggle_win_start_menu(), self.win_start_search.setFocus() if self.win_start_menu.isVisible() else None)),
             (self.win_tb_files, lambda: (self.win_start_menu.hide(), self._launch_app_by_key("files"))),
             (self.win_tb_browser, lambda: (self.win_start_menu.hide(), self._launch_app_by_key("browser"))),
+            (self.win_tb_store, lambda: (self.win_start_menu.hide(), self.animate_to_view("store", self.win_tb_store))),
             (self.win_tb_set, lambda: (self.win_start_menu.hide(), self.animate_to_view("settings", self.win_tb_set))),
         ):
             wb.setFixedHeight(36)
@@ -5039,7 +5059,7 @@ class YuriUIWindow(QMainWindow):
         if val <= 0:
             key = f"{item.get('package_id', '')} {item.get('name', '')}".strip().lower()
             if "saiko" in key and "sutoka" in key:
-                return 550
+                return 550 if "lite" in key else 1770
         return val
 
     def _current_device_key(self) -> str:
@@ -9079,9 +9099,7 @@ class YuriUIWindow(QMainWindow):
                     )
                     def _do_install(_, path_str=str(p), pname=pkg_name, vstr=pkg_ver):
                         self._pending_pkg_version = vstr
-                        self._install_ypkg_file(path_str, fallback_name=pname)
-                        if hasattr(self, "_close_system_modal"):
-                            self._close_system_modal()
+                        self.show_ypkg_installer_dialog(path_str, fallback_name=pname)
                     inst_btn.clicked.connect(_do_install)
 
                     cl.addLayout(info_col, 1)
@@ -9093,6 +9111,166 @@ class YuriUIWindow(QMainWindow):
             lay.addWidget(sc, 1)
 
         self.show_system_modal(title_txt, build)
+
+    def show_ypkg_installer_dialog(self, path: str, fallback_name: str = ""):
+        pkg_path = Path(str(path))
+        if not pkg_path.is_file():
+            self.show_toast("Package Installer", "Package file not found")
+            return
+
+        try:
+            sz = pkg_path.stat().st_size
+        except Exception:
+            sz = 0
+        size_txt = f"{sz / (1024 * 1024):.1f} MB" if sz >= 1024 * 1024 else f"{max(1, sz // 1024)} KB"
+
+        is_enc = False
+        try:
+            with open(pkg_path, "rb") as f:
+                is_enc = (f.read(8) == YPKG_ENC_MAGIC)
+        except Exception:
+            pass
+
+        pkg_name = fallback_name or pkg_path.stem
+        pkg_ver = getattr(self, "_pending_pkg_version", "") or ""
+        pkg_id = ""
+        supported_dev_raw = ""
+        icon_bytes = None
+        icon_ext = ""
+
+        # Fast metadata peek only for unencrypted small ZIPs (never block UI on huge YPKGENC1)
+        if not is_enc and sz < 5 * 1024 * 1024:
+            try:
+                with zipfile.ZipFile(pkg_path, "r") as zf:
+                    names = zf.namelist()
+                    if "name.txt" in names:
+                        pkg_name = zf.read("name.txt").decode("utf-8", errors="replace").strip() or pkg_name
+                    if "manifest.ini" in names:
+                        man = self._parse_ypkg_manifest(zf.read("manifest.ini").decode("utf-8", errors="replace"))
+                        pkg_name = man.get("name", pkg_name) or pkg_name
+                        pkg_ver = man.get("version", pkg_ver) or pkg_ver
+                        pkg_id = man.get("package_id", "") or ""
+                        supported_dev_raw = man.get("supported_devices", "") or ""
+                    for ic_cand in ("icon.png", "icon.jpg", "icon.jpeg", "icon.webp", "icon.svg"):
+                        if ic_cand in names:
+                            icon_bytes = zf.read(ic_cand)
+                            icon_ext = Path(ic_cand).suffix.lower()
+                            break
+            except Exception:
+                pass
+
+        installed_map = {str(a.get("name", "")).strip().lower(): a for a in self.state.get("apps", [])}
+        is_update = (pkg_name.strip().lower() in installed_map)
+        dev_ok = self._is_device_supported(supported_dev_raw) if supported_dev_raw else True
+        cur_dev = self._current_device_key().upper()
+
+        def build(body):
+            hdr = QHBoxLayout()
+            hdr.setSpacing(14)
+
+            icon_lbl = QLabel()
+            icon_lbl.setFixedSize(58, 58)
+            icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            icon_lbl.setStyleSheet(
+                "background: qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #4c66f5, stop:1 #38e2c7); "
+                "border-radius: 16px; color: #ffffff; font-size: 20px; font-weight: bold; border: none;"
+            )
+            pm_loaded = False
+            if icon_bytes and icon_ext in (".png", ".jpg", ".jpeg", ".webp"):
+                pm = QPixmap()
+                if pm.loadFromData(icon_bytes):
+                    icon_lbl.setPixmap(pm.scaled(46, 46, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+                    pm_loaded = True
+            if not pm_loaded:
+                icon_lbl.setText("PKG")
+
+            info_col = QVBoxLayout()
+            info_col.setSpacing(3)
+            name_lbl = QLabel(pkg_name)
+            name_lbl.setWordWrap(True)
+            name_lbl.setStyleSheet("font-size: 16px; font-weight: bold; background: transparent; border: none;")
+            meta_parts = [pkg_path.name, size_txt]
+            if pkg_ver:
+                meta_parts.insert(1, f"v{pkg_ver}")
+            meta_lbl = QLabel(" · ".join(meta_parts))
+            meta_lbl.setWordWrap(True)
+            meta_lbl.setStyleSheet("font-size: 11px; color: #cbd5e1; background: transparent; border: none;")
+            info_col.addWidget(name_lbl)
+            info_col.addWidget(meta_lbl)
+            if pkg_id:
+                id_lbl = QLabel(f"Package: {pkg_id}")
+                id_lbl.setStyleSheet("font-size: 10px; color: #94a3b8; background: transparent; border: none;")
+                info_col.addWidget(id_lbl)
+
+            hdr.addWidget(icon_lbl)
+            hdr.addLayout(info_col, 1)
+            body.addLayout(hdr)
+
+            badges = QHBoxLayout()
+            badges.setSpacing(6)
+            if is_enc:
+                enc_b = QLabel("YPKGENC1")
+                enc_b.setStyleSheet("background: rgba(245,158,11,0.22); color: #fcd34d; border: 1px solid rgba(245,158,11,0.45); border-radius: 8px; padding: 3px 8px; font-size: 10px; font-weight: bold;")
+                badges.addWidget(enc_b)
+            compat_txt = f"Compatible · {cur_dev}" if dev_ok else f"Not listed for {cur_dev}"
+            compat_bg = "rgba(16,185,129,0.20)" if dev_ok else "rgba(239,68,68,0.22)"
+            compat_fg = "#6ee7b7" if dev_ok else "#fca5a5"
+            compat_bd = "rgba(16,185,129,0.45)" if dev_ok else "rgba(239,68,68,0.45)"
+            compat_b = QLabel(compat_txt)
+            compat_b.setStyleSheet(f"background: {compat_bg}; color: {compat_fg}; border: 1px solid {compat_bd}; border-radius: 8px; padding: 3px 8px; font-size: 10px; font-weight: bold;")
+            badges.addWidget(compat_b)
+            badges.addStretch()
+            body.addLayout(badges)
+
+            prompt_txt = "Do you want to update this application?" if is_update else "Do you want to install this application?"
+            prompt_lbl = QLabel(prompt_txt)
+            prompt_lbl.setWordWrap(True)
+            prompt_lbl.setStyleSheet("font-size: 13px; color: #f1f5f9; padding: 8px 0 4px 0; background: transparent; border: none;")
+            body.addWidget(prompt_lbl)
+
+            status_lbl = QLabel("")
+            status_lbl.setStyleSheet("font-size: 11px; color: #93c5fd; background: transparent; border: none;")
+            status_lbl.hide()
+            body.addWidget(status_lbl)
+
+            btn_row = QHBoxLayout()
+            btn_row.setSpacing(10)
+            b_cancel = QPushButton("Cancel")
+            b_cancel.setFixedHeight(40)
+            b_cancel.setCursor(Qt.CursorShape.PointingHandCursor)
+            b_cancel.setStyleSheet(
+                "QPushButton { background: rgba(255,255,255,0.12); color: #f8fafc; border-radius: 14px; font-weight: bold; font-size: 13px; border: 1px solid rgba(255,255,255,0.18); }"
+                "QPushButton:hover { background: rgba(255,255,255,0.20); }"
+            )
+            b_cancel.clicked.connect(self.close_system_modal)
+
+            b_install = QPushButton("Update" if is_update else "Install")
+            b_install.setFixedHeight(40)
+            b_install.setCursor(Qt.CursorShape.PointingHandCursor)
+            b_install.setStyleSheet(
+                "QPushButton { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #4c66f5, stop:1 #18bfa5); color: #ffffff; border-radius: 14px; font-weight: bold; font-size: 13px; border: none; }"
+            )
+
+            def _run_install():
+                b_cancel.setEnabled(False)
+                b_install.setEnabled(False)
+                b_install.setText("Installing...")
+                status_lbl.setText("Unpacking package into YuriUI...")
+                status_lbl.show()
+                QApplication.processEvents()
+                try:
+                    self._pending_pkg_version = pkg_ver
+                    self._install_ypkg_file(str(pkg_path), fallback_name=pkg_name)
+                finally:
+                    self.close_system_modal()
+
+            b_install.clicked.connect(_run_install)
+            btn_row.addWidget(b_cancel, 1)
+            btn_row.addWidget(b_install, 1)
+            body.addLayout(btn_row)
+
+        self.show_system_modal("Package Installer", build)
+
     def _install_ypkg_file(self, path: str, fallback_name=""):
         try:
             with open_ypkg_zip(path, "r") as zf:
@@ -9810,8 +9988,17 @@ class YuriUIWindow(QMainWindow):
             if it.widget():
                 it.widget().deleteLater()
         q = self.win_start_search.text().strip().lower() if hasattr(self, "win_start_search") else ""
+        slot = 0
+        if not q or "store" in q or "yuristore" in q or "магазин" in q:
+            st_btn = QPushButton("YuriStore")
+            st_btn.setFixedHeight(46)
+            st_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            st_btn.setStyleSheet("QPushButton { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 rgba(76,102,245,0.65), stop:1 rgba(56,226,199,0.55)); color: #f8fafc; border-radius: 6px; padding: 0 10px; font-weight: 700; font-size: 11px; text-align: left; border: 1px solid rgba(255,255,255,0.22); } QPushButton:hover { background: rgba(76,102,245,0.85); }")
+            st_btn.clicked.connect(lambda: (self.win_start_menu.hide(), self.animate_to_view("store", self.win_tb_store)))
+            self.win_start_grid.addWidget(st_btn, 0, 0)
+            slot = 1
         apps = [a for a in self.state.get("apps", []) if not q or q in self.display_app_name(a).lower()]
-        for idx, a in enumerate(apps):
+        for idx, a in enumerate(apps, start=slot):
             name = self.display_app_name(a)
             btn = QPushButton(name)
             btn.setFixedHeight(46)
