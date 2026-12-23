@@ -9522,6 +9522,36 @@ class YuriUIWindow(QMainWindow):
             self.native_widget.deleteLater()
             self.native_widget = None
 
+
+    def _safe_create_native_widget(self, cls, api_obj, parent_container, app_info: dict):
+        import traceback
+        try:
+            w = cls(api_obj, parent_container)
+            if isinstance(w, QWidget):
+                return w
+        except Exception:
+            tb = traceback.format_exc()
+        else:
+            tb = f"{app_info.get('name', 'App')}: YuriApp did not return a QWidget."
+        err_box = QFrame(parent_container)
+        lay = QVBoxLayout(err_box)
+        lay.setContentsMargins(20, 20, 20, 20)
+        lay.setSpacing(10)
+        title = QLabel(f"App Crash Guard: {app_info.get('name', 'App')}")
+        title.setStyleSheet("font-size: 16px; font-weight: bold; color: #fca5a5;")
+        lay.addWidget(title)
+        detail = QLabel(tb[-1800:])
+        detail.setWordWrap(True)
+        detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        detail.setStyleSheet("font-family: monospace; font-size: 11px; color: #e2e8f0; background: rgba(15,23,42,0.85); padding: 12px; border-radius: 10px;")
+        lay.addWidget(detail, 1)
+        btn_back = QPushButton("Return to Home")
+        btn_back.setFixedHeight(38)
+        btn_back.clicked.connect(self.gesture_go_home)
+        lay.addWidget(btn_back)
+        self.show_toast("Crash Guard", f"{app_info.get('name', 'App')} crashed safely")
+        return err_box
+
     def launch_app(self, app_info: dict, source_widget: QWidget | None = None):
         aid = str(app_info.get("id", app_info.get("name", "0")))
         vkey = f"app:{aid}"
@@ -9578,7 +9608,7 @@ class YuriUIWindow(QMainWindow):
                     api_obj.get_assets_dir = lambda _d=assets_dir_str: _d
                     api_obj.get_libs_dir = lambda _d=libs_dir_str: _d
                     api_obj.get_bins_dir = lambda _d=bins_dir_str: _d
-                    nw = cls(api_obj, container)
+                    nw = self._safe_create_native_widget(cls, api_obj, container, app_info)
                     container._yuri_native_widget = nw
                     c_lay.addWidget(nw)
                     self.app_views[vkey] = container
@@ -10805,7 +10835,24 @@ def _yuriui_open_anim_customizer(window_obj):
         window_obj.toast_banner.raise_()
     window_obj._anim_customizer_overlay = overlay
 
+def _yuri_install_crash_guard():
+    import traceback
+    orig_hook = sys.excepthook
+    def _hook(exc_type, exc_value, exc_tb):
+        try:
+            log_p = DATA_DIR / "crash_guard.log"
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+            with open(log_p, "a", encoding="utf-8") as f:
+                f.write("\n--- UNHANDLED EXCEPTION ---\n")
+                traceback.print_exception(exc_type, exc_value, exc_tb, file=f)
+        except Exception:
+            pass
+        if issubclass(exc_type, KeyboardInterrupt):
+            return orig_hook(exc_type, exc_value, exc_tb)
+    sys.excepthook = _hook
+
 if __name__ == "__main__":
+    _yuri_install_crash_guard()
     _dpi_cfg_path = get_dpi_config_path()
     if not os.path.exists(_dpi_cfg_path) and not any(a in sys.argv[1:] for a in ("--no-dpi-setup", "--xmb", "--handheld", "--pc", "--tablet", "--desktop")):
         _setup_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "setup_dpi.py")
