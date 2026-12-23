@@ -5332,18 +5332,44 @@ class YuriUIWindow(QMainWindow):
             c_lay.addWidget(act_btn)
             self.store_list_layout.addWidget(card)
 
+    def _clear_system_modal_body(self):
+        def _clear_layout(lay):
+            while lay.count():
+                it = lay.takeAt(0)
+                w = it.widget()
+                sub = it.layout()
+                if w is not None:
+                    w.setParent(None)
+                    w.hide()
+                    w.deleteLater()
+                elif sub is not None:
+                    _clear_layout(sub)
+        _clear_layout(self.modal_body_lay)
+
     def close_system_modal(self):
-        if not self.modal_overlay.isVisible():
-            return
         if hasattr(self, "osk"):
             self.osk.hide()
+        cur_anim = getattr(self, "_modal_anim", None)
+        if cur_anim is not None:
+            try:
+                cur_anim.stop()
+            except Exception:
+                pass
+            self._modal_anim = None
+        if not self.modal_overlay.isVisible():
+            self._clear_system_modal_body()
+            return
         anim = QPropertyAnimation(self.modal_opacity, b"opacity", self)
-        anim.setDuration(180)
-        anim.setStartValue(1.0)
+        self._modal_anim = anim
+        anim.setDuration(140)
+        anim.setStartValue(self.modal_opacity.opacity())
         anim.setEndValue(0.0)
         anim.setEasingCurve(QEasingCurve.Type.OutCubic)
         def done():
+            if getattr(self, "_modal_anim", None) is anim:
+                self._modal_anim = None
             self.modal_overlay.hide()
+            self._clear_system_modal_body()
             if anim in self.active_anims:
                 self.active_anims.remove(anim)
         self.active_anims.append(anim)
@@ -5351,15 +5377,14 @@ class YuriUIWindow(QMainWindow):
         anim.start()
 
     def show_system_modal(self, title: str, builder_fn):
-        while self.modal_body_lay.count():
-            it = self.modal_body_lay.takeAt(0)
-            if it.widget():
-                it.widget().deleteLater()
-            elif it.layout():
-                while it.layout().count():
-                    sub = it.layout().takeAt(0)
-                    if sub.widget():
-                        sub.widget().deleteLater()
+        cur_anim = getattr(self, "_modal_anim", None)
+        if cur_anim is not None:
+            try:
+                cur_anim.stop()
+            except Exception:
+                pass
+            self._modal_anim = None
+        self._clear_system_modal_body()
         self.modal_title_lbl.setText(title)
         builder_fn(self.modal_body_lay)
 
@@ -9262,7 +9287,8 @@ class YuriUIWindow(QMainWindow):
                     self._pending_pkg_version = pkg_ver
                     self._install_ypkg_file(str(pkg_path), fallback_name=pkg_name)
                 finally:
-                    self.close_system_modal()
+                    self._clear_system_modal_body()
+                    self.modal_overlay.hide()
 
             b_install.clicked.connect(_run_install)
             btn_row.addWidget(b_cancel, 1)
@@ -9522,36 +9548,6 @@ class YuriUIWindow(QMainWindow):
             self.native_widget.deleteLater()
             self.native_widget = None
 
-
-    def _safe_create_native_widget(self, cls, api_obj, parent_container, app_info: dict):
-        import traceback
-        try:
-            w = cls(api_obj, parent_container)
-            if isinstance(w, QWidget):
-                return w
-        except Exception:
-            tb = traceback.format_exc()
-        else:
-            tb = f"{app_info.get('name', 'App')}: YuriApp did not return a QWidget."
-        err_box = QFrame(parent_container)
-        lay = QVBoxLayout(err_box)
-        lay.setContentsMargins(20, 20, 20, 20)
-        lay.setSpacing(10)
-        title = QLabel(f"App Crash Guard: {app_info.get('name', 'App')}")
-        title.setStyleSheet("font-size: 16px; font-weight: bold; color: #fca5a5;")
-        lay.addWidget(title)
-        detail = QLabel(tb[-1800:])
-        detail.setWordWrap(True)
-        detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        detail.setStyleSheet("font-family: monospace; font-size: 11px; color: #e2e8f0; background: rgba(15,23,42,0.85); padding: 12px; border-radius: 10px;")
-        lay.addWidget(detail, 1)
-        btn_back = QPushButton("Return to Home")
-        btn_back.setFixedHeight(38)
-        btn_back.clicked.connect(self.gesture_go_home)
-        lay.addWidget(btn_back)
-        self.show_toast("Crash Guard", f"{app_info.get('name', 'App')} crashed safely")
-        return err_box
-
     def launch_app(self, app_info: dict, source_widget: QWidget | None = None):
         aid = str(app_info.get("id", app_info.get("name", "0")))
         vkey = f"app:{aid}"
@@ -9608,7 +9604,7 @@ class YuriUIWindow(QMainWindow):
                     api_obj.get_assets_dir = lambda _d=assets_dir_str: _d
                     api_obj.get_libs_dir = lambda _d=libs_dir_str: _d
                     api_obj.get_bins_dir = lambda _d=bins_dir_str: _d
-                    nw = self._safe_create_native_widget(cls, api_obj, container, app_info)
+                    nw = cls(api_obj, container)
                     container._yuri_native_widget = nw
                     c_lay.addWidget(nw)
                     self.app_views[vkey] = container
@@ -10835,24 +10831,7 @@ def _yuriui_open_anim_customizer(window_obj):
         window_obj.toast_banner.raise_()
     window_obj._anim_customizer_overlay = overlay
 
-def _yuri_install_crash_guard():
-    import traceback
-    orig_hook = sys.excepthook
-    def _hook(exc_type, exc_value, exc_tb):
-        try:
-            log_p = DATA_DIR / "crash_guard.log"
-            DATA_DIR.mkdir(parents=True, exist_ok=True)
-            with open(log_p, "a", encoding="utf-8") as f:
-                f.write("\n--- UNHANDLED EXCEPTION ---\n")
-                traceback.print_exception(exc_type, exc_value, exc_tb, file=f)
-        except Exception:
-            pass
-        if issubclass(exc_type, KeyboardInterrupt):
-            return orig_hook(exc_type, exc_value, exc_tb)
-    sys.excepthook = _hook
-
 if __name__ == "__main__":
-    _yuri_install_crash_guard()
     _dpi_cfg_path = get_dpi_config_path()
     if not os.path.exists(_dpi_cfg_path) and not any(a in sys.argv[1:] for a in ("--no-dpi-setup", "--xmb", "--handheld", "--pc", "--tablet", "--desktop")):
         _setup_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "setup_dpi.py")
