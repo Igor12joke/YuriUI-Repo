@@ -4602,6 +4602,12 @@ class YuriUIWindow(QMainWindow):
         self.osk = OnScreenKeyboard(self.canvas)
         self.osk.setGeometry(6, self.H - 234, self.W - 12, 194)
         self.osk.hide()
+        self._osk_saved_geos = {}
+        self._osk_active = False
+        self._osk_timer = QTimer(self)
+        self._osk_timer.setInterval(180)
+        self._osk_timer.timeout.connect(self._sync_osk_viewport_scale)
+        self._osk_timer.start()
 
         self.vol_hud = VolumeHUD(self.canvas)
         self.vol_hud.setGeometry(self.W - 52, (self.H - 160) // 2, 40, 160)
@@ -5346,6 +5352,56 @@ class YuriUIWindow(QMainWindow):
                     _clear_layout(sub)
         _clear_layout(self.modal_body_lay)
 
+
+    def _sync_osk_viewport_scale(self):
+        if not hasattr(self, "osk"):
+            return
+        vis = bool(self.osk.isVisible())
+        if vis == getattr(self, "_osk_active", False):
+            if vis:
+                self.osk.raise_()
+            return
+        self._osk_active = vis
+        targets = []
+        for v in (getattr(self, "store_view", None), getattr(self, "wallet_view", None), getattr(self, "settings_view", None), getattr(self, "app_view", None)):
+            if v is not None:
+                targets.append(v)
+        for av in getattr(self, "app_views", {}).values():
+            if av is not None:
+                targets.append(av)
+
+        if vis:
+            kbd_h = max(170, self.osk.height() + 12)
+            avail_h = max(180, self.H - kbd_h - 44)
+            scale = max(0.55, min(1.0, avail_h / max(1, self.H)))
+            for w in targets:
+                if id(w) not in self._osk_saved_geos:
+                    self._osk_saved_geos[id(w)] = (w.geometry(), w.property("styleSheet"))
+                g, _ = self._osk_saved_geos[id(w)]
+                new_h = max(180, int(g.height() * scale))
+                w.setGeometry(g.x(), 40, g.width(), new_h)
+                wv = getattr(w, "_yuri_webview", None)
+                if wv is not None and wv.isVisible():
+                    try:
+                        wv.setZoomFactor(scale)
+                    except Exception:
+                        pass
+            if hasattr(self, "modal_card") and self.modal_overlay.isVisible():
+                self.modal_card.move(self.modal_card.x(), max(8, 44))
+            self.osk.raise_()
+        else:
+            for w in targets:
+                saved = self._osk_saved_geos.pop(id(w), None)
+                if saved is not None:
+                    g, _ = saved
+                    w.setGeometry(g)
+                    wv = getattr(w, "_yuri_webview", None)
+                    if wv is not None:
+                        try:
+                            wv.setZoomFactor(1.0)
+                        except Exception:
+                            pass
+
     def close_system_modal(self):
         if hasattr(self, "osk"):
             self.osk.hide()
@@ -5377,14 +5433,15 @@ class YuriUIWindow(QMainWindow):
         anim.start()
 
     def show_system_modal(self, title: str, builder_fn):
-        cur_anim = getattr(self, "_modal_anim", None)
-        if cur_anim is not None:
-            try:
-                cur_anim.stop()
-            except Exception:
-                pass
-            self._modal_anim = None
-        self._clear_system_modal_body()
+        while self.modal_body_lay.count():
+            it = self.modal_body_lay.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+            elif it.layout():
+                while it.layout().count():
+                    sub = it.layout().takeAt(0)
+                    if sub.widget():
+                        sub.widget().deleteLater()
         self.modal_title_lbl.setText(title)
         builder_fn(self.modal_body_lay)
 
@@ -9287,8 +9344,7 @@ class YuriUIWindow(QMainWindow):
                     self._pending_pkg_version = pkg_ver
                     self._install_ypkg_file(str(pkg_path), fallback_name=pkg_name)
                 finally:
-                    self._clear_system_modal_body()
-                    self.modal_overlay.hide()
+                    self.close_system_modal()
 
             b_install.clicked.connect(_run_install)
             btn_row.addWidget(b_cancel, 1)
