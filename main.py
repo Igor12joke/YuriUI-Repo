@@ -2554,6 +2554,8 @@ class OnScreenKeyboard(QFrame):
 
 
 class _IridescentAboutBg(QWidget):
+    def paintEvent(self, event):
+        return
     """Full-bleed shimmering aurora background for Settings (overlaps status bar & gesture pill, active only when visible)."""
 
     def __init__(self, parent=None):
@@ -3126,6 +3128,41 @@ class _AnimSnapCard(QWidget):
         p.end()
 
 
+
+
+def _yurios_wifi_scan():
+    import shutil, subprocess
+    nets = []
+    if shutil.which("nmcli"):
+        try:
+            out = subprocess.check_output(["nmcli", "-t", "-f", "SSID,SIGNAL,SECURITY", "dev", "wifi", "list", "--rescan", "yes"], text=True, stderr=subprocess.DEVNULL, timeout=8)
+            seen = set()
+            for line in out.splitlines():
+                parts = line.split(":")
+                ssid = (parts[0] if parts else "").strip()
+                if not ssid or ssid in seen:
+                    continue
+                seen.add(ssid)
+                sig = parts[1].strip() if len(parts) > 1 else "?"
+                sec = parts[2].strip() if len(parts) > 2 else ""
+                nets.append((ssid, sig, sec))
+            return nets
+        except Exception:
+            pass
+    return nets
+
+def _yurios_wifi_connect(ssid: str, password: str = ""):
+    import shutil, subprocess
+    if shutil.which("nmcli"):
+        cmd = ["nmcli", "dev", "wifi", "connect", ssid]
+        if password:
+            cmd += ["password", password]
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+            return res.returncode == 0, (res.stdout or res.stderr or "").strip()
+        except Exception as e:
+            return False, str(e)
+    return False, "nmcli not available"
 
 def _read_yurios_battery():
     """Return (percent_or_None, charging_bool) from Linux sysfs / power_supply."""
@@ -5720,6 +5757,8 @@ class YuriUIWindow(QMainWindow):
         return page, p_lay
 
     def build_settings_view(self):
+        self.settings_view.setStyleSheet('QWidget#SettingsRoot { background: #0f1422; }')
+        self.settings_view.setObjectName('SettingsRoot')
         self.settings_aurora_bg = _IridescentAboutBg(self.settings_view)
         self.settings_aurora_bg.setGeometry(0, 0, self.W, self.H)
         self.settings_aurora_bg.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
@@ -6152,7 +6191,16 @@ class YuriUIWindow(QMainWindow):
             b_bt.clicked.connect(lambda: (self.toggle_bt(), self._refresh_yurios_settings()))
             b_sync = QPushButton("Sync Battery")
             b_sync.clicked.connect(self._refresh_yurios_settings)
-            for w in (self.yo_wifi_sub, b_wifi, self.yo_bt_sub, b_bt, self.yo_bat_sub, b_sync):
+            b_scan = QPushButton("Scan Wi-Fi")
+            b_scan.clicked.connect(self._yurios_scan_and_show_wifi)
+            self.yo_wifi_list = QListWidget()
+            self.yo_wifi_list.setFixedHeight(130)
+            self.yo_wifi_pass = QLineEdit()
+            self.yo_wifi_pass.setEchoMode(QLineEdit.EchoMode.Password)
+            self.yo_wifi_pass.setPlaceholderText("Wi-Fi password (optional)")
+            b_conn = QPushButton("Connect")
+            b_conn.clicked.connect(self._yurios_connect_selected_wifi)
+            for w in (self.yo_wifi_sub, b_wifi, b_scan, self.yo_wifi_list, self.yo_wifi_pass, b_conn, self.yo_bt_sub, b_bt, self.yo_bat_sub, b_sync):
                 yo_v.addWidget(w)
             yo_v.addStretch()
             yo_lay.addWidget(yo_w, 1)
@@ -6171,20 +6219,53 @@ class YuriUIWindow(QMainWindow):
                 self.yo_wifi_sub.setText("Enabled" if self.state.get("wifi_on", True) else "Disabled")
             if hasattr(self, "yo_bt_sub"):
                 self.yo_bt_sub.setText("Enabled" if self.state.get("bt_on", False) else "Disabled")
-            if bool(getattr(self, 'is_yurios', False)):
+            if bool(getattr(self, "is_yurios", False)):
                 pct, chg = _read_yurios_battery()
                 if pct is not None:
                     self.state["battery"] = pct
                     self.state["battery_charging"] = chg
                     if hasattr(self, "yo_bat_sub"):
                         self.yo_bat_sub.setText(f"{pct}% (Charging)" if chg else f"{pct}% (Discharging)")
-                    if hasattr(self, "status_bar") and hasattr(self.status_bar, "bat_lbl"):
+                    for attr in ("bat_lbl", "battery_lbl", "lbl_bat"):
+                        sb = getattr(self, "status_bar", None)
+                        lbl = getattr(sb, attr, None) if sb is not None else None
+                        if lbl is not None:
+                            try:
+                                lbl.setText(f"{pct}%{'+' if chg else ''}")
+                            except Exception:
+                                pass
+                    if hasattr(self, "status_bar") and hasattr(self.status_bar, "set_battery"):
                         try:
-                            self.status_bar.bat_lbl.setText(f"{pct}%{'+' if chg else ''}")
+                            self.status_bar.set_battery(pct, chg)
                         except Exception:
                             pass
         except Exception:
             pass
+
+    def _yurios_scan_and_show_wifi(self):
+        nets = _yurios_wifi_scan()
+        if not hasattr(self, "yo_wifi_list"):
+            return
+        self.yo_wifi_list.clear()
+        if not nets:
+            self.yo_wifi_list.addItem("No networks found (or nmcli unavailable)")
+            return
+        for ssid, sig, sec in nets:
+            sec_t = sec if sec else "OPEN"
+            self.yo_wifi_list.addItem(f"{ssid}  [{sig}% · {sec_t}]")
+
+    def _yurios_connect_selected_wifi(self):
+        if not hasattr(self, "yo_wifi_list"):
+            return
+        item = self.yo_wifi_list.currentItem()
+        if not item:
+            self.show_toast("Wi-Fi", "Select a network first")
+            return
+        raw_txt = item.text()
+        ssid = raw_txt.split("  [", 1)[0].strip()
+        pwd = self.yo_wifi_pass.text() if hasattr(self, "yo_wifi_pass") else ""
+        ok, msg = _yurios_wifi_connect(ssid, pwd)
+        self.show_toast("Wi-Fi", f"Connected to {ssid}" if ok else (msg or "Connection failed"))
 
     def _open_settings_page(self, idx: int):
         if idx == 3:
@@ -6210,7 +6291,7 @@ class YuriUIWindow(QMainWindow):
             self._set_slide_grp = None
 
         if hasattr(self, "settings_aurora_bg") and target_idx == 1:
-            self.settings_aurora_bg.show()
+            self.settings_aurora_bg.hide()
             self.settings_aurora_bg.lower()
         cur_w = self.settings_stack.widget(cur_idx)
         nxt_w = self.settings_stack.widget(target_idx)
