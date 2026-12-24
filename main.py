@@ -196,7 +196,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === OFFICIAL YURISTORE AND OTA REPOSITORY (SET IN CODE ONLY) ===
-YURIUI_VERSION = "26.5"
+YURIUI_VERSION = "26.6"
 
 HYPEROS_ANIM_CONFIG = {
     "time_allTmp": 0.47,
