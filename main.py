@@ -3285,6 +3285,40 @@ class _AnimSnapCard(QWidget):
         p.end()
 
 
+
+def _read_yurios_battery():
+    """Return (percent_or_None, charging_bool) from Linux sysfs / power_supply."""
+    from pathlib import Path
+    ps_root = Path("/sys/class/power_supply")
+    if not ps_root.is_dir():
+        return None, False
+    try:
+        for bat in sorted(ps_root.iterdir()):
+            if not bat.is_dir():
+                continue
+            btype = ""
+            t_file = bat / "type"
+            if t_file.is_file():
+                btype = t_file.read_text(encoding="utf-8", errors="ignore").strip().lower()
+            if btype and btype != "battery" and not bat.name.lower().startswith("bat"):
+                continue
+            cap_file = bat / "capacity"
+            if not cap_file.is_file():
+                continue
+            try:
+                pct = max(0, min(100, int(float(cap_file.read_text(encoding="utf-8", errors="ignore").strip()))))
+            except Exception:
+                continue
+            status = ""
+            st_file = bat / "status"
+            if st_file.is_file():
+                status = st_file.read_text(encoding="utf-8", errors="ignore").strip().lower()
+            charging = status in ("charging", "full")
+            return pct, charging
+    except Exception:
+        pass
+    return None, False
+
 def is_yurios_fullscreen() -> bool:
     if any(a in sys.argv[1:] for a in ("--windowed", "-w")):
         return False
@@ -5958,6 +5992,13 @@ class YuriUIWindow(QMainWindow):
         yo_v.addWidget(br_row)
 
         yo_v.addWidget(_yo_card("Network Manager", "Scan available Wi-Fi networks", "Scan", lambda: _run_sys_cmd(["nmcli", "dev", "wifi", "rescan"], "Wi-Fi scan started"))[0])
+        bat_card, self.yo_bat_sub, _ = _yo_card(
+            "Battery",
+            "Syncing from /sys/class/power_supply",
+            "Sync",
+            self._refresh_yurios_settings,
+        )
+        yo_v.addWidget(bat_card)
         yo_v.addWidget(_yo_card("Reboot YuriOS", "Restart system safely", "Reboot", lambda: self.show_toast("YuriOS", "Use power menu / systemctl reboot"))[0])
         yo_v.addStretch()
         yo_sc.setWidget(yo_host)
@@ -6375,6 +6416,18 @@ class YuriUIWindow(QMainWindow):
             self.yo_wifi_sub.setText("Enabled" if self.state.get("wifi_on", True) else "Disabled")
         if hasattr(self, "yo_bt_sub"):
             self.yo_bt_sub.setText("Enabled" if self.state.get("bt_on", False) else "Disabled")
+        if is_yurios():
+            pct, chg = _read_yurios_battery()
+            if pct is not None:
+                self.state["battery"] = pct
+                self.state["battery_charging"] = chg
+                if hasattr(self, "yo_bat_sub"):
+                    self.yo_bat_sub.setText(f"{pct}% (Charging)" if chg else f"{pct}% (Discharging)")
+                if hasattr(self, "status_bar") and hasattr(self.status_bar, "bat_lbl"):
+                    try:
+                        self.status_bar.bat_lbl.setText(f"{pct}%{'+' if chg else ''}")
+                    except Exception:
+                        pass
 
     def _open_settings_page(self, idx: int):
         if idx == 3:
