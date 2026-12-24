@@ -4831,8 +4831,14 @@ class YuriUIWindow(QMainWindow):
             menu_keys = ["set_about", "set_langs", "set_apps", "set_home", "set_display", "set_cc", "set_lock"]
             for btn, k in zip(self.set_menu_btns, menu_keys):
                 btn.setText(f"  {self.tr(k)}")
+            alive_backs = []
             for b_back in self.set_back_btns:
-                b_back.setText(self.tr("set_back"))
+                try:
+                    b_back.setText(self.tr("set_back"))
+                    alive_backs.append(b_back)
+                except RuntimeError:
+                    pass
+            self.set_back_btns = alive_backs
             for lbl, k in zip(self.set_sub_hdrs, menu_keys):
                 lbl.setText(self.tr(k))
 
