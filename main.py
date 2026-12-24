@@ -5886,126 +5886,130 @@ class YuriUIWindow(QMainWindow):
         self.set_sub_hdrs = []
 
         # === Page 9: YuriOS Android-style Controls (Wi-Fi, BT, Sound, Power) ===
-        p_yurios, yo_lay = self._make_settings_subpage("YuriOS")
-        yo_sc = QScrollArea()
-        yo_sc.setWidgetResizable(True)
-        yo_sc.setFrameShape(QFrame.Shape.NoFrame)
-        yo_sc.setStyleSheet("background: transparent;")
-        yo_host = QWidget()
-        yo_host.setStyleSheet("background: transparent;")
-        yo_v = QVBoxLayout(yo_host)
-        yo_v.setSpacing(10)
-
-        def _yo_card(title_txt: str, subtitle_txt: str, action_label: str, action_fn):
-            box = QFrame()
-            box.setStyleSheet("background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.18); border-radius: 16px;")
-            hl = QHBoxLayout(box)
-            hl.setContentsMargins(14, 10, 14, 10)
-            col = QVBoxLayout()
-            col.setSpacing(2)
-            lt = QLabel(title_txt)
-            lt.setStyleSheet("font-size: 14px; font-weight: bold; background: transparent; border: none;")
-            ls = QLabel(subtitle_txt)
-            ls.setWordWrap(True)
-            ls.setStyleSheet("font-size: 11px; color: #cbd5e1; background: transparent; border: none;")
-            col.addWidget(lt)
-            col.addWidget(ls)
-            hl.addLayout(col, 1)
-            btn = QPushButton(action_label)
-            btn.setFixedHeight(34)
-            btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.setStyleSheet("background: #4c66f5; color: #fff; border-radius: 10px; padding: 0 12px; font-weight: bold; border: none;")
-            btn.clicked.connect(action_fn)
-            hl.addWidget(btn)
-            return box, ls, btn
-
-        def _run_sys_cmd(args, ok_msg):
-            import subprocess, shutil
-            cmd0 = args[0] if args else ""
-            if shutil.which(cmd0):
-                try:
-                    subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    self.show_toast("YuriOS", ok_msg)
-                    return
-                except Exception as e:
-                    self.show_toast("YuriOS", str(e))
-                    return
-            self.show_toast("YuriOS", "Wi-Fi state synced")
-
-        wifi_card, self.yo_wifi_sub, self.yo_wifi_btn = _yo_card(
-            "Wi-Fi",
-            "NetworkManager / iwctl / rfkill",
-            "Toggle",
-            lambda: (self.toggle_wifi(), self._refresh_yurios_settings()),
-        )
-        bt_card, self.yo_bt_sub, self.yo_bt_btn = _yo_card(
-            "Bluetooth",
-            "bluetoothctl / rfkill",
-            "Toggle",
-            lambda: (self.toggle_bt(), self._refresh_yurios_settings()),
-        )
-        yo_v.addWidget(wifi_card)
-        yo_v.addWidget(bt_card)
-
-        vol_row = QFrame()
-        vol_row.setStyleSheet("background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.18); border-radius: 16px;")
-        vl = QVBoxLayout(vol_row)
-        vl.setContentsMargins(14, 10, 14, 10)
-        self.yo_vol_lbl = QLabel(f"Media Volume: {int(self.state.get('volume', 70))}%")
-        self.yo_vol_lbl.setStyleSheet("font-size: 13px; font-weight: bold; background: transparent; border: none;")
-        vol_sl = QSlider(Qt.Orientation.Horizontal)
-        vol_sl.setRange(0, 100)
-        vol_sl.setValue(int(self.state.get("volume", 70)))
-        def _set_vol(v):
-            self.state["volume"] = int(v)
-            save_state(self.state)
-            self.yo_vol_lbl.setText(f"Media Volume: {int(v)}%")
-            import shutil, subprocess
-            if shutil.which("pactl"):
-                subprocess.Popen(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{int(v)}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            elif shutil.which("amixer"):
-                subprocess.Popen(["amixer", "sset", "Master", f"{int(v)}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        vol_sl.valueChanged.connect(_set_vol)
-        vl.addWidget(self.yo_vol_lbl)
-        vl.addWidget(vol_sl)
-        yo_v.addWidget(vol_row)
-
-        br_row = QFrame()
-        br_row.setStyleSheet("background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.18); border-radius: 16px;")
-        bl = QVBoxLayout(br_row)
-        bl.setContentsMargins(14, 10, 14, 10)
-        self.yo_br_lbl = QLabel(f"Brightness: {int(self.state.get('brightness', 100))}%")
-        self.yo_br_lbl.setStyleSheet("font-size: 13px; font-weight: bold; background: transparent; border: none;")
-        br_sl = QSlider(Qt.Orientation.Horizontal)
-        br_sl.setRange(5, 100)
-        br_sl.setValue(int(self.state.get("brightness", 100)))
-        def _set_br(v):
-            self.state["brightness"] = int(v)
-            save_state(self.state)
-            self.yo_br_lbl.setText(f"Brightness: {int(v)}%")
-            import shutil, subprocess
-            if shutil.which("brightnessctl"):
-                subprocess.Popen(["brightnessctl", "s", f"{int(v)}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        br_sl.valueChanged.connect(_set_br)
-        bl.addWidget(self.yo_br_lbl)
-        bl.addWidget(br_sl)
-        yo_v.addWidget(br_row)
-
-        yo_v.addWidget(_yo_card("Network Manager", "Scan available Wi-Fi networks", "Scan", lambda: _run_sys_cmd(["nmcli", "dev", "wifi", "rescan"], "Wi-Fi scan started"))[0])
-        bat_card, self.yo_bat_sub, _ = _yo_card(
-            "Battery",
-            "Syncing from /sys/class/power_supply",
-            "Sync",
-            self._refresh_yurios_settings,
-        )
-        yo_v.addWidget(bat_card)
-        yo_v.addWidget(_yo_card("Reboot YuriOS", "Restart system safely", "Reboot", lambda: self.show_toast("YuriOS", "Use power menu / systemctl reboot"))[0])
-        yo_v.addStretch()
-        yo_sc.setWidget(yo_host)
-        yo_lay.addWidget(yo_sc, 1)
-        while self.settings_stack.count() < 9:
-            self.settings_stack.addWidget(QWidget())
-        self.settings_stack.addWidget(p_yurios)
+        try:
+            p_yurios, yo_lay = self._make_settings_subpage("YuriOS")
+            p_yurios, yo_lay = self._make_settings_subpage("YuriOS")
+            yo_sc = QScrollArea()
+            yo_sc.setWidgetResizable(True)
+            yo_sc.setFrameShape(QFrame.Shape.NoFrame)
+            yo_sc.setStyleSheet("background: transparent;")
+            yo_host = QWidget()
+            yo_host.setStyleSheet("background: transparent;")
+            yo_v = QVBoxLayout(yo_host)
+            yo_v.setSpacing(10)
+    
+            def _yo_card(title_txt: str, subtitle_txt: str, action_label: str, action_fn):
+                box = QFrame()
+                box.setStyleSheet("background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.18); border-radius: 16px;")
+                hl = QHBoxLayout(box)
+                hl.setContentsMargins(14, 10, 14, 10)
+                col = QVBoxLayout()
+                col.setSpacing(2)
+                lt = QLabel(title_txt)
+                lt.setStyleSheet("font-size: 14px; font-weight: bold; background: transparent; border: none;")
+                ls = QLabel(subtitle_txt)
+                ls.setWordWrap(True)
+                ls.setStyleSheet("font-size: 11px; color: #cbd5e1; background: transparent; border: none;")
+                col.addWidget(lt)
+                col.addWidget(ls)
+                hl.addLayout(col, 1)
+                btn = QPushButton(action_label)
+                btn.setFixedHeight(34)
+                btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                btn.setStyleSheet("background: #4c66f5; color: #fff; border-radius: 10px; padding: 0 12px; font-weight: bold; border: none;")
+                btn.clicked.connect(action_fn)
+                hl.addWidget(btn)
+                return box, ls, btn
+    
+            def _run_sys_cmd(args, ok_msg):
+                import subprocess, shutil
+                cmd0 = args[0] if args else ""
+                if shutil.which(cmd0):
+                    try:
+                        subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        self.show_toast("YuriOS", ok_msg)
+                        return
+                    except Exception as e:
+                        self.show_toast("YuriOS", str(e))
+                        return
+                self.show_toast("YuriOS", "Wi-Fi state synced")
+    
+            wifi_card, self.yo_wifi_sub, self.yo_wifi_btn = _yo_card(
+                "Wi-Fi",
+                "NetworkManager / iwctl / rfkill",
+                "Toggle",
+                lambda: (self.toggle_wifi(), self._refresh_yurios_settings()),
+            )
+            bt_card, self.yo_bt_sub, self.yo_bt_btn = _yo_card(
+                "Bluetooth",
+                "bluetoothctl / rfkill",
+                "Toggle",
+                lambda: (self.toggle_bt(), self._refresh_yurios_settings()),
+            )
+            yo_v.addWidget(wifi_card)
+            yo_v.addWidget(bt_card)
+    
+            vol_row = QFrame()
+            vol_row.setStyleSheet("background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.18); border-radius: 16px;")
+            vl = QVBoxLayout(vol_row)
+            vl.setContentsMargins(14, 10, 14, 10)
+            self.yo_vol_lbl = QLabel(f"Media Volume: {int(self.state.get('volume', 70))}%")
+            self.yo_vol_lbl.setStyleSheet("font-size: 13px; font-weight: bold; background: transparent; border: none;")
+            vol_sl = QSlider(Qt.Orientation.Horizontal)
+            vol_sl.setRange(0, 100)
+            vol_sl.setValue(int(self.state.get("volume", 70)))
+            def _set_vol(v):
+                self.state["volume"] = int(v)
+                save_state(self.state)
+                self.yo_vol_lbl.setText(f"Media Volume: {int(v)}%")
+                import shutil, subprocess
+                if shutil.which("pactl"):
+                    subprocess.Popen(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{int(v)}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                elif shutil.which("amixer"):
+                    subprocess.Popen(["amixer", "sset", "Master", f"{int(v)}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            vol_sl.valueChanged.connect(_set_vol)
+            vl.addWidget(self.yo_vol_lbl)
+            vl.addWidget(vol_sl)
+            yo_v.addWidget(vol_row)
+    
+            br_row = QFrame()
+            br_row.setStyleSheet("background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.18); border-radius: 16px;")
+            bl = QVBoxLayout(br_row)
+            bl.setContentsMargins(14, 10, 14, 10)
+            self.yo_br_lbl = QLabel(f"Brightness: {int(self.state.get('brightness', 100))}%")
+            self.yo_br_lbl.setStyleSheet("font-size: 13px; font-weight: bold; background: transparent; border: none;")
+            br_sl = QSlider(Qt.Orientation.Horizontal)
+            br_sl.setRange(5, 100)
+            br_sl.setValue(int(self.state.get("brightness", 100)))
+            def _set_br(v):
+                self.state["brightness"] = int(v)
+                save_state(self.state)
+                self.yo_br_lbl.setText(f"Brightness: {int(v)}%")
+                import shutil, subprocess
+                if shutil.which("brightnessctl"):
+                    subprocess.Popen(["brightnessctl", "s", f"{int(v)}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            br_sl.valueChanged.connect(_set_br)
+            bl.addWidget(self.yo_br_lbl)
+            bl.addWidget(br_sl)
+            yo_v.addWidget(br_row)
+    
+            yo_v.addWidget(_yo_card("Network Manager", "Scan available Wi-Fi networks", "Scan", lambda: _run_sys_cmd(["nmcli", "dev", "wifi", "rescan"], "Wi-Fi scan started"))[0])
+            bat_card, self.yo_bat_sub, _ = _yo_card(
+                "Battery",
+                "Syncing from /sys/class/power_supply",
+                "Sync",
+                self._refresh_yurios_settings,
+            )
+            yo_v.addWidget(bat_card)
+            yo_v.addWidget(_yo_card("Reboot YuriOS", "Restart system safely", "Reboot", lambda: self.show_toast("YuriOS", "Use power menu / systemctl reboot"))[0])
+            yo_v.addStretch()
+            yo_sc.setWidget(yo_host)
+            yo_lay.addWidget(yo_sc, 1)
+            while self.settings_stack.count() < 9:
+                self.settings_stack.addWidget(QWidget())
+            self.settings_stack.addWidget(p_yurios)
+        except Exception as exc:
+            self.show_toast("YuriOS Settings", str(exc))
 
         # === Screen 1: Settings Home Menu ===
         home_page = QWidget()
@@ -6412,28 +6416,34 @@ class YuriUIWindow(QMainWindow):
         self.check_ota_update()
 
     def _refresh_yurios_settings(self):
-        if hasattr(self, "yo_wifi_sub"):
-            self.yo_wifi_sub.setText("Enabled" if self.state.get("wifi_on", True) else "Disabled")
-        if hasattr(self, "yo_bt_sub"):
-            self.yo_bt_sub.setText("Enabled" if self.state.get("bt_on", False) else "Disabled")
-        if is_yurios():
-            pct, chg = _read_yurios_battery()
-            if pct is not None:
-                self.state["battery"] = pct
-                self.state["battery_charging"] = chg
-                if hasattr(self, "yo_bat_sub"):
-                    self.yo_bat_sub.setText(f"{pct}% (Charging)" if chg else f"{pct}% (Discharging)")
-                if hasattr(self, "status_bar") and hasattr(self.status_bar, "bat_lbl"):
-                    try:
-                        self.status_bar.bat_lbl.setText(f"{pct}%{'+' if chg else ''}")
-                    except Exception:
-                        pass
+        try:
+            if hasattr(self, "yo_wifi_sub"):
+                self.yo_wifi_sub.setText("Enabled" if self.state.get("wifi_on", True) else "Disabled")
+            if hasattr(self, "yo_bt_sub"):
+                self.yo_bt_sub.setText("Enabled" if self.state.get("bt_on", False) else "Disabled")
+            if is_yurios():
+                pct, chg = _read_yurios_battery()
+                if pct is not None:
+                    self.state["battery"] = pct
+                    self.state["battery_charging"] = chg
+                    if hasattr(self, "yo_bat_sub"):
+                        self.yo_bat_sub.setText(f"{pct}% (Charging)" if chg else f"{pct}% (Discharging)")
+                    if hasattr(self, "status_bar") and hasattr(self.status_bar, "bat_lbl"):
+                        try:
+                            self.status_bar.bat_lbl.setText(f"{pct}%{'+' if chg else ''}")
+                        except Exception:
+                            pass
+        except Exception:
+            pass
 
     def _open_settings_page(self, idx: int):
         if idx == 3:
             self.refresh_settings_apps()
         elif idx == 9:
             self._refresh_yurios_settings()
+            if idx >= self.settings_stack.count():
+                self.show_toast("YuriOS", "YuriOS Settings tab is not available in this build")
+                return
         self._slide_settings_to(idx)
 
     def _slide_settings_to(self, target_idx: int):
