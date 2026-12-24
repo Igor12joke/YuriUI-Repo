@@ -1832,180 +1832,21 @@ def _draw_refracted_backdrop(p: QPainter, widget: QWidget, canvas: WallpaperCanv
 
 
 class LiquidGlassPanel(QFrame):
-    """Universal Real Liquid Glass container (taskbar, start menu, views, window bars)."""
-
-    def __init__(self, parent=None, radius: float = 18.0, tint_dark=(14, 20, 38, 128), top_only: bool = False):
+    def __init__(self, parent=None, radius=20.0, tint_dark=(16, 22, 38, 210), tint_light=(240, 244, 252, 225), top_only=False):
         super().__init__(parent)
-        self.radius = float(radius)
-        self.tint_dark = tint_dark
-        self.top_only = top_only
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setStyleSheet("LiquidGlassPanel { background: transparent; border: none; }")
-
-    def paintEvent(self, event):
-        w, h = self.width(), self.height()
-        if w < 6 or h < 6:
-            return
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-
-        rect_f = QRectF(0.6, 0.6, w - 1.2, h - 1.2)
-        path = QPainterPath()
-        if self.top_only or self.radius <= 0.5:
-            path.addRect(QRectF(0, 0, w, h))
-        else:
-            r = min(self.radius, rect_f.width() / 2.0, rect_f.height() / 2.0)
-            path.addRoundedRect(rect_f, r, r)
-
-        p.save()
-        p.setClipPath(path)
-        canvas = _find_wallpaper_canvas(self)
-        _draw_refracted_backdrop(p, self, canvas, w, h, inset=4)
-
-        tr, tg, tb, ta = self.tint_dark
-        if canvas is not None and not canvas.dark and ta < 200:
-            p.fillRect(self.rect(), QColor(232, 238, 250, min(225, max(165, ta + 20))))
-        else:
-            p.fillRect(self.rect(), QColor(tr, tg, tb, ta))
-
-        hl = QLinearGradient(0, 0, 0, h)
-        hl.setColorAt(0.0, QColor(255, 255, 255, 68))
-        hl.setColorAt(0.18, QColor(255, 255, 255, 22))
-        hl.setColorAt(0.72, QColor(120, 210, 255, 10))
-        hl.setColorAt(1.0, QColor(56, 226, 199, 26))
-        p.fillRect(self.rect(), hl)
-        p.restore()
-
-        if self.top_only:
-            p.setPen(QPen(QColor(255, 255, 255, 145), 1.2))
-            p.drawLine(0, 1, w, 1)
-        elif self.radius > 0.5:
-            rim = QLinearGradient(0, 0, w, h)
-            rim.setColorAt(0.0, QColor(255, 255, 255, 175))
-            rim.setColorAt(0.45, QColor(175, 235, 255, 68))
-            rim.setColorAt(1.0, QColor(56, 226, 199, 125))
-            p.setPen(QPen(QBrush(rim), 1.25))
-            p.drawPath(path)
-        p.end()
-
-
+        r = int(radius)
+        bg = f'rgba({tint_dark[0]}, {tint_dark[1]}, {tint_dark[2]}, {min(255, int(tint_dark[3]))})'
+        self.setStyleSheet(f'QFrame {{ background: {bg}; border-radius: {r}px; border: 1px solid rgba(255,255,255,0.14); }}')
+    def set_dark(self, dark: bool):
+        pass
 class LiquidGlassButton(QPushButton):
-    """Modern Liquid Glass pill/tile button with live refraction & cursor-following specular glow."""
-
-    def __init__(self, text="", parent=None, radius: float = 14.0, accent: str = "glass"):
+    def __init__(self, text='', parent=None, radius=16.0, accent=False):
         super().__init__(text, parent)
-        self.radius = float(radius)
-        self.accent = accent
-        self._hovered = False
-        self._pressed = False
-        self._hover_pos = None
-        self.setMouseTracking(True)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setStyleSheet("QPushButton { background: transparent; border: none; color: #f8fafc; font-weight: 600; padding: 0 12px; }")
-
-    def enterEvent(self, event):
-        self._hovered = True
-        self._hover_pos = event.position()
-        self.update()
-        super().enterEvent(event)
-
-    def mouseMoveEvent(self, event):
-        self._hover_pos = event.position()
-        self.update()
-        super().mouseMoveEvent(event)
-
-    def leaveEvent(self, event):
-        self._hovered = False
-        self._pressed = False
-        self._hover_pos = None
-        self.update()
-        super().leaveEvent(event)
-
-    def mousePressEvent(self, event):
-        self._pressed = True
-        self._hover_pos = event.position()
-        self.update()
-        super().mousePressEvent(event)
-
-    def mouseReleaseEvent(self, event):
-        self._pressed = False
-        self.update()
-        super().mouseReleaseEvent(event)
-
-    def paintEvent(self, event):
-        w, h = self.width(), self.height()
-        if w < 6 or h < 6:
-            return
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-
-        rect_f = QRectF(0.8, 0.8, w - 1.6, h - 1.6)
-        r = min(self.radius, rect_f.width() / 2.0, rect_f.height() / 2.0)
-        path = QPainterPath()
-        path.addRoundedRect(rect_f, r, r)
-
-        p.save()
-        p.setClipPath(path)
-
-        canvas = _find_wallpaper_canvas(self)
-        if self.accent == "glass":
-            _draw_refracted_backdrop(p, self, canvas, w, h, inset=2)
-
-        boost = 26 if self._hovered else 0
-        if self._pressed:
-            boost = -14
-
-        if self.accent == "danger":
-            g = QLinearGradient(0, 0, 0, h)
-            g.setColorAt(0.0, QColor(244, 63, 94, max(0, min(255, 225 + boost))))
-            g.setColorAt(1.0, QColor(190, 18, 60, max(0, min(255, 225 + boost))))
-            p.fillRect(self.rect(), g)
-        elif self.accent == "teal":
-            g = QLinearGradient(0, 0, 0, h)
-            g.setColorAt(0.0, QColor(56, 226, 199, max(0, min(255, 215 + boost))))
-            g.setColorAt(1.0, QColor(18, 165, 142, max(0, min(255, 215 + boost))))
-            p.fillRect(self.rect(), g)
-        elif self.accent == "blue":
-            g = QLinearGradient(0, 0, 0, h)
-            g.setColorAt(0.0, QColor(96, 130, 255, max(0, min(255, 225 + boost))))
-            g.setColorAt(1.0, QColor(59, 88, 225, max(0, min(255, 225 + boost))))
-            p.fillRect(self.rect(), g)
-        else:
-            g = QLinearGradient(0, 0, 0, h)
-            g.setColorAt(0.0, QColor(255, 255, 255, max(0, min(255, 82 + boost))))
-            g.setColorAt(0.28, QColor(255, 255, 255, max(0, min(255, 36 + boost))))
-            g.setColorAt(1.0, QColor(160, 215, 255, max(0, min(255, 34 + boost))))
-            p.fillRect(self.rect(), g)
-
-        if self._hovered and self._hover_pos is not None:
-            rg = QRadialGradient(self._hover_pos, max(w, h) * 0.72)
-            rg.setColorAt(0.0, QColor(255, 255, 255, 95))
-            rg.setColorAt(0.5, QColor(160, 235, 255, 30))
-            rg.setColorAt(1.0, QColor(255, 255, 255, 0))
-            p.fillRect(self.rect(), rg)
-        p.restore()
-
-        rim = QLinearGradient(0, 0, w, h)
-        rim.setColorAt(0.0, QColor(255, 255, 255, 185 if self._hovered else 145))
-        rim.setColorAt(0.5, QColor(175, 235, 255, 65))
-        rim.setColorAt(1.0, QColor(56, 226, 199, 135 if self._hovered else 95))
-        p.setPen(QPen(QBrush(rim), 1.2))
-        p.drawPath(path)
-
-        ic = self.icon()
-        txt = self.text()
-        if not ic.isNull() and not txt:
-            sz = self.iconSize()
-            ic.paint(p, (w - sz.width()) // 2, (h - sz.height()) // 2, sz.width(), sz.height())
-        elif txt:
-            p.setPen(QColor("#071514") if self.accent == "teal" else QColor("#f8fafc"))
-            p.setFont(self.font())
-            p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, txt)
-        p.end()
-
-
+        r = int(radius)
+        bg = '#4c66f5' if accent else 'rgba(255,255,255,0.12)'
+        self.setStyleSheet(f'QPushButton {{ background: {bg}; color: #f8fafc; border-radius: {r}px; border: 1px solid rgba(255,255,255,0.18); padding: 0 12px; }} QPushButton:hover {{ background: rgba(255,255,255,0.20); }}')
+    def set_dark(self, dark: bool):
+        pass
 class BlurredDock(QFrame):
     def __init__(self, canvas: WallpaperCanvas, parent=None):
         super().__init__(parent)
