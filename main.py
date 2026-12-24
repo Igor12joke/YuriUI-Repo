@@ -4839,8 +4839,14 @@ class YuriUIWindow(QMainWindow):
                 except RuntimeError:
                     pass
             self.set_back_btns = alive_backs
+            alive_hdrs = []
             for lbl, k in zip(self.set_sub_hdrs, menu_keys):
-                lbl.setText(self.tr(k))
+                try:
+                    lbl.setText(self.tr(k))
+                    alive_hdrs.append((lbl, k))
+                except RuntimeError:
+                    pass
+            self.set_sub_hdrs = [x[0] for x in alive_hdrs]
 
             if hasattr(self, "about_plaque_hint"):
                 self.about_plaque_hint.setText({"uk": "Натисніть для перевірки оновлень", "en": "Tap to check for updates"}.get(lang, "Tap to check for updates"))
