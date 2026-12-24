@@ -6040,7 +6040,7 @@ class YuriUIWindow(QMainWindow):
             (6, "set_cc"),
             (7, "set_lock"),
         ]
-        if is_yurios():
+        if self.is_yurios():
             menu_items.append((9, "YuriOS"))
         for idx, key in menu_items:
             row_btn = QPushButton(f"  {key}")
@@ -6421,7 +6421,7 @@ class YuriUIWindow(QMainWindow):
                 self.yo_wifi_sub.setText("Enabled" if self.state.get("wifi_on", True) else "Disabled")
             if hasattr(self, "yo_bt_sub"):
                 self.yo_bt_sub.setText("Enabled" if self.state.get("bt_on", False) else "Disabled")
-            if is_yurios():
+            if self.is_yurios():
                 pct, chg = _read_yurios_battery()
                 if pct is not None:
                     self.state["battery"] = pct
