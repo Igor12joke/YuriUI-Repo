@@ -3164,6 +3164,28 @@ def _yurios_wifi_connect(ssid: str, password: str = ""):
             return False, str(e)
     return False, "nmcli not available"
 
+
+def _detect_yuriui_rendering_backend() -> str:
+    """Detect whether rendering uses CPU (llvmpipe/softpipe/swiftshader) or GPU."""
+    import os, shutil, subprocess
+    env_hints = " ".join(
+        str(os.environ.get(k, "")).lower()
+        for k in ("LIBGL_ALWAYS_SOFTWARE", "QT_QUICK_BACKEND", "MESA_LOADER_DRIVER_OVERRIDE")
+    )
+    if "llvmpipe" in env_hints or "softpipe" in env_hints or "swiftshader" in env_hints or os.environ.get("LIBGL_ALWAYS_SOFTWARE") == "1":
+        return "CPU"
+    if shutil.which("glxinfo"):
+        try:
+            out = subprocess.check_output(["glxinfo", "-B"], text=True, stderr=subprocess.DEVNULL, timeout=3).lower()
+            for sw in ("llvmpipe", "softpipe", "lavapipe", "swiftshader", "software rasterizer"):
+                if sw in out:
+                    return "CPU"
+            if "renderer string:" in out:
+                return "GPU"
+        except Exception:
+            pass
+    return "CPU"
+
 def _read_yurios_battery():
     """Return (percent_or_None, charging_bool) from Linux sysfs / power_supply."""
     from pathlib import Path
@@ -5864,6 +5886,7 @@ class YuriUIWindow(QMainWindow):
 
         specs = get_system_specs(BASE_DIR)
         spec_rows = [
+            ("Rendering :", _detect_yuriui_rendering_backend()),
             ("Python Version :", specs["python"]),
             ("YuriUI Version :", specs["yuriui"]),
             ("Kernel Version :", specs["kernel"]),
