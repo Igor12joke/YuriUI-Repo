@@ -6079,7 +6079,7 @@ class YuriUIWindow(QMainWindow):
         self.canvas._blur_cache = None
         self.canvas.update()
         self._refresh_ui_mode_btns()
-        self._sync_x11_cursor_visibility(mode)
+        self._sync_x11_cursor_visibility()
 
         # === Page 5: Display (Wallpaper, Theme, Glass Style) ===
         p_disp, disp_lay = self._make_settings_subpage("set_display")
