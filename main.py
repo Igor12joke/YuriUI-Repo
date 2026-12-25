@@ -4531,6 +4531,7 @@ class YuriUIWindow(QMainWindow):
         self._wake_timer.setInterval(2000)
         self._wake_timer.timeout.connect(self._check_wake_lock)
         self._wake_timer.start()
+        self._start_sleep_dbus_watcher()
         if str(self.state.get("lock_pin", "")).strip():
             QTimer.singleShot(150, self._lock_screen_now)
         self.lock_opacity = QGraphicsOpacityEffect(self.lock_overlay)
@@ -6253,6 +6254,34 @@ class YuriUIWindow(QMainWindow):
                 self.lock_overlay.setGeometry(0, 0, self.W, self.H)
                 self.lock_overlay.show()
                 self.lock_overlay.raise_()
+        except Exception:
+            pass
+
+    def _start_sleep_dbus_watcher(self):
+        try:
+            import subprocess, threading
+            if not Path("/usr/bin/gdbus").exists() and not Path("/bin/gdbus").exists():
+                return
+            def _watch():
+                try:
+                    proc = subprocess.Popen(
+                        [
+                            "gdbus", "monitor", "--system",
+                            "--dest", "org.freedesktop.login1",
+                            "--object-path", "/org/freedesktop/login1",
+                        ],
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.DEVNULL,
+                        text=True,
+                    )
+                    if not proc.stdout:
+                        return
+                    for line in proc.stdout:
+                        if "PrepareForSleep" in line and ("false" in line or "true" in line):
+                            QTimer.singleShot(0, self._lock_screen_now)
+                except Exception:
+                    pass
+            threading.Thread(target=_watch, daemon=True).start()
         except Exception:
             pass
 
