@@ -8657,6 +8657,16 @@ class YuriUIWindow(QMainWindow):
                 self.gesture_pill.raise_()
         if event.type() == QEvent.Type.KeyPress:
             k = event.key()
+            if k == Qt.Key.Key_VolumeUp:
+                self.adjust_volume(10)
+                return True
+            if k == Qt.Key.Key_VolumeDown:
+                self.adjust_volume(-10)
+                return True
+            if k == Qt.Key.Key_VolumeMute:
+                cur = int(self.state.get("volume", 70))
+                self.adjust_volume(-cur if cur > 0 else 70)
+                return True
             if k == Qt.Key.Key_Escape:
                 if not self.lock_open and self.state.get("lock_screen_enabled", True):
                     self.lock_screen()
@@ -8687,10 +8697,43 @@ class YuriUIWindow(QMainWindow):
                         return True
         return super().eventFilter(obj, event)
 
+    def _yurios_apply_system_volume(self, vol: int):
+        try:
+            import shutil, subprocess
+            vol = max(0, min(100, int(vol)))
+            if shutil.which("wpctl"):
+                subprocess.Popen(
+                    ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "0"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+                subprocess.Popen(
+                    ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{vol / 100.0:.2f}"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+                return
+            if shutil.which("pactl"):
+                subprocess.Popen(
+                    ["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+                subprocess.Popen(
+                    ["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{vol}%"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+                return
+            if shutil.which("amixer"):
+                subprocess.Popen(
+                    ["amixer", "sset", "Master", f"{vol}%", "unmute"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+        except Exception:
+            pass
+
     def adjust_volume(self, delta: int):
         vol = max(0, min(100, int(self.state.get("volume", 70)) + delta))
         self.state["volume"] = vol
         self._schedule_save()
+        self._yurios_apply_system_volume(vol)
         self.vol_hud.show()
         self.vol_hud.raise_()
         self.vol_hud.set_volume(vol)
