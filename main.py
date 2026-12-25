@@ -10292,15 +10292,17 @@ class YuriUIWindow(QMainWindow):
         self.state["desktop_mode"] = self.desktop_mode
         save_state(self.state)
 
+        dark = bool(self.state.get("dark_theme", False))
+        base_bg = "#141824" if dark else "#dfe4ef"
         for _v, _obj in (
-            (getattr(self, "settings_view", None), "SettingsSolidView"),
-            (getattr(self, "wallet_view", None), "WalletSolidView"),
-            (getattr(self, "store_view", None), "StoreSolidView"),
+            (getattr(self, "settings_view", None), "SettingsBaseView"),
+            (getattr(self, "wallet_view", None), "WalletBaseView"),
+            (getattr(self, "store_view", None), "StoreBaseView"),
         ):
             if _v is not None:
                 _v.setObjectName(_obj)
                 _v.setAutoFillBackground(True)
-                _v.setStyleSheet(f"QFrame#{_obj} {{ background: #0f1422; }}")
+                _v.setStyleSheet(f"QFrame#{_obj} {{ background: {base_bg}; }}")
 
         self._apply_shell_geometry()
         if self.xmb_mode:
