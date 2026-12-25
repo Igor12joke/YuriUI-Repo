@@ -3359,13 +3359,17 @@ def _configure_yurios_gpu_env():
     if os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
         os.environ.setdefault("QT_XCB_GL_INTEGRATION", "xcb_egl")
     drm_root = Path("/sys/class/drm")
-    has_msm = Path("/dev/dri/renderD128").exists() and drm_root.is_dir() and any(
+    has_render = Path("/dev/dri/renderD128").exists()
+    has_msm = has_render and drm_root.is_dir() and any(
         "msm" in p.read_text(encoding="utf-8", errors="ignore").lower()
         for p in drm_root.glob("card*-*/device/uevent")
     )
-    if has_msm:
-        os.environ.setdefault("MESA_LOADER_DRIVER_OVERRIDE", "freedreno")
+    has_adreno_fw = Path("/lib/firmware/qcom/a630_sqe.fw").is_file()
+    if has_msm or has_adreno_fw:
+        os.environ.setdefault("MESA_LOADER_DRIVER_OVERRIDE", "msm")
         os.environ.setdefault("GALLIUM_DRIVER", "freedreno")
+        os.environ.setdefault("DRI_PRIME", "0")
+        os.environ.setdefault("TU_DEBUG", "noconform")
     turnip_icd = Path("/opt/turnip/freedreno_icd.json")
     if turnip_icd.is_file():
         os.environ.setdefault("VK_ICD_FILENAMES", str(turnip_icd))
@@ -3374,7 +3378,15 @@ def _configure_yurios_gpu_env():
             os.environ["LD_LIBRARY_PATH"] = "/opt/turnip" + (f":{ld_path}" if ld_path else "")
     os.environ.setdefault("QT_OPENGL", "desktop")
     flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
-    for fl in ("--ignore-gpu-blocklist", "--enable-gpu-rasterization", "--enable-zero-copy"):
+    for fl in (
+        "--ignore-gpu-blocklist",
+        "--enable-gpu-rasterization",
+        "--enable-zero-copy",
+        "--enable-oop-rasterization",
+        "--use-gl=angle",
+        "--use-angle=gles-egl",
+        "--enable-features=Vulkan",
+    ):
         if fl not in flags:
             flags = (flags + " " + fl).strip()
     if flags:
