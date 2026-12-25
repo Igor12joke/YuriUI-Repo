@@ -1835,8 +1835,10 @@ class LiquidGlassPanel(QFrame):
     def __init__(self, parent=None, radius=20.0, tint_dark=(16, 22, 38, 210), tint_light=(240, 244, 252, 225), top_only=False):
         super().__init__(parent)
         r = int(radius)
-        bg = f'rgba({tint_dark[0]}, {tint_dark[1]}, {tint_dark[2]}, {min(255, int(tint_dark[3]))})'
-        self.setStyleSheet(f'QFrame {{ background: {bg}; border-radius: {r}px; border: 1px solid rgba(255,255,255,0.14); }}')
+        a = min(255, int(tint_dark[3]))
+        bg = f'rgb({tint_dark[0]}, {tint_dark[1]}, {tint_dark[2]})' if a >= 240 else f'rgba({tint_dark[0]}, {tint_dark[1]}, {tint_dark[2]}, {a})'
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setStyleSheet(f'QFrame {{ background-color: {bg}; border-radius: {r}px; border: 1px solid rgba(255,255,255,0.14); }}')
     def set_dark(self, dark: bool):
         pass
 class LiquidGlassButton(QPushButton):
@@ -10247,6 +10249,8 @@ class YuriUIWindow(QMainWindow):
             self.home_view.setGeometry(0, 40, self.W, max(200, self.H - 68))
         self.xmb_view.setGeometry(0, 0, self.W, self.H)
         end_geo = self._view_end_geo()
+        for v in (self.wallet_view, self.store_view, self.settings_view):
+            v.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         for v in (self.wallet_view, self.store_view, self.settings_view, self.app_view):
             v.setGeometry(end_geo)
         for av in getattr(self, "app_views", {}).values():
