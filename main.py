@@ -4192,17 +4192,17 @@ class YuriUIWindow(QMainWindow):
         self._save_timer.setSingleShot(True)
         self._save_timer.timeout.connect(lambda: save_state(self.state))
 
-        self.wallet_view = LiquidGlassPanel(self.canvas, radius=0.0, tint_dark=(12, 16, 30, 156))
+        self.wallet_view = LiquidGlassPanel(self.canvas, radius=0.0, tint_dark=(18, 22, 36, 248))
         self.wallet_view.setObjectName("wallet_view")
         self.wallet_view.setGeometry(0, 0, self.W, self.H)
         self.wallet_view.hide()
 
-        self.store_view = LiquidGlassPanel(self.canvas, radius=0.0, tint_dark=(12, 16, 30, 156))
+        self.store_view = LiquidGlassPanel(self.canvas, radius=0.0, tint_dark=(18, 22, 36, 248))
         self.store_view.setObjectName("store_view")
         self.store_view.setGeometry(0, 0, self.W, self.H)
         self.store_view.hide()
 
-        self.settings_view = LiquidGlassPanel(self.canvas, radius=0.0, tint_dark=(12, 16, 32, 178))
+        self.settings_view = LiquidGlassPanel(self.canvas, radius=0.0, tint_dark=(20, 24, 36, 248))
         self.settings_view.setObjectName("settings_view")
         self.settings_view.setGeometry(0, 0, self.W, self.H)
         self.settings_view.hide()
@@ -10302,7 +10302,7 @@ class YuriUIWindow(QMainWindow):
             if _v is not None:
                 _v.setObjectName(_obj)
                 _v.setAutoFillBackground(True)
-                _v.setStyleSheet(f"QFrame#{_obj} {{ background: {base_bg}; }}")
+                _v.setStyleSheet(f"QFrame#{_obj} {{ background-color: {base_bg}; }}")
 
         self._apply_shell_geometry()
         if self.xmb_mode:
