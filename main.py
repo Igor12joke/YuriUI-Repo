@@ -10291,6 +10291,17 @@ class YuriUIWindow(QMainWindow):
         self.state["tablet_mode"] = self.tablet_mode
         self.state["desktop_mode"] = self.desktop_mode
         save_state(self.state)
+
+        for _v, _obj in (
+            (getattr(self, "settings_view", None), "SettingsSolidView"),
+            (getattr(self, "wallet_view", None), "WalletSolidView"),
+            (getattr(self, "store_view", None), "StoreSolidView"),
+        ):
+            if _v is not None:
+                _v.setObjectName(_obj)
+                _v.setAutoFillBackground(True)
+                _v.setStyleSheet(f"QFrame#{_obj} {{ background: #0f1422; }}")
+
         self._apply_shell_geometry()
         if self.xmb_mode:
             self.home_view.hide()
