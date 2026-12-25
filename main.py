@@ -3176,9 +3176,10 @@ def _yurios_wifi_set_link(enable: bool):
 def _yurios_wifi_scan():
     import shutil, subprocess
     nets = []
-    if shutil.which("nmcli"):
+    nmcli_bin = shutil.which("nmcli") or next((p for p in ("/usr/sbin/nmcli", "/usr/bin/nmcli") if os.path.exists(p)), None)
+    if nmcli_bin:
         try:
-            out = subprocess.check_output(["nmcli", "-t", "-f", "SSID,SIGNAL,SECURITY", "dev", "wifi", "list", "--rescan", "yes"], text=True, stderr=subprocess.DEVNULL, timeout=8)
+            out = subprocess.check_output([nmcli_bin, "-t", "-f", "SSID,SIGNAL,SECURITY", "dev", "wifi", "list", "--rescan", "yes"], text=True, stderr=subprocess.DEVNULL, timeout=8)
             seen = set()
             for line in out.splitlines():
                 parts = line.split(":")
@@ -3193,7 +3194,7 @@ def _yurios_wifi_scan():
         except Exception as e:
             _yurios_net_log(f"WIFI_SCAN_ERR: {e}")
             pass
-    if not shutil.which("nmcli"):
+    if not nmcli_bin:
         _yurios_net_log("WIFI_SCAN_WARN: nmcli not found")
     return nets
 
@@ -3365,6 +3366,12 @@ def _configure_yurios_gpu_env():
     if has_msm:
         os.environ.setdefault("MESA_LOADER_DRIVER_OVERRIDE", "freedreno")
         os.environ.setdefault("GALLIUM_DRIVER", "freedreno")
+    turnip_icd = Path("/opt/turnip/freedreno_icd.json")
+    if turnip_icd.is_file():
+        os.environ.setdefault("VK_ICD_FILENAMES", str(turnip_icd))
+        ld_path = os.environ.get("LD_LIBRARY_PATH", "")
+        if "/opt/turnip" not in ld_path.split(":"):
+            os.environ["LD_LIBRARY_PATH"] = "/opt/turnip" + (f":{ld_path}" if ld_path else "")
     os.environ.setdefault("QT_OPENGL", "desktop")
     flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
     for fl in ("--ignore-gpu-blocklist", "--enable-gpu-rasterization", "--enable-zero-copy"):
