@@ -4526,6 +4526,13 @@ class YuriUIWindow(QMainWindow):
         self.lock_overlay = LockScreenOverlay(self.unlock_screen, lambda: str(self.state.get("lock_pin", "")), self.tr, lambda op: self.lock_opacity.setOpacity(op), self.canvas)
         self.lock_overlay.setGeometry(0, 0, self.W, self.H)
         self.lock_overlay.hide()
+        self._last_resume_mono = time.monotonic()
+        self._wake_timer = QTimer(self)
+        self._wake_timer.setInterval(2000)
+        self._wake_timer.timeout.connect(self._check_wake_lock)
+        self._wake_timer.start()
+        if str(self.state.get("lock_pin", "")).strip():
+            QTimer.singleShot(150, self._lock_screen_now)
         self.lock_opacity = QGraphicsOpacityEffect(self.lock_overlay)
         self.lock_overlay.setGraphicsEffect(self.lock_opacity)
 
@@ -6235,6 +6242,29 @@ class YuriUIWindow(QMainWindow):
     def _open_ota_subpage(self):
         self._open_settings_page(8)
         self.check_ota_update()
+
+
+    def _lock_screen_now(self):
+        try:
+            if not str(self.state.get("lock_pin", "")).strip():
+                return
+            if hasattr(self, "lock_overlay") and not self.lock_overlay.isVisible():
+                self.lock_open = True
+                self.lock_overlay.setGeometry(0, 0, self.W, self.H)
+                self.lock_overlay.show()
+                self.lock_overlay.raise_()
+        except Exception:
+            pass
+
+    def _check_wake_lock(self):
+        try:
+            now = time.monotonic()
+            prev = getattr(self, "_last_resume_mono", now)
+            self._last_resume_mono = now
+            if (now - prev) > 12.0:
+                self._lock_screen_now()
+        except Exception:
+            pass
 
     def _refresh_yurios_settings(self):
         try:
