@@ -4580,6 +4580,7 @@ class YuriUIWindow(QMainWindow):
         self._start_sleep_dbus_watcher()
         if bool(self.state.get("lock_screen_enabled", True)):
             QTimer.singleShot(150, self._lock_screen_now)
+        QTimer.singleShot(200, lambda: self._sync_x11_cursor_visibility())
 
         self.pin_setup_overlay = PinSetupOverlay(self.tr, self._on_pin_saved, self.canvas)
         self.pin_setup_overlay.setGeometry(0, 0, self.W, self.H)
@@ -6078,6 +6079,7 @@ class YuriUIWindow(QMainWindow):
         self.canvas._blur_cache = None
         self.canvas.update()
         self._refresh_ui_mode_btns()
+        self._sync_x11_cursor_visibility(mode)
 
         # === Page 5: Display (Wallpaper, Theme, Glass Style) ===
         p_disp, disp_lay = self._make_settings_subpage("set_display")
@@ -10399,6 +10401,56 @@ class YuriUIWindow(QMainWindow):
         if hasattr(self, "home_widget"):
             self.home_widget.setVisible(not self.pc_mode)
         self.refresh_apps_grid()
+
+    def _sync_x11_cursor_visibility(self, mode: str | None = None):
+        try:
+            import os, shutil, subprocess
+            is_yurios = bool(getattr(self, "is_yurios", False))
+            cur_mode = (mode or getattr(self, "ui_mode", "mobile") or "mobile").lower()
+            if cur_mode == "desktop":
+                cur_mode = "pc"
+            hide_cursor = is_yurios and (cur_mode in ("mobile", "tablet", "xmb"))
+
+            # Qt-level cursor control
+            if hide_cursor:
+                QApplication.setOverrideCursor(Qt.CursorShape.BlankCursor)
+                self._qt_cursor_hidden = True
+                self.setCursor(Qt.CursorShape.BlankCursor)
+                if hasattr(self, "canvas"):
+                    self.canvas.setCursor(Qt.CursorShape.BlankCursor)
+            else:
+                while getattr(self, "_qt_cursor_hidden", False) and QApplication.overrideCursor() is not None:
+                    QApplication.restoreOverrideCursor()
+                    if QApplication.overrideCursor() is None:
+                        break
+                self._qt_cursor_hidden = False
+                self.unsetCursor()
+                if hasattr(self, "canvas"):
+                    self.canvas.unsetCursor()
+
+            # X11 root cursor control when running under X11 (DISPLAY set, no Wayland)
+            display = os.environ.get("DISPLAY", "")
+            wayland = os.environ.get("WAYLAND_DISPLAY", "")
+            if display and not wayland:
+                if hide_cursor:
+                    if shutil.which("unclutter"):
+                        subprocess.Popen(
+                            ["unclutter", "-idle", "0", "-root"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        )
+                    elif shutil.which("xsetroot"):
+                        subprocess.Popen(
+                            ["xsetroot", "-cursor_name", "none"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        )
+                else:
+                    if shutil.which("xsetroot"):
+                        subprocess.Popen(
+                            ["xsetroot", "-cursor_name", "left_ptr"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        )
+        except Exception:
+            pass
 
     def set_ui_mode(self, mode: str):
         mode = str(mode).lower()
