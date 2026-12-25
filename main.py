@@ -3208,26 +3208,114 @@ def _yurios_wifi_connect(ssid: str, password: str = ""):
     return False, "nmcli not available"
 
 
-def _detect_yuriui_rendering_backend() -> str:
-    """Detect whether rendering uses CPU (llvmpipe/softpipe/swiftshader) or GPU."""
+def _detect_yuriui_rendering_info() -> tuple[str, str]:
+    """Return (backend_label, criteria_reason) for OpenGL/EGL/Vulkan/Mesa detection."""
     import os, shutil, subprocess
+    from pathlib import Path
+
+    env_sw = os.environ.get("LIBGL_ALWAYS_SOFTWARE", "").strip().lower() in ("1", "true", "yes")
     env_hints = " ".join(
         str(os.environ.get(k, "")).lower()
-        for k in ("LIBGL_ALWAYS_SOFTWARE", "QT_QUICK_BACKEND", "MESA_LOADER_DRIVER_OVERRIDE")
+        for k in ("LIBGL_ALWAYS_SOFTWARE", "QT_QUICK_BACKEND", "MESA_LOADER_DRIVER_OVERRIDE", "QT_XCB_GL_INTEGRATION")
     )
-    if "llvmpipe" in env_hints or "softpipe" in env_hints or "swiftshader" in env_hints or os.environ.get("LIBGL_ALWAYS_SOFTWARE") == "1":
-        return "CPU"
-    if shutil.which("glxinfo"):
+    if env_sw or any(sw in env_hints for sw in ("llvmpipe", "softpipe", "swiftshader")):
+        return "CPU", "env software-rasterizer override"
+
+    drm_drivers = []
+    drm_root = Path("/sys/class/drm")
+    if drm_root.is_dir():
+        for p in drm_root.glob("card*-*/device/uevent"):
+            try:
+                txt = p.read_text(encoding="utf-8", errors="ignore").lower()
+                for drv in ("msm", "freedreno", "panfrost", "lima", "amdgpu", "nouveau", "i915", "xe", "virtio"):
+                    if f"driver={drv}" in txt and drv not in drm_drivers:
+                        drm_drivers.append(drv)
+            except Exception:
+                pass
+
+    egl_gpu = None
+    if shutil.which("eglinfo"):
         try:
-            out = subprocess.check_output(["glxinfo", "-B"], text=True, stderr=subprocess.DEVNULL, timeout=3).lower()
-            for sw in ("llvmpipe", "softpipe", "lavapipe", "swiftshader", "software rasterizer"):
-                if sw in out:
-                    return "CPU"
-            if "renderer string:" in out:
-                return "GPU"
+            out = subprocess.check_output(["eglinfo", "-B"], text=True, stderr=subprocess.DEVNULL, timeout=3)
+            low = out.lower()
+            if any(sw in low for sw in ("llvmpipe", "softpipe", "lavapipe", "swiftshader")):
+                return "CPU", "eglinfo reports software rasterizer"
+            for line in out.splitlines():
+                if "renderer" in line.lower() and ":" in line:
+                    egl_gpu = line.split(":", 1)[1].strip()
+                    break
         except Exception:
             pass
-    return "CPU"
+
+    if shutil.which("glxinfo"):
+        try:
+            out = subprocess.check_output(["glxinfo", "-B"], text=True, stderr=subprocess.DEVNULL, timeout=3)
+            low = out.lower()
+            for sw in ("llvmpipe", "softpipe", "lavapipe", "swiftshader", "software rasterizer"):
+                if sw in low:
+                    return "CPU", f"glxinfo software ({sw})"
+            for line in out.splitlines():
+                if "renderer string:" in line.lower():
+                    renderer = line.split(":", 1)[1].strip()
+                    return "GPU", f"OpenGL/GLX: {renderer}"
+        except Exception:
+            pass
+
+    if shutil.which("vulkaninfo"):
+        try:
+            out = subprocess.check_output(["vulkaninfo", "--summary"], text=True, stderr=subprocess.DEVNULL, timeout=4)
+            low = out.lower()
+            for drv in ("turnip", "freedreno", "radv", "anv", "nvvk", "panvk"):
+                if drv in low:
+                    return "GPU (Vulkan)", f"Vulkan ICD: {drv}"
+            if "lavapipe" in low:
+                return "CPU", "Vulkan lavapipe software ICD"
+        except Exception:
+            pass
+
+    mesa_drv = os.environ.get("MESA_LOADER_DRIVER_OVERRIDE", "").strip().lower()
+    if mesa_drv in ("msm", "freedreno", "turnip", "iris", "radeonsi", "nouveau", "panfrost"):
+        if drm_drivers or Path("/dev/dri/renderD128").exists():
+            return "GPU (EGL/Mesa)", f"Mesa override={mesa_drv}, DRM={','.join(drm_drivers) or 'renderD128'}"
+
+    if egl_gpu:
+        return "GPU (EGL)", f"EGL renderer: {egl_gpu}"
+
+    if drm_drivers:
+        return "GPU (DRM)", f"DRM driver: {','.join(drm_drivers)}"
+
+    return "CPU", "no GPU/EGL/Vulkan/DRM driver detected"
+
+
+def _detect_yuriui_rendering_backend() -> str:
+    """Detect whether rendering uses CPU (llvmpipe/softpipe/swiftshader) or GPU."""
+    backend, _ = _detect_yuriui_rendering_info()
+    return backend
+
+
+def _configure_yurios_gpu_env():
+    """Configure non-intrusive OpenGL/EGL/Vulkan hints for YuriOS without forcing software fallback."""
+    import os
+    from pathlib import Path
+    if os.environ.get("LIBGL_ALWAYS_SOFTWARE", "").strip() == "1":
+        return
+    if os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+        os.environ.setdefault("QT_XCB_GL_INTEGRATION", "xcb_egl")
+    drm_root = Path("/sys/class/drm")
+    has_msm = Path("/dev/dri/renderD128").exists() and drm_root.is_dir() and any(
+        "msm" in p.read_text(encoding="utf-8", errors="ignore").lower()
+        for p in drm_root.glob("card*-*/device/uevent")
+    )
+    if has_msm:
+        os.environ.setdefault("MESA_LOADER_DRIVER_OVERRIDE", "freedreno")
+        os.environ.setdefault("GALLIUM_DRIVER", "freedreno")
+    os.environ.setdefault("QT_OPENGL", "desktop")
+    flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
+    for fl in ("--ignore-gpu-blocklist", "--enable-gpu-rasterization", "--enable-zero-copy"):
+        if fl not in flags:
+            flags = (flags + " " + fl).strip()
+    if flags:
+        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = flags
 
 def _read_yurios_battery():
     """Return (percent_or_None, charging_bool) from Linux sysfs / power_supply."""
@@ -5937,8 +6025,10 @@ class YuriUIWindow(QMainWindow):
         ab_lay.addSpacing(6)
 
         specs = get_system_specs(BASE_DIR)
+        _rend_backend, _rend_reason = _detect_yuriui_rendering_info()
         spec_rows = [
-            ("Rendering :", _detect_yuriui_rendering_backend()),
+            ("Rendering :", _rend_backend),
+            ("Render Source :", _rend_reason),
             ("Python Version :", specs["python"]),
             ("YuriUI Version :", specs["yuriui"]),
             ("Kernel Version :", specs["kernel"]),
@@ -11183,6 +11273,7 @@ def _yuriui_open_anim_customizer(window_obj):
     window_obj._anim_customizer_overlay = overlay
 
 if __name__ == "__main__":
+    _configure_yurios_gpu_env()
     _dpi_cfg_path = get_dpi_config_path()
     if not os.path.exists(_dpi_cfg_path) and not any(a in sys.argv[1:] for a in ("--no-dpi-setup", "--xmb", "--handheld", "--pc", "--tablet", "--desktop")):
         _setup_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "setup_dpi.py")
