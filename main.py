@@ -3126,6 +3126,53 @@ class _AnimSnapCard(QWidget):
 
 
 
+
+def _yurios_wifi_interfaces():
+    import shutil, subprocess
+    ifaces = []
+    if not shutil.which("ip"):
+        return ifaces
+    try:
+        out = subprocess.check_output(["ip", "-o", "link", "show"], text=True, stderr=subprocess.DEVNULL, timeout=4)
+        for line in out.splitlines():
+            parts = line.split(":")
+            if len(parts) < 2:
+                continue
+            name = parts[1].strip().split("@")[0]
+            if name.startswith(("wlan", "wlp", "wl")):
+                state = "UP" if "state UP" in line else ("DOWN" if "state DOWN" in line else "UNKNOWN")
+                ifaces.append((name, state))
+    except Exception:
+        pass
+    return ifaces
+
+def _yurios_wifi_rfkill_blocked():
+    import shutil, subprocess
+    if not shutil.which("rfkill"):
+        return False
+    try:
+        out = subprocess.check_output(["rfkill", "list", "wifi"], text=True, stderr=subprocess.DEVNULL, timeout=4)
+        low = out.lower()
+        return ("soft blocked: yes" in low) or ("hard blocked: yes" in low)
+    except Exception:
+        return False
+
+def _yurios_wifi_set_link(enable: bool):
+    import shutil, subprocess
+    if enable and shutil.which("rfkill"):
+        try:
+            subprocess.Popen(["rfkill", "unblock", "wifi"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+    if not shutil.which("ip"):
+        return
+    for name, _ in _yurios_wifi_interfaces():
+        try:
+            subprocess.Popen(["ip", "link", "set", name, "up" if enable else "down"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+
 def _yurios_wifi_scan():
     import shutil, subprocess
     nets = []
@@ -6303,7 +6350,15 @@ class YuriUIWindow(QMainWindow):
     def _refresh_yurios_settings(self):
         try:
             if hasattr(self, "yo_wifi_sub"):
-                self.yo_wifi_sub.setText("Enabled" if self.state.get("wifi_on", True) else "Disabled")
+                ifaces = _yurios_wifi_interfaces()
+                blocked = _yurios_wifi_rfkill_blocked()
+                base = "Enabled" if self.state.get("wifi_on", True) else "Disabled"
+                if ifaces:
+                    iface_txt = ", ".join(f"{n}:{s}" for n, s in ifaces)
+                    base = f"{base} ({iface_txt})"
+                if blocked:
+                    base = f"{base} [rfkill]"
+                self.yo_wifi_sub.setText(base)
             if hasattr(self, "yo_bt_sub"):
                 self.yo_bt_sub.setText("Enabled" if self.state.get("bt_on", False) else "Disabled")
             if bool(getattr(self, "is_yurios", False)):
@@ -7502,6 +7557,7 @@ class YuriUIWindow(QMainWindow):
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             except Exception:
                 pass
+        _yurios_wifi_set_link(nxt)
 
     def toggle_bt(self):
         nxt = not self.state.get("bt_on", False)
