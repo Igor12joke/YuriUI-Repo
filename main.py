@@ -3190,21 +3190,77 @@ def _yurios_wifi_scan():
                 sec = parts[2].strip() if len(parts) > 2 else ""
                 nets.append((ssid, sig, sec))
             return nets
+        except Exception as e:
+            _yurios_net_log(f"WIFI_SCAN_ERR: {e}")
+            pass
+    if not shutil.which("nmcli"):
+        _yurios_net_log("WIFI_SCAN_WARN: nmcli not found")
+    return nets
+
+def _yurios_net_log(msg: str):
+    try:
+        import time
+        from pathlib import Path
+        base = Path(globals().get("DATA_DIR") or globals().get("BASE_DIR") or Path.home() / ".local/share/yuriui")
+        base.mkdir(parents=True, exist_ok=True)
+        log_path = base / "yurios_net.log"
+        ts = time.strftime("%Y-%m-%d %H:%M:%S")
+        with log_path.open("a", encoding="utf-8", errors="ignore") as lf:
+            lf.write(f"[{ts}] {msg}\n")
+    except Exception:
+        pass
+
+def _yurios_bt_status() -> tuple[str, bool]:
+    import shutil, subprocess
+    from pathlib import Path
+    rf_blocked = False
+    if shutil.which("rfkill"):
+        try:
+            out = subprocess.check_output(["rfkill", "list", "bluetooth"], text=True, stderr=subprocess.DEVNULL, timeout=3)
+            low = out.lower()
+            rf_blocked = ("soft blocked: yes" in low) or ("hard blocked: yes" in low)
         except Exception:
             pass
-    return nets
+    hci_up = Path("/sys/class/bluetooth").is_dir() and any(Path("/sys/class/bluetooth").iterdir())
+    svc_active = False
+    if shutil.which("systemctl"):
+        try:
+            r = subprocess.run(["systemctl", "is-active", "bluetooth.service"], capture_output=True, text=True, timeout=3)
+            svc_active = (r.stdout.strip() == "active")
+        except Exception:
+            pass
+    parts = []
+    parts.append("hci:ok" if hci_up else "hci:none")
+    parts.append("svc:active" if svc_active else "svc:inactive")
+    if rf_blocked:
+        parts.append("rfkill")
+    return " | ".join(parts), (hci_up and svc_active and not rf_blocked)
 
 def _yurios_wifi_connect(ssid: str, password: str = ""):
     import shutil, subprocess
+    ifaces = _yurios_wifi_interfaces()
+    if not ifaces:
+        msg = "no wifi interface (wlan0/wlp*) detected; check firmware/driver"
+        _yurios_net_log(f"WIFI_CONNECT_FAIL ssid={ssid}: {msg}")
+        return False, msg
+    if _yurios_wifi_rfkill_blocked():
+        _yurios_wifi_set_link(True)
     if shutil.which("nmcli"):
         cmd = ["nmcli", "dev", "wifi", "connect", ssid]
         if password:
             cmd += ["password", password]
         try:
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
-            return res.returncode == 0, (res.stdout or res.stderr or "").strip()
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=18)
+            detail = (res.stdout or res.stderr or "").strip() or f"rc={res.returncode}"
+            if res.returncode == 0:
+                _yurios_net_log(f"WIFI_CONNECT_OK ssid={ssid}: {detail}")
+                return True, detail
+            _yurios_net_log(f"WIFI_CONNECT_FAIL ssid={ssid}: {detail}")
+            return False, f"nmcli: {detail}"
         except Exception as e:
-            return False, str(e)
+            _yurios_net_log(f"WIFI_CONNECT_ERR ssid={ssid}: {e}")
+            return False, f"nmcli error: {e}"
+    _yurios_net_log(f"WIFI_CONNECT_FAIL ssid={ssid}: nmcli not available")
     return False, "nmcli not available"
 
 
@@ -6452,7 +6508,9 @@ class YuriUIWindow(QMainWindow):
                     base = f"{base} [rfkill]"
                 self.yo_wifi_sub.setText(base)
             if hasattr(self, "yo_bt_sub"):
-                self.yo_bt_sub.setText("Enabled" if self.state.get("bt_on", False) else "Disabled")
+                bt_diag, _ = _yurios_bt_status()
+                bt_base = "Enabled" if self.state.get("bt_on", False) else "Disabled"
+                self.yo_bt_sub.setText(f"{bt_base} ({bt_diag})")
             if bool(getattr(self, "is_yurios", False)):
                 pct, chg = _read_yurios_battery()
                 if pct is not None:
@@ -7656,12 +7714,21 @@ class YuriUIWindow(QMainWindow):
         self.state["bt_on"] = nxt
         save_state(self.state)
         self._refresh_cc_styles()
-        if shutil.which("bluetoothctl"):
-            try:
-                subprocess.Popen(["bluetoothctl", "power", "on" if nxt else "off"],
+        try:
+            if nxt and shutil.which("rfkill"):
+                subprocess.Popen(["rfkill", "unblock", "bluetooth"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if shutil.which("systemctl"):
+                subprocess.Popen(["systemctl", "start" if nxt else "stop", "bluetooth.service"],
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            except Exception:
-                pass
+            if shutil.which("bluetoothctl"):
+                res = subprocess.run(["bluetoothctl", "power", "on" if nxt else "off"],
+                                     capture_output=True, text=True, timeout=6)
+                if res.returncode != 0:
+                    _yurios_net_log(f"BT_POWER_FAIL nxt={nxt}: {(res.stderr or res.stdout).strip()}")
+            else:
+                _yurios_net_log(f"BT_POWER_WARN nxt={nxt}: bluetoothctl not available")
+        except Exception as e:
+            _yurios_net_log(f"BT_POWER_ERR nxt={nxt}: {e}")
 
     def toggle_dnd(self):
         self.state["dnd_on"] = not self.state.get("dnd_on", False)
