@@ -196,7 +196,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === OFFICIAL YURISTORE AND OTA REPOSITORY (SET IN CODE ONLY) ===
-YURIUI_VERSION = "26.6"
+YURIUI_VERSION = "26.6.1"
 
 HYPEROS_ANIM_CONFIG = {
     "time_allTmp": 0.47,
@@ -1713,6 +1713,13 @@ class LauncherPager(QWidget):
         super().resizeEvent(event)
         self._sync_layout()
 
+        if hasattr(self, "lock_overlay"):
+            self.lock_overlay.setGeometry(0, 0, self.W, self.H)
+            if getattr(self, "lock_open", False):
+                self._hide_views_for_lock()
+                self.lock_overlay.show()
+                self.lock_overlay.raise_()
+
     def go_to_page(self, idx: int, animate: bool = True):
         cnt = max(1, len(self.pages))
         idx = max(0, min(idx, cnt - 1))
@@ -1819,26 +1826,15 @@ def _find_wallpaper_canvas(widget: QWidget):
 
 
 def _draw_refracted_backdrop(p: QPainter, widget: QWidget, canvas: WallpaperCanvas, w: int, h: int, inset: int = 3):
-    """Draws real optical-refraction blurred backdrop under any glass surface."""
-    if canvas is None:
-        return
-    blur_pm = canvas.get_blurred_wallpaper()
-    if blur_pm.isNull():
-        return
-    origin = widget.mapTo(canvas, QPoint(0, 0))
-    pad = max(2, inset)
-    src_rect = QRect(origin.x() + pad, origin.y() + pad, max(1, w - pad * 2), max(1, h - pad * 2))
-    p.drawPixmap(QRect(0, 0, w, h), blur_pm, src_rect)
+    return
 
 
 class LiquidGlassPanel(QFrame):
     def __init__(self, parent=None, radius=20.0, tint_dark=(16, 22, 38, 210), tint_light=(240, 244, 252, 225), top_only=False):
         super().__init__(parent)
         r = int(radius)
-        a = min(255, int(tint_dark[3]))
-        bg = f'rgb({tint_dark[0]}, {tint_dark[1]}, {tint_dark[2]})' if a >= 240 else f'rgba({tint_dark[0]}, {tint_dark[1]}, {tint_dark[2]}, {a})'
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet(f'QFrame {{ background-color: {bg}; border-radius: {r}px; border: 1px solid rgba(255,255,255,0.14); }}')
+        bg = f'rgba({tint_dark[0]}, {tint_dark[1]}, {tint_dark[2]}, {min(255, int(tint_dark[3]))})'
+        self.setStyleSheet(f'QFrame {{ background: {bg}; border-radius: {r}px; border: 1px solid rgba(255,255,255,0.14); }}')
     def set_dark(self, dark: bool):
         pass
 class LiquidGlassButton(QPushButton):
@@ -2556,8 +2552,6 @@ class OnScreenKeyboard(QFrame):
 
 
 class _IridescentAboutBg(QWidget):
-    def paintEvent(self, event):
-        return
     """Full-bleed shimmering aurora background for Settings (overlaps status bar & gesture pill, active only when visible)."""
 
     def __init__(self, parent=None):
@@ -4194,17 +4188,17 @@ class YuriUIWindow(QMainWindow):
         self._save_timer.setSingleShot(True)
         self._save_timer.timeout.connect(lambda: save_state(self.state))
 
-        self.wallet_view = LiquidGlassPanel(self.canvas, radius=0.0, tint_dark=(18, 22, 36, 248))
+        self.wallet_view = LiquidGlassPanel(self.canvas, radius=0.0, tint_dark=(12, 16, 30, 156))
         self.wallet_view.setObjectName("wallet_view")
         self.wallet_view.setGeometry(0, 0, self.W, self.H)
         self.wallet_view.hide()
 
-        self.store_view = LiquidGlassPanel(self.canvas, radius=0.0, tint_dark=(18, 22, 36, 248))
+        self.store_view = LiquidGlassPanel(self.canvas, radius=0.0, tint_dark=(12, 16, 30, 156))
         self.store_view.setObjectName("store_view")
         self.store_view.setGeometry(0, 0, self.W, self.H)
         self.store_view.hide()
 
-        self.settings_view = LiquidGlassPanel(self.canvas, radius=0.0, tint_dark=(20, 24, 36, 248))
+        self.settings_view = LiquidGlassPanel(self.canvas, radius=0.0, tint_dark=(12, 16, 32, 178))
         self.settings_view.setObjectName("settings_view")
         self.settings_view.setGeometry(0, 0, self.W, self.H)
         self.settings_view.hide()
@@ -4398,7 +4392,6 @@ class YuriUIWindow(QMainWindow):
         self.win_start_btn.setIcon(QIcon(win_logo_pm))
         self.win_start_btn.setIconSize(QSize(20, 20))
         self.win_start_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        pass
         self.win_start_btn.clicked.connect(self.toggle_win_start_menu)
         wtb_lay.addWidget(self.win_start_btn)
 
@@ -4525,8 +4518,12 @@ class YuriUIWindow(QMainWindow):
             self.gesture_pill.raise_()
 
         self.lock_open = False
+        self._hidden_for_lock = []
         self.lock_overlay = LockScreenOverlay(self.unlock_screen, lambda: str(self.state.get("lock_pin", "")), self.tr, lambda op: self.lock_opacity.setOpacity(op), self.canvas)
         self.lock_overlay.setGeometry(0, 0, self.W, self.H)
+        self.lock_opacity = QGraphicsOpacityEffect(self.lock_overlay)
+        self.lock_opacity.setOpacity(1.0)
+        self.lock_overlay.setGraphicsEffect(self.lock_opacity)
         self.lock_overlay.hide()
         self._last_resume_mono = time.monotonic()
         self._wake_timer = QTimer(self)
@@ -4534,10 +4531,8 @@ class YuriUIWindow(QMainWindow):
         self._wake_timer.timeout.connect(self._check_wake_lock)
         self._wake_timer.start()
         self._start_sleep_dbus_watcher()
-        if str(self.state.get("lock_pin", "")).strip():
+        if bool(self.state.get("lock_screen_enabled", True)):
             QTimer.singleShot(150, self._lock_screen_now)
-        self.lock_opacity = QGraphicsOpacityEffect(self.lock_overlay)
-        self.lock_overlay.setGraphicsEffect(self.lock_opacity)
 
         self.pin_setup_overlay = PinSetupOverlay(self.tr, self._on_pin_saved, self.canvas)
         self.pin_setup_overlay.setGeometry(0, 0, self.W, self.H)
@@ -4604,8 +4599,6 @@ class YuriUIWindow(QMainWindow):
         QTimer.singleShot(900, self._check_anticheat_startup)
         self.refresh_apps_grid()
         self.refresh_wallet()
-
-        QTimer.singleShot(600, self._maybe_show_v26_upgrade_modal)
 
         QTimer.singleShot(600, self._maybe_show_v26_upgrade_modal)
 
@@ -5789,8 +5782,9 @@ class YuriUIWindow(QMainWindow):
         return page, p_lay
 
     def build_settings_view(self):
-        self.settings_view.setStyleSheet('QWidget#SettingsRoot { background: #0f1422; }')
-        self.settings_view.setObjectName('SettingsRoot')
+        self.settings_view.setAutoFillBackground(True)
+        self.settings_view.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.settings_view.setStyleSheet("background-color: #141824;")
         self.settings_aurora_bg = _IridescentAboutBg(self.settings_view)
         self.settings_aurora_bg.setGeometry(0, 0, self.W, self.H)
         self.settings_aurora_bg.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
@@ -6249,11 +6243,18 @@ class YuriUIWindow(QMainWindow):
 
     def _lock_screen_now(self):
         try:
-            if not str(self.state.get("lock_pin", "")).strip():
+            if not bool(self.state.get("lock_screen_enabled", True)):
                 return
-            if hasattr(self, "lock_overlay") and not self.lock_overlay.isVisible():
-                self.lock_open = True
+            if hasattr(self, "lock_overlay"):
                 self.lock_overlay.setGeometry(0, 0, self.W, self.H)
+                if hasattr(self, "lock_opacity") and self.lock_overlay.graphicsEffect() is not self.lock_opacity:
+                    self.lock_overlay.setGraphicsEffect(self.lock_opacity)
+            if not getattr(self, "lock_open", False):
+                self.lock_screen()
+            elif hasattr(self, "lock_overlay"):
+                self._hide_views_for_lock()
+                if hasattr(self, "lock_opacity"):
+                    self.lock_opacity.setOpacity(1.0)
                 self.lock_overlay.show()
                 self.lock_overlay.raise_()
         except Exception:
@@ -6279,8 +6280,10 @@ class YuriUIWindow(QMainWindow):
                     if not proc.stdout:
                         return
                     for line in proc.stdout:
-                        if "PrepareForSleep" in line and ("false" in line or "true" in line):
-                            QTimer.singleShot(0, self._lock_screen_now)
+                        if "PrepareForSleep" in line:
+                            low = line.lower()
+                            if "true" in low or "false" in low:
+                                QTimer.singleShot(0, self._lock_screen_now)
                 except Exception:
                     pass
             threading.Thread(target=_watch, daemon=True).start()
@@ -8641,6 +8644,29 @@ class YuriUIWindow(QMainWindow):
             self.cc_vol_sld.blockSignals(False)
         self.vol_hide_timer.start(1600)
 
+    def _hide_views_for_lock(self):
+        candidates = [
+            getattr(self, "home_view", None),
+            getattr(self, "status_bar", None),
+            getattr(self, "gesture_pill", None),
+            getattr(self, "wallet_view", None),
+            getattr(self, "store_view", None),
+            getattr(self, "settings_view", None),
+            getattr(self, "app_view", None),
+            getattr(self, "recents_overlay", None),
+            getattr(self, "pin_setup_overlay", None),
+            getattr(self, "osk", None),
+        ]
+        if hasattr(self, "app_views") and isinstance(self.app_views, dict):
+            candidates.extend(self.app_views.values())
+        if not getattr(self, "_hidden_for_lock", None):
+            self._hidden_for_lock = []
+        for w in candidates:
+            if w is not None and w is not getattr(self, "lock_overlay", None) and w.isVisible():
+                if w not in self._hidden_for_lock:
+                    self._hidden_for_lock.append(w)
+                w.hide()
+
     def lock_screen(self):
         if self.lock_open:
             return
@@ -8651,22 +8677,22 @@ class YuriUIWindow(QMainWindow):
             self.close_nc()
 
         # Hide everything except the wallpaper + star
-        self._hidden_for_lock = []
-        for w in [self.home_view, self.status_bar, self.gesture_pill, self.wallet_view, self.store_view, self.settings_view] + list(self.app_views.values()):
-            if w.isVisible():
-                self._hidden_for_lock.append(w)
-                w.hide()
+        self._hide_views_for_lock()
 
         self.lock_overlay.set_clock_style(self.state.get("lock_clock_style", "center") == "center")
         self.lock_overlay.hint_lbl.setText(self.tr("lock_hint"))
         self.lock_overlay.notif_lbl.setText(self.tr("lock_notifs", n=len(self.notifications)))
         self.update_clock()
 
+        self.lock_overlay.setGeometry(0, 0, self.W, self.H)
+        if hasattr(self, "lock_opacity") and self.lock_overlay.graphicsEffect() is not self.lock_opacity:
+            self.lock_overlay.setGraphicsEffect(self.lock_opacity)
         self.lock_overlay.reset_view()
         self.lock_opacity.setOpacity(0.0)
         self.lock_overlay.show()
         self.lock_overlay.raise_()
-        self.vol_hud.raise_()
+        if hasattr(self, "vol_hud") and self.vol_hud.isVisible():
+            self.vol_hud.raise_()
 
         grp = QParallelAnimationGroup(self)
         a_op = QPropertyAnimation(self.lock_opacity, b"opacity", grp)
@@ -8931,7 +8957,9 @@ class YuriUIWindow(QMainWindow):
         fg = "#f3f6ff" if dark else "#1b1c20"
         panel_bg = "#141824" if dark else "#dfe4ef"
         for panel in (self.wallet_view, self.store_view, self.settings_view):
-            panel.setStyleSheet(f"QLabel {{ background: transparent; color: {fg}; }}")
+            panel.setAutoFillBackground(True)
+            panel.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+            panel.setStyleSheet(f"background-color: {panel_bg}; color: {fg};")
             panel.update()
         for av in [self.app_view] + list(self.app_views.values()):
             av.setStyleSheet(f"QFrame {{ background: {panel_bg}; color: {fg}; border-radius: 16px; }} QLabel {{ background: transparent; color: {fg}; }}")
@@ -10249,8 +10277,6 @@ class YuriUIWindow(QMainWindow):
             self.home_view.setGeometry(0, 40, self.W, max(200, self.H - 68))
         self.xmb_view.setGeometry(0, 0, self.W, self.H)
         end_geo = self._view_end_geo()
-        for v in (self.wallet_view, self.store_view, self.settings_view):
-            v.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         for v in (self.wallet_view, self.store_view, self.settings_view, self.app_view):
             v.setGeometry(end_geo)
         for av in getattr(self, "app_views", {}).values():
@@ -10306,7 +10332,7 @@ class YuriUIWindow(QMainWindow):
             if _v is not None:
                 _v.setObjectName(_obj)
                 _v.setAutoFillBackground(True)
-                _v.setStyleSheet(f"QFrame#{_obj} {{ background-color: {base_bg}; }}")
+                _v.setStyleSheet(f"QFrame#{_obj} {{ background: {base_bg}; }}")
 
         self._apply_shell_geometry()
         if self.xmb_mode:
