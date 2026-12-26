@@ -196,7 +196,7 @@ from PyQt6.QtWidgets import (
 )
 
 # === OFFICIAL YURISTORE AND OTA REPOSITORY (SET IN CODE ONLY) ===
-YURIUI_VERSION = "26.6.1"
+YURIUI_VERSION = "26.6.2"
 
 HYPEROS_ANIM_CONFIG = {
     "time_allTmp": 0.47,
@@ -3264,6 +3264,32 @@ def _yurios_wifi_connect(ssid: str, password: str = ""):
     _yurios_net_log(f"WIFI_CONNECT_FAIL ssid={ssid}: nmcli not available")
     return False, "nmcli not available"
 
+
+
+def _yuriui_run_runtime_app(kind: str, script_path: str, input_text: str = "", window_id: int | None = None):
+    """Run Pygame, Tkinter, or simple stdin/stdout Python apps under YuriUI 26.6.2."""
+    import os, subprocess, sys
+    kind = (kind or "stdio").strip().lower()
+    env = os.environ.copy()
+    env.setdefault("YURIOS", "1")
+    if window_id:
+        env["YURIUI_WINDOW_ID"] = str(int(window_id))
+        env.setdefault("SDL_WINDOWID", str(int(window_id)))
+    if kind == "pygame":
+        env.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+        return subprocess.run([sys.executable, script_path], env=env, capture_output=True, text=True, timeout=60)
+    if kind == "tkinter":
+        if env.get("DISPLAY") and window_id:
+            env["YURIUI_TK_PARENT_WID"] = str(int(window_id))
+        return subprocess.run([sys.executable, script_path], env=env, capture_output=True, text=True, timeout=60)
+    return subprocess.run(
+        [sys.executable, script_path],
+        env=env,
+        input=input_text,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
 
 def _detect_yuriui_rendering_info() -> tuple[str, str]:
     """Return (backend_label, criteria_reason) for OpenGL/EGL/Vulkan/Mesa detection."""
