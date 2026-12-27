@@ -373,5 +373,19 @@
       "pc",
       "handheld"
     ]
+  },
+  {
+    "id": "yurikoai",
+    "name": "YurikoAI",
+    "version": "1.0.0",
+    "price_yp": 0,
+    "package": "YurikoAI_v1_0_0.ypkg",
+    "banner": "YurikoAI_banner.jpg",
+    "supported_devices": [
+      "tablet",
+      "pc",
+      "mobile",
+      "handheld"
+    ]
   }
 ]
