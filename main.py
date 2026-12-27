@@ -1768,9 +1768,14 @@ class LauncherPager(QWidget):
             if mode not in ("mobile", "phone", "tablet"):
                 return
             from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QLabel
+            if getattr(self, "_power_menu_open", False):
+                return
+            self._power_menu_open = True
             dlg = QDialog(self)
             dlg.setWindowTitle("Power")
             dlg.setModal(True)
+            dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+            dlg.finished.connect(lambda _=None: setattr(self, "_power_menu_open", False))
             lay = QVBoxLayout(dlg)
             lbl = QLabel("Power Menu")
             lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -1793,12 +1798,15 @@ class LauncherPager(QWidget):
         mode = str(getattr(self, "ui_mode", "mobile") or "mobile").lower()
         if mode not in ("mobile", "phone", "tablet"):
             return False
-        if not hasattr(self, "_power_hold_timer"):
-            self._power_hold_timer = QTimer(self)
-            self._power_hold_timer.setSingleShot(True)
-            self._power_hold_timer.timeout.connect(self._yurios_show_power_menu)
-        if not self._power_hold_timer.isActive():
-            self._power_hold_timer.start(5000)
+        t = getattr(self, "_power_hold_timer", None)
+        if t is None:
+            t = QTimer(self)
+            t.setSingleShot(True)
+            t.timeout.connect(self._yurios_show_power_menu)
+            self._power_hold_timer = t
+        # Do not reset an already running 5s hold timer on X11 key auto-repeat
+        if not t.isActive():
+            t.start(5000)
         return True
 
     def _yurios_on_power_key_release(self):
