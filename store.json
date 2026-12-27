@@ -380,7 +380,7 @@
     "version": "1.0.0",
     "price_yp": 0,
     "package": "YurikoAI_v1_0_0.ypkg",
-    "banner": "YurikoAI_banner.jpg",
+    "banner": "assets/banners/yurikoai.png",
     "supported_devices": [
       "tablet",
       "pc",
