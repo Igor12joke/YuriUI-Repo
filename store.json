@@ -365,7 +365,7 @@
     "desc": "3D anime survival horror port for YuriUI",
     "ypkg_url": "https://media.githubusercontent.com/media/Igor12joke/YuriUI-Repo/master/store_apps/sns_port_2_2_8.ypkg",
     "version": "2.2.8",
-    "price_yp": 1770,
+    "price_yp": 1700,
     "supported_yuriui": "26.3 ~ 26.3",
     "min_yuriui": "26.3",
     "max_yuriui": "26.3",
@@ -377,16 +377,15 @@
   {
     "id": "yurikoai",
     "name": "YurikoAI",
+    "desc": "Compact YuriUI AI assistant.",
     "version": "1.0.0",
     "price_yp": 0,
     "package": "YurikoAI_v1_0_0.ypkg",
-    "banner": "assets/banners/yurikoai.png",
     "supported_devices": [
       "tablet",
       "pc",
       "mobile",
       "handheld"
-    ],
-    "description": "Compact YuriUI AI assistant package (v1.0.0) with Liquid Glass store banner."
+    ]
   }
 ]
