@@ -386,6 +386,7 @@
       "pc",
       "mobile",
       "handheld"
-    ]
+    ],
+    "description": "Compact YuriUI AI assistant package (v1.0.0) with Liquid Glass store banner."
   }
 ]
