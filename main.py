@@ -4726,6 +4726,8 @@ class YuriUIWindow(QMainWindow):
         sb_lay = QHBoxLayout(self.status_bar)
         sb_lay.setContentsMargins(sb_l, sb_t, sb_r, sb_b)
         self.clock_lbl = QLabel("21:45", self.status_bar)
+        self.clock_lbl.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.clock_lbl.mousePressEvent = lambda _ev: (self.close_nc() if getattr(self, "nc_open", False) else self.open_nc())
         self.clock_lbl.setFont(QFont("Sans", clk_pt, QFont.Weight.Bold))
 
         self.bat_lbl = BatteryHandle(self.open_cc, self.close_cc, lambda: self.cc_open, self.status_bar)
@@ -10757,9 +10759,6 @@ class YuriUIWindow(QMainWindow):
             )
 
     def _yurios_layout_control_center(self):
-        cc = getattr(self, "cc_panel", None) or getattr(self, "control_center", None)
-        if cc is None:
-            return
         w = max(1, int(getattr(self, "W", self.width() or 1)))
         h = max(1, int(getattr(self, "H", self.height() or 1)))
         mode = str(getattr(self, "ui_mode", "mobile") or "mobile").lower()
@@ -10775,8 +10774,18 @@ class YuriUIWindow(QMainWindow):
             panel_h = min(avail_h, max(380, int(h * 0.82)))
             x = max(12, (w - panel_w) // 2)
             y = top_pad
+        cc = getattr(self, "cc_panel", None) or getattr(self, "control_center", None)
+        if cc is not None:
+            try:
+                cc.setGeometry(x, y, panel_w, panel_h)
+            except Exception:
+                pass
+        # Keep status_bar and clock_lbl above overlays so notification handle always works
         try:
-            cc.setGeometry(x, y, panel_w, panel_h)
+            if hasattr(self, "status_bar") and self.status_bar.isVisible():
+                self.status_bar.raise_()
+            if hasattr(self, "clock_lbl"):
+                self.clock_lbl.raise_()
         except Exception:
             pass
 
