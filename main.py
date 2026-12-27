@@ -339,7 +339,7 @@ def configure_hardware_acceleration(dpi_cfg: dict):
 
     gpu_flags = (
         "--ignore-gpu-blocklist --enable-gpu-rasterization "
-        "--enable-accelerated-2d-canvas --enable-oop-rasterization "
+        "--enable-accelerated-2d-canvas "
         "--renderer-process-limit=1 "
         "--disable-features=SpareRendererForSitePerProcess,BackForwardCache "
         "--js-flags=--max-old-space-size=64"
@@ -3618,12 +3618,7 @@ def _configure_yurios_gpu_env():
             flags = (flags + " " + fl).strip()
     if flags:
         os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = flags
-    # Ultra optimization profile for EGL/Mesa (avoid software shader caches & extra copies)
-    os.environ.setdefault("MESA_SHADER_CACHE_DISABLE", "0")
-    os.environ.setdefault("MESA_GLSL_CACHE_DISABLE", "0")
-    os.environ.setdefault("QT_QUICK_BACKEND", "software" if os.environ.get("LIBGL_ALWAYS_SOFTWARE") == "1" else "rhi")
-    os.environ.setdefault("QSG_RHI_BACKEND", "opengl")
-    os.environ.setdefault("QT_XCB_NO_MITSHM", "0")
+
 
 def _read_yurios_battery():
     """Return (percent_or_None, charging_bool) from Linux sysfs / power_supply."""
