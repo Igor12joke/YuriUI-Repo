@@ -8996,13 +8996,8 @@ class YuriUIWindow(QMainWindow):
         if event.type() == QEvent.Type.KeyRelease and event.key() == Qt.Key.Key_PowerOff:
             self._yurios_on_power_key_release()
             return True
-        if event.type() == QEvent.Type.KeyRelease and event.key() == Qt.Key.Key_PowerOff:
-            self._yurios_on_power_key_release()
-            return True
         if event.type() == QEvent.Type.KeyPress:
             k = event.key()
-            if k == Qt.Key.Key_PowerOff and self._yurios_on_power_key_press():
-                return True
             if k == Qt.Key.Key_PowerOff and self._yurios_on_power_key_press():
                 return True
             if k == Qt.Key.Key_VolumeUp:
