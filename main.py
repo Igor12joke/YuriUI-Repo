@@ -3618,6 +3618,12 @@ def _configure_yurios_gpu_env():
             flags = (flags + " " + fl).strip()
     if flags:
         os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = flags
+    # Ultra optimization profile for EGL/Mesa (avoid software shader caches & extra copies)
+    os.environ.setdefault("MESA_SHADER_CACHE_DISABLE", "0")
+    os.environ.setdefault("MESA_GLSL_CACHE_DISABLE", "0")
+    os.environ.setdefault("QT_QUICK_BACKEND", "software" if os.environ.get("LIBGL_ALWAYS_SOFTWARE") == "1" else "rhi")
+    os.environ.setdefault("QSG_RHI_BACKEND", "opengl")
+    os.environ.setdefault("QT_XCB_NO_MITSHM", "0")
 
 def _read_yurios_battery():
     """Return (percent_or_None, charging_bool) from Linux sysfs / power_supply."""
@@ -10755,7 +10761,32 @@ class YuriUIWindow(QMainWindow):
                 "background: rgba(255,255,255,0.14); border-radius: 14px; font-weight: bold;"
             )
 
+    def _yurios_layout_control_center(self):
+        cc = getattr(self, "cc_panel", None) or getattr(self, "control_center", None)
+        if cc is None:
+            return
+        w = max(1, int(getattr(self, "W", self.width() or 1)))
+        h = max(1, int(getattr(self, "H", self.height() or 1)))
+        mode = str(getattr(self, "ui_mode", "mobile") or "mobile").lower()
+        top_pad = 44
+        avail_h = max(240, h - top_pad - 16)
+        if mode in ("pc", "desktop", "tablet") or w >= 900:
+            panel_w = min(420, max(320, int(w * 0.34)))
+            panel_h = min(avail_h, max(420, int(h * 0.78)))
+            x = max(12, w - panel_w - 16)
+            y = top_pad
+        else:
+            panel_w = min(w - 24, 460)
+            panel_h = min(avail_h, max(380, int(h * 0.82)))
+            x = max(12, (w - panel_w) // 2)
+            y = top_pad
+        try:
+            cc.setGeometry(x, y, panel_w, panel_h)
+        except Exception:
+            pass
+
     def _apply_shell_geometry(self):
+        self._yurios_layout_control_center()
         scr = QApplication.primaryScreen()
         if self.is_yurios:
             geom = scr.geometry() if scr else QRect(0, 0, 1280, 720)
