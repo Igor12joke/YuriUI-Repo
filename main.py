@@ -1771,7 +1771,7 @@ class LauncherPager(QWidget):
             if getattr(self, "_power_menu_open", False):
                 return
             self._power_menu_open = True
-            dlg = QDialog(self)
+            dlg = QDialog(self, Qt.WindowType.FramelessWindowHint | Qt.WindowType.Dialog)
             dlg.setWindowTitle("Power")
             dlg.setModal(True)
             dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
@@ -1788,7 +1788,7 @@ class LauncherPager(QWidget):
             row.addWidget(btn_off)
             row.addWidget(btn_rst)
             lay.addLayout(row)
-            dlg.exec()
+            dlg.show()
         except Exception:
             pass
 
@@ -8993,13 +8993,8 @@ class YuriUIWindow(QMainWindow):
                 self.osk.show()
                 self.osk.raise_()
                 self.gesture_pill.raise_()
-        if event.type() == QEvent.Type.KeyRelease and event.key() == Qt.Key.Key_PowerOff:
-            self._yurios_on_power_key_release()
-            return True
         if event.type() == QEvent.Type.KeyPress:
             k = event.key()
-            if k == Qt.Key.Key_PowerOff and self._yurios_on_power_key_press():
-                return True
             if k == Qt.Key.Key_VolumeUp:
                 self.adjust_volume(10)
                 return True
