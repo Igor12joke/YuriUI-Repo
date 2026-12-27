@@ -1760,6 +1760,52 @@ class LauncherPager(QWidget):
             self.go_to_page(self.current_page - 1)
             event.accept()
 
+    def _yurios_show_power_menu(self):
+        try:
+            if not bool(getattr(self, "is_yurios", False)):
+                return
+            mode = str(getattr(self, "ui_mode", "mobile") or "mobile").lower()
+            if mode not in ("mobile", "phone", "tablet"):
+                return
+            from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QPushButton, QLabel
+            dlg = QDialog(self)
+            dlg.setWindowTitle("Power")
+            dlg.setModal(True)
+            lay = QVBoxLayout(dlg)
+            lbl = QLabel("Power Menu")
+            lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            lay.addWidget(lbl)
+            row = QHBoxLayout()
+            btn_off = QPushButton("Power OFF")
+            btn_rst = QPushButton("Restart")
+            btn_off.clicked.connect(lambda: (_yurios_systemctl_power("poweroff"), dlg.accept()))
+            btn_rst.clicked.connect(lambda: (_yurios_systemctl_power("reboot"), dlg.accept()))
+            row.addWidget(btn_off)
+            row.addWidget(btn_rst)
+            lay.addLayout(row)
+            dlg.exec()
+        except Exception:
+            pass
+
+    def _yurios_on_power_key_press(self):
+        if not bool(getattr(self, "is_yurios", False)):
+            return False
+        mode = str(getattr(self, "ui_mode", "mobile") or "mobile").lower()
+        if mode not in ("mobile", "phone", "tablet"):
+            return False
+        if not hasattr(self, "_power_hold_timer"):
+            self._power_hold_timer = QTimer(self)
+            self._power_hold_timer.setSingleShot(True)
+            self._power_hold_timer.timeout.connect(self._yurios_show_power_menu)
+        if not self._power_hold_timer.isActive():
+            self._power_hold_timer.start(5000)
+        return True
+
+    def _yurios_on_power_key_release(self):
+        t = getattr(self, "_power_hold_timer", None)
+        if t is not None and t.isActive():
+            t.stop()
+
     def eventFilter(self, obj, event):
         et = event.type()
         if et == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
@@ -3376,6 +3422,22 @@ def _detect_yuriui_rendering_backend() -> str:
     return backend
 
 
+
+
+def _yurios_systemctl_power(action: str):
+    """Execute poweroff or reboot via systemctl on YuriOS."""
+    import shutil, subprocess
+    cmd_action = "poweroff" if action == "poweroff" else "reboot"
+    if shutil.which("systemctl"):
+        try:
+            subprocess.Popen(
+                ["systemctl", cmd_action],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            return True
+        except Exception:
+            return False
+    return False
 
 def _yurios_check_vulkan_turnip() -> tuple[bool, str]:
     """Verify Vulkan/Turnip ICD availability before enabling Zink."""
@@ -8923,8 +8985,18 @@ class YuriUIWindow(QMainWindow):
                 self.osk.show()
                 self.osk.raise_()
                 self.gesture_pill.raise_()
+        if event.type() == QEvent.Type.KeyRelease and event.key() == Qt.Key.Key_PowerOff:
+            self._yurios_on_power_key_release()
+            return True
+        if event.type() == QEvent.Type.KeyRelease and event.key() == Qt.Key.Key_PowerOff:
+            self._yurios_on_power_key_release()
+            return True
         if event.type() == QEvent.Type.KeyPress:
             k = event.key()
+            if k == Qt.Key.Key_PowerOff and self._yurios_on_power_key_press():
+                return True
+            if k == Qt.Key.Key_PowerOff and self._yurios_on_power_key_press():
+                return True
             if k == Qt.Key.Key_VolumeUp:
                 self.adjust_volume(10)
                 return True
