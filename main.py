@@ -3376,6 +3376,70 @@ def _detect_yuriui_rendering_backend() -> str:
     return backend
 
 
+
+def _yurios_check_vulkan_turnip() -> tuple[bool, str]:
+    """Verify Vulkan/Turnip ICD availability before enabling Zink."""
+    import os, shutil, subprocess
+    from pathlib import Path
+
+    icd_env = os.environ.get("VK_ICD_FILENAMES", "").strip()
+    candidates = []
+    if icd_env:
+        candidates.extend(p.strip() for p in icd_env.split(":") if p.strip())
+    candidates.extend([
+        "/etc/vulkan/icd.d/freedreno_icd.aarch64.json",
+        "/opt/turnip/freedreno_icd.json",
+    ])
+    icd_path = next((p for p in candidates if Path(p).is_file()), "")
+    if not icd_path:
+        return False, "no Turnip/Vulkan ICD found"
+
+    if shutil.which("vulkaninfo"):
+        try:
+            env = os.environ.copy()
+            env.setdefault("VK_ICD_FILENAMES", icd_path)
+            out = subprocess.check_output(["vulkaninfo", "--summary"], env=env, text=True, stderr=subprocess.DEVNULL, timeout=4)
+            low = out.lower()
+            if "lavapipe" in low and not any(k in low for k in ("turnip", "freedreno")):
+                return False, "vulkaninfo reports lavapipe only"
+            return True, f"icd:{icd_path}"
+        except Exception:
+            pass
+    return True, f"icd:{icd_path}"
+
+
+def _configure_yurios_zink_backend(dpi_cfg: dict | None = None) -> str:
+    """Configure Zink (gl_backend: 'zink') with safe fallback to EGL/Mesa or software."""
+    import os
+    from pathlib import Path
+
+    cfg = dpi_cfg if isinstance(dpi_cfg, dict) else {}
+    backend = str(cfg.get("gl_backend", os.environ.get("YURIUI_GL_BACKEND", "auto")) or "auto").strip().lower()
+    if backend != "zink":
+        return backend
+
+    if os.environ.get("LIBGL_ALWAYS_SOFTWARE", "").strip() == "1":
+        os.environ.setdefault("MESA_LOADER_DRIVER_OVERRIDE", "llvmpipe")
+        return "software"
+
+    ok, reason = _yurios_check_vulkan_turnip()
+    if not ok:
+        os.environ.setdefault("QT_XCB_GL_INTEGRATION", "xcb_egl")
+        os.environ.setdefault("MESA_LOADER_DRIVER_OVERRIDE", "msm")
+        return f"egl_fallback ({reason})"
+
+    if not os.environ.get("VK_ICD_FILENAMES"):
+        for cand in ("/etc/vulkan/icd.d/freedreno_icd.aarch64.json", "/opt/turnip/freedreno_icd.json"):
+            if Path(cand).is_file():
+                os.environ["VK_ICD_FILENAMES"] = cand
+                break
+
+    os.environ["MESA_LOADER_DRIVER_OVERRIDE"] = "zink"
+    os.environ.setdefault("GALLIUM_DRIVER", "zink")
+    os.environ.setdefault("QT_XCB_GL_INTEGRATION", "xcb_egl")
+    os.environ.setdefault("QT_OPENGL", "desktop")
+    return f"zink ({reason})"
+
 def _configure_yurios_gpu_env():
     """Configure non-intrusive OpenGL/EGL/Vulkan hints for YuriOS without forcing software fallback."""
     import os
@@ -11385,6 +11449,11 @@ def _yuriui_open_anim_customizer(window_obj):
     window_obj._anim_customizer_overlay = overlay
 
 if __name__ == "__main__":
+    try:
+        _dpi_cfg = load_dpi_config() if callable(globals().get("load_dpi_config")) else {}
+    except Exception:
+        _dpi_cfg = {}
+    _configure_yurios_zink_backend(_dpi_cfg)
     _configure_yurios_gpu_env()
     _dpi_cfg_path = get_dpi_config_path()
     if not os.path.exists(_dpi_cfg_path) and not any(a in sys.argv[1:] for a in ("--no-dpi-setup", "--xmb", "--handheld", "--pc", "--tablet", "--desktop")):
