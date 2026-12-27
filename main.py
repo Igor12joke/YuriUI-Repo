@@ -2270,7 +2270,6 @@ class BatteryHandle(QLabel):
         self.setCursor(Qt.CursorShape.OpenHandCursor)
 
     def setText(self, text: str):
-        super().setText(text)
         digits = "".join(ch for ch in str(text) if ch.isdigit())
         if digits:
             self._pct = max(0, min(100, int(digits)))
@@ -4725,12 +4724,12 @@ class YuriUIWindow(QMainWindow):
         self.status_bar.setGeometry(0, 0, self.W, sb_h)
         sb_lay = QHBoxLayout(self.status_bar)
         sb_lay.setContentsMargins(sb_l, sb_t, sb_r, sb_b)
-        self.clock_lbl = BatteryHandle(self.open_nc, self.close_nc, lambda: self.nc_open, self.status_bar, text="21:45")
+        self.clock_lbl = QLabel("21:45", self.status_bar)
         self.clock_lbl.setFont(QFont("Sans", clk_pt, QFont.Weight.Bold))
 
         self.bat_lbl = BatteryHandle(self.open_cc, self.close_cc, lambda: self.cc_open, self.status_bar)
         self.bat_lbl.setFont(QFont("Sans", bat_pt, QFont.Weight.Bold))
-        self.bat_lbl.setStyleSheet("background: rgba(255,255,255,0.14); color: #f8fafc; padding: 3px 12px; border-radius: 11px; border: 1px solid rgba(255,255,255,0.28); font-weight: 600;")
+        self.bat_lbl.setStyleSheet("background: transparent; border: none;")
         sb_lay.addWidget(self.clock_lbl)
         sb_lay.addStretch()
         sb_lay.addWidget(self.bat_lbl)
