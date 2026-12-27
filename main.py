@@ -2255,7 +2255,7 @@ class GlassCardFrame(QFrame):
 
 
 class BatteryHandle(QLabel):
-    """Status bar handle - pull down (or click) to open Control Center."""
+    """HyperOS-style status bar battery pill handle - pull down or click to open Control Center."""
 
     def __init__(self, on_pull_open, on_pull_close, is_open_fn, parent=None, text="100"):
         super().__init__(text, parent)
@@ -2263,7 +2263,61 @@ class BatteryHandle(QLabel):
         self.on_pull_close = on_pull_close
         self.is_open_fn = is_open_fn
         self.start_y = None
+        self._pct = 100
+        self._charging = False
+        self.setMinimumWidth(52)
+        self.setFixedHeight(22)
         self.setCursor(Qt.CursorShape.OpenHandCursor)
+
+    def setText(self, text: str):
+        super().setText(text)
+        digits = "".join(ch for ch in str(text) if ch.isdigit())
+        if digits:
+            self._pct = max(0, min(100, int(digits)))
+        self._charging = ("+" in str(text)) or ("chg" in str(text).lower())
+        self.update()
+
+    def set_battery_state(self, pct: int, charging: bool = False):
+        self._pct = max(0, min(100, int(pct)))
+        self._charging = bool(charging)
+        super().setText(f"{self._pct}%{'+' if charging else ''}")
+        self.update()
+
+    def paintEvent(self, event):
+        from PyQt6.QtCore import QRectF
+        from PyQt6.QtGui import QPainter, QColor, QPen, QFont
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w, h = float(self.width()), float(self.height())
+        cap_w = 3.0
+        body_w = max(22.0, w - cap_w - 4.0)
+        body = QRectF(1.0, 3.0, body_w, h - 6.0)
+        cap = QRectF(body.right() + 1.5, h * 0.34, cap_w, h * 0.32)
+
+        border_col = QColor(255, 255, 255, 195)
+        p.setPen(QPen(border_col, 1.5))
+        p.setBrush(QColor(255, 255, 255, 36))
+        p.drawRoundedRect(body, 5.0, 5.0)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(border_col)
+        p.drawRoundedRect(cap, 1.5, 1.5)
+
+        if self._charging:
+            fill_col = QColor(52, 211, 153)
+        elif self._pct <= 20:
+            fill_col = QColor(248, 113, 113)
+        else:
+            fill_col = QColor(255, 255, 255, 235)
+
+        inner = body.adjusted(2.0, 2.0, -2.0, -2.0)
+        fill_w = max(2.0, inner.width() * (self._pct / 100.0))
+        p.setBrush(fill_col)
+        p.drawRoundedRect(QRectF(inner.left(), inner.top(), fill_w, inner.height()), 3.2, 3.2)
+
+        p.setPen(QColor(15, 23, 42) if fill_w > inner.width() * 0.55 else QColor(255, 255, 255))
+        f = QFont("Sans", 8, QFont.Weight.Bold)
+        p.setFont(f)
+        p.drawText(body, Qt.AlignmentFlag.AlignCenter, f"{self._pct}")
 
     def mousePressEvent(self, event):
         self.start_y = event.globalPosition().y()
@@ -2345,31 +2399,45 @@ class VolumeHUD(QFrame):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.vol = 70
+        self.setFixedWidth(44)
+        self.setMinimumHeight(168)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        self.setStyleSheet("background: rgba(20, 24, 36, 0.90); border-radius: 20px; border: 1px solid rgba(255,255,255,0.22);")
+        self.setStyleSheet(
+            "background: rgba(18, 22, 34, 0.88);"
+            "border-radius: 22px;"
+            "border: 1px solid rgba(255, 255, 255, 0.18);"
+        )
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(6, 10, 6, 10)
+        lay.setContentsMargins(7, 8, 7, 10)
         lay.setSpacing(6)
 
-        self.pct_lbl = QLabel("70")
-        self.pct_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.pct_lbl.setStyleSheet("color: #fff; font-size: 11px; font-weight: bold; background: transparent; border: none;")
-
         self.track = QFrame()
-        self.track.setFixedWidth(12)
-        self.track.setStyleSheet("background: rgba(255,255,255,0.18); border-radius: 6px; border: none;")
+        self.track.setFixedWidth(26)
+        self.track.setStyleSheet("background: rgba(255, 255, 255, 0.14); border-radius: 13px; border: none;")
         self.fill = QFrame(self.track)
-        self.fill.setStyleSheet("background: #38e2c7; border-radius: 6px; border: none;")
+        self.fill.setStyleSheet(
+            "background: qlineargradient(x1:0, y1:1, x2:0, y2:0, stop:0 #2563eb, stop:1 #38bdf8);"
+            "border-radius: 12px; border: none;"
+        )
 
-        lay.addWidget(self.pct_lbl)
+        self.pct_lbl = QLabel("70%")
+        self.pct_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.pct_lbl.setStyleSheet("color: #f8fafc; font-size: 10px; font-weight: 700; background: transparent; border: none;")
+
         lay.addWidget(self.track, 1, Qt.AlignmentFlag.AlignHCenter)
+        lay.addWidget(self.pct_lbl)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.set_volume(self.vol)
 
     def set_volume(self, vol: int):
         self.vol = max(0, min(100, int(vol)))
-        self.pct_lbl.setText(str(self.vol))
-        th = max(1, self.track.height() or 110)
+        self.pct_lbl.setText("MUTE" if self.vol == 0 else f"{self.vol}%")
+        tw = max(1, self.track.width() or 26)
+        th = max(1, self.track.height() or 124)
         fh = int(th * self.vol / 100.0)
-        self.fill.setGeometry(0, th - fh, self.track.width() or 12, fh)
+        self.fill.setGeometry(0, th - fh, tw, fh)
 
 
 
