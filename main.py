@@ -3412,6 +3412,56 @@ def _yuriui_run_runtime_app(kind: str, script_path: str, input_text: str = "", w
         timeout=30,
     )
 
+
+def _yuriui_launch_embedded_app(script_path: str, parent_widget=None, stdin_lines: list[str] | None = None):
+    """Run console (input/print), Tkinter, or PyQt6 apps inside YuriUI without rewriting source code."""
+    import os, subprocess, sys
+    from pathlib import Path
+
+    p = Path(script_path)
+    if not p.is_file():
+        return False, f"script not found: {script_path}"
+    src = p.read_text(encoding="utf-8", errors="replace")
+    env = os.environ.copy()
+    env.setdefault("YURIOS", "1")
+
+    # 1. Tkinter app: embed via X11 container winId if available
+    if "tkinter" in src or "tk.Tk(" in src:
+        wid = ""
+        if parent_widget is not None and hasattr(parent_widget, "winId"):
+            try:
+                wid = str(int(parent_widget.winId()))
+            except Exception:
+                wid = ""
+        if wid and env.get("DISPLAY"):
+            env["YURIUI_TK_PARENT_WID"] = wid
+        try:
+            proc = subprocess.Popen([sys.executable, str(p)], env=env)
+            return True, f"tkinter pid={proc.pid}"
+        except Exception as e:
+            return False, f"tkinter launch failed: {e}"
+
+    # 2. Console input/print app: feed stdin_lines and capture output
+    if "input(" in src:
+        payload = "\n".join(stdin_lines or []) + ("\n" if stdin_lines else "")
+        try:
+            res = subprocess.run(
+                [sys.executable, str(p)],
+                env=env,
+                input=payload,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            out = (res.stdout or "") + (("\nERR:\n" + res.stderr) if res.stderr else "")
+            return res.returncode == 0, out.strip()
+        except Exception as e:
+            return False, f"console run failed: {e}"
+
+    # 3. Fallback to existing runtime runner
+    res = _yuriui_run_runtime_app("stdio", str(p), "\n".join(stdin_lines or []))
+    return res.returncode == 0, (res.stdout or res.stderr or "").strip()
+
 def _detect_yuriui_rendering_info() -> tuple[str, str]:
     """Return (backend_label, criteria_reason) for OpenGL/EGL/Vulkan/Mesa detection."""
     import os, shutil, subprocess
