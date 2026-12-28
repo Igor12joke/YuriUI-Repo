@@ -3627,7 +3627,8 @@ def _read_yurios_battery():
     if not ps_root.is_dir():
         return None, False
     try:
-        for bat in sorted(ps_root.iterdir()):
+        entries = sorted(ps_root.iterdir(), key=lambda p: (0 if p.name.lower().startswith("bat") else 1, p.name))
+        for bat in entries:
             if not bat.is_dir():
                 continue
             btype = ""
@@ -3636,12 +3637,26 @@ def _read_yurios_battery():
                 btype = t_file.read_text(encoding="utf-8", errors="ignore").strip().lower()
             if btype and btype != "battery" and not bat.name.lower().startswith("bat"):
                 continue
+            pct = None
             cap_file = bat / "capacity"
-            if not cap_file.is_file():
-                continue
-            try:
-                pct = max(0, min(100, int(float(cap_file.read_text(encoding="utf-8", errors="ignore").strip()))))
-            except Exception:
+            if cap_file.is_file():
+                try:
+                    pct = max(0, min(100, int(float(cap_file.read_text(encoding="utf-8", errors="ignore").strip()))))
+                except Exception:
+                    pct = None
+            if pct is None:
+                for cur_n, full_n in (("energy_now", "energy_full"), ("charge_now", "charge_full")):
+                    cur_f, full_f = bat / cur_n, bat / full_n
+                    if cur_f.is_file() and full_f.is_file():
+                        try:
+                            cur_v = float(cur_f.read_text(encoding="utf-8", errors="ignore").strip())
+                            full_v = float(full_f.read_text(encoding="utf-8", errors="ignore").strip())
+                            if full_v > 0:
+                                pct = max(0, min(100, int(round(cur_v * 100.0 / full_v))))
+                                break
+                        except Exception:
+                            pass
+            if pct is None:
                 continue
             status = ""
             st_file = bat / "status"
@@ -6765,6 +6780,15 @@ class YuriUIWindow(QMainWindow):
                 if pct is not None:
                     self.state["battery"] = pct
                     self.state["battery_charging"] = chg
+                    bat_lbl = getattr(self, "bat_lbl", None)
+                    if bat_lbl is not None:
+                        try:
+                            if hasattr(bat_lbl, "set_battery_state"):
+                                bat_lbl.set_battery_state(pct, chg)
+                            else:
+                                bat_lbl.setText(f"{pct}%{'+' if chg else ''}")
+                        except Exception:
+                            pass
                     if hasattr(self, "yo_bat_sub"):
                         self.yo_bat_sub.setText(f"{pct}% (Charging)" if chg else f"{pct}% (Discharging)")
                     for attr in ("bat_lbl", "battery_lbl", "lbl_bat"):
