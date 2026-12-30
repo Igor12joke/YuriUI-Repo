@@ -8557,6 +8557,76 @@ class YuriUIWindow(QMainWindow):
         c_anim.start()
         QTimer.singleShot(cancel_dur + 80, on_cancel_done)
 
+    def _yuriui_remaster_app_anim(self, view_widget, origin_rect=None, opening: bool = True):
+        """Remastered open/close animation inspired by 1000127338.mp4: smooth geometry + opacity without effect churn."""
+        try:
+            if view_widget is None:
+                return
+            spec = _yuriui_origin_anim_spec(open_mode=opening)
+            dur = int(spec.get("duration_ms", 340 if opening else 300))
+            eff = view_widget.graphicsEffect()
+            if not isinstance(eff, QGraphicsOpacityEffect):
+                eff = QGraphicsOpacityEffect(view_widget)
+                view_widget.setGraphicsEffect(eff)
+            end_rect = QRect(0, 0, max(1, int(getattr(self, "W", self.width() or 1))), max(1, int(getattr(self, "H", self.height() or 1))))
+            start_rect = origin_rect if isinstance(origin_rect, QRect) and origin_rect.isValid() else QRect(
+                end_rect.width() // 2 - 48,
+                end_rect.height() // 2 - 48,
+                96,
+                96,
+            )
+            if opening:
+                view_widget.setGeometry(start_rect)
+                eff.setOpacity(0.35)
+                view_widget.show()
+                view_widget.raise_()
+                a_geo = QPropertyAnimation(view_widget, b"geometry", self)
+                a_geo.setDuration(dur)
+                a_geo.setStartValue(start_rect)
+                a_geo.setEndValue(end_rect)
+                a_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
+                a_op = QPropertyAnimation(eff, b"opacity", self)
+                a_op.setDuration(max(120, int(dur * spec.get("icon_fade_end", 0.42) * 2.1)))
+                a_op.setStartValue(0.35)
+                a_op.setEndValue(1.0)
+                a_op.setEasingCurve(QEasingCurve.Type.OutCubic)
+                grp = QParallelAnimationGroup(self)
+                grp.addAnimation(a_geo)
+                grp.addAnimation(a_op)
+                self.active_anims.append(grp)
+                grp.finished.connect(lambda g=grp: (self.active_anims.remove(g) if g in self.active_anims else None, eff.setOpacity(1.0)))
+                grp.start()
+            else:
+                a_geo = QPropertyAnimation(view_widget, b"geometry", self)
+                a_geo.setDuration(dur)
+                a_geo.setStartValue(view_widget.geometry())
+                a_geo.setEndValue(start_rect)
+                a_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
+                a_op = QPropertyAnimation(eff, b"opacity", self)
+                a_op.setDuration(dur)
+                a_op.setStartValue(1.0)
+                a_op.setEndValue(0.0)
+                a_op.setEasingCurve(QEasingCurve.Type.OutCubic)
+                grp = QParallelAnimationGroup(self)
+                grp.addAnimation(a_geo)
+                grp.addAnimation(a_op)
+                self.active_anims.append(grp)
+                def _on_done(g=grp, w=view_widget):
+                    if g in self.active_anims:
+                        self.active_anims.remove(g)
+                    w.hide()
+                grp.finished.connect(_on_done)
+                grp.start()
+        except Exception:
+            try:
+                if opening:
+                    view_widget.show()
+                    view_widget.raise_()
+                else:
+                    view_widget.hide()
+            except Exception:
+                pass
+
     def animate_to_view(self, view_name: str, source_widget: QWidget | None = None, app_id: str = "", from_cc: bool = False, close_widget: QWidget | None = None):
         self._ensure_view_built(view_name)
         if not from_cc:
