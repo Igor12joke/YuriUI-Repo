@@ -8557,6 +8557,59 @@ class YuriUIWindow(QMainWindow):
         c_anim.start()
         QTimer.singleShot(cancel_dur + 80, on_cancel_done)
 
+    def _yuriui_open_py_stdin_runner(self, script_path: str, app_name: str = "Python App"):
+        """Interactive emulated stdin/stdout dialog for console .py apps inside YuriUI."""
+        try:
+            from pathlib import Path
+            import subprocess, sys
+            from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QTextEdit, QLineEdit, QPushButton
+
+            p = Path(script_path)
+            if not p.is_file():
+                return
+            dlg = QDialog(self)
+            dlg.setWindowTitle(f"Console: {app_name}")
+            dlg.resize(460, 380)
+            lay = QVBoxLayout(dlg)
+
+            out_box = QTextEdit(dlg)
+            out_box.setReadOnly(True)
+            out_box.setStyleSheet("background:#0b1020;color:#e2e8f0;font-family:monospace;")
+            lay.addWidget(out_box, 1)
+
+            row = QHBoxLayout()
+            inp = QLineEdit(dlg)
+            inp.setPlaceholderText("stdin line (e.g. 5, 3, +)...")
+            btn_send = QPushButton("Send / Run")
+            row.addWidget(inp, 1)
+            row.addWidget(btn_send)
+            lay.addLayout(row)
+
+            lines = []
+            def _run_with_stdin():
+                line = inp.text()
+                inp.clear()
+                lines.append(line)
+                out_box.append(f"> {line}")
+                try:
+                    res = subprocess.run(
+                        [sys.executable, str(p)],
+                        input="\n".join(lines) + "\n",
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                    )
+                    txt = (res.stdout or "") + (("\n" + res.stderr) if res.stderr else "")
+                    out_box.setPlainText(txt.strip() or "(waiting for more input...)")
+                except Exception as e:
+                    out_box.append(f"ERR: {e}")
+
+            btn_send.clicked.connect(_run_with_stdin)
+            inp.returnPressed.connect(_run_with_stdin)
+            dlg.show()
+        except Exception:
+            pass
+
     def _yuriui_remaster_app_anim(self, view_widget, origin_rect=None, opening: bool = True):
         """Remastered open/close animation inspired by 1000127338.mp4: smooth geometry + opacity without effect churn."""
         try:
