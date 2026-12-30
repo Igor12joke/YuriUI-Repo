@@ -5398,6 +5398,31 @@ class YuriUIWindow(QMainWindow):
         dock.setFixedWidth(min(400, self.W - 20))
         lay.addWidget(dock, 0, Qt.AlignmentFlag.AlignHCenter)
 
+    def _yurios_import_py_to_store(self):
+        """Import a .py (console/Tkinter/PyQt6) script on-device and register it as a YuriStore app."""
+        try:
+            from pathlib import Path
+            from PyQt6.QtWidgets import QFileDialog, QMessageBox
+            path, _ = QFileDialog.getOpenFileName(self, "Select Python App", "", "Python Files (*.py)")
+            if not path:
+                return
+            src_path = Path(path)
+            app_slug = src_path.stem.lower().replace(" ", "_")
+            store_dir = Path(globals().get("DATA_DIR") or globals().get("BASE_DIR") or Path.home() / ".local/share/yuriui") / "installed_py_apps"
+            store_dir.mkdir(parents=True, exist_ok=True)
+            dst_script = store_dir / f"{app_slug}.py"
+            dst_script.write_text(src_path.read_text(encoding="utf-8", errors="replace"), encoding="utf-8")
+            apps = self.state.setdefault("installed_py_apps", {})
+            apps[app_slug] = {"name": src_path.stem, "script": str(dst_script)}
+            self._schedule_save()
+            QMessageBox.information(self, "YuriStore", f"Added {src_path.stem} (.py) to YuriStore.")
+        except Exception as e:
+            try:
+                from PyQt6.QtWidgets import QMessageBox
+                QMessageBox.warning(self, "YuriStore", f"Failed to import .py: {e}")
+            except Exception:
+                pass
+
     def build_store_view(self):
         lay = QVBoxLayout(self.store_view)
         lay.setContentsMargins(18, 48, 18, 42)
