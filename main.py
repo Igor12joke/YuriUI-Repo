@@ -9315,9 +9315,11 @@ class YuriUIWindow(QMainWindow):
         self.gesture_pill.raise_()
         self.lock_overlay.raise_()
 
-        home_op = QGraphicsOpacityEffect(self.home_view)
+        home_op = self.home_view.graphicsEffect()
+        if not isinstance(home_op, QGraphicsOpacityEffect):
+            home_op = QGraphicsOpacityEffect(self.home_view)
+            self.home_view.setGraphicsEffect(home_op)
         home_op.setOpacity(0.0)
-        self.home_view.setGraphicsEffect(home_op)
         self.home_view.setGeometry(0, 86, self.W, self.H - 68)
 
         grp = QParallelAnimationGroup(self)
