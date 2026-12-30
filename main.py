@@ -5399,6 +5399,19 @@ class YuriUIWindow(QMainWindow):
         lay.addWidget(dock, 0, Qt.AlignmentFlag.AlignHCenter)
 
     def _yurios_import_py_to_store(self):
+        def _ask_app_name(default_name):
+            try:
+                from PyQt6.QtWidgets import QInputDialog, QLineEdit
+                name, ok = QInputDialog.getText(
+                    self, 'App Name', 'How should this app be named?',
+                    QLineEdit.EchoMode.Normal, default_name
+                )
+                if not ok:
+                    return None
+                cleaned = ' '.join(str(name or '').strip().split())
+                return cleaned or default_name
+            except Exception:
+                return default_name
         """Import a .py (console/Tkinter/PyQt6) script on-device and register it as a YuriStore app."""
         try:
             from pathlib import Path
