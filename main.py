@@ -8587,8 +8587,9 @@ class YuriUIWindow(QMainWindow):
 
     def _yuriui_open_py_stdin_runner(self, script_path):
         try:
-            import sys, subprocess
+            import sys, os, pty, select, subprocess, threading, queue
             from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QTextEdit, QLineEdit, QPushButton, QLabel
+            from PyQt6.QtCore import QTimer
             if not script_path or not os.path.isfile(script_path):
                 return
             dlg = QDialog(self)
@@ -8596,7 +8597,7 @@ class YuriUIWindow(QMainWindow):
             dlg.resize(620, 440)
             dlg.setStyleSheet('QDialog { background: #0f172a; color: #e2e8f0; }')
             lay = QVBoxLayout(dlg)
-            hdr = QLabel(f'Interactive stdin/stdout -- {os.path.basename(script_path)}')
+            hdr = QLabel(f'PTY stdin/stdout -- {os.path.basename(script_path)}')
             hdr.setStyleSheet('color: #38bdf8; font-weight: 700;')
             lay.addWidget(hdr)
             term = QTextEdit(dlg)
@@ -8612,17 +8613,22 @@ class YuriUIWindow(QMainWindow):
             inp_row.addWidget(inp, 1)
             inp_row.addWidget(send_btn)
             lay.addLayout(inp_row)
+            master_fd, slave_fd = pty.openpty()
             env = os.environ.copy()
             env['PYTHONUNBUFFERED'] = '1'
+            env['TERM'] = 'xterm-256color'
             proc = subprocess.Popen(
                 [sys.executable or 'python3', '-u', script_path],
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                bufsize=1,
+                stdin=slave_fd,
+                stdout=slave_fd,
+                stderr=slave_fd,
+                close_fds=True,
                 env=env,
             )
+            try:
+                os.close(slave_fd)
+            except Exception:
+                pass
             def _append(txt):
                 if txt:
                     cur = term.textCursor()
@@ -8631,29 +8637,33 @@ class YuriUIWindow(QMainWindow):
                     term.setTextCursor(cur)
                     term.ensureCursorVisible()
             def _send_line():
-                if proc.poll() is not None or proc.stdin is None:
+                if proc.poll() is not None:
                     return
                 line = inp.text()
                 inp.clear()
-                _append(line + '\n')
                 try:
-                    proc.stdin.write(line + '\n')
-                    proc.stdin.flush()
+                    os.write(master_fd, (line + '\r').encode('utf-8', errors='replace'))
                 except Exception:
                     pass
             send_btn.clicked.connect(_send_line)
             inp.returnPressed.connect(_send_line)
-            from PyQt6.QtCore import QTimer
-            import threading, queue
             q = queue.Queue()
+            stop_ev = threading.Event()
             def _reader():
                 try:
-                    if proc.stdout is not None:
-                        while True:
-                            ch = proc.stdout.read(1)
-                            if not ch:
+                    while not stop_ev.is_set():
+                        r, _, _ = select.select([master_fd], [], [], 0.05)
+                        if not r:
+                            if proc.poll() is not None:
                                 break
-                            q.put(ch)
+                            continue
+                        try:
+                            data = os.read(master_fd, 4096)
+                        except OSError:
+                            break
+                        if not data:
+                            break
+                        q.put(data.decode('utf-8', errors='replace').replace('\r\n', '\n').replace('\r', '\n'))
                 except Exception:
                     pass
                 q.put(None)
@@ -8672,12 +8682,18 @@ class YuriUIWindow(QMainWindow):
                     _append(''.join(buf))
                 if done:
                     timer.stop()
-                    _append(f'\n[Process exited with code {proc.returncode}]\n')
+                    rc = proc.poll()
+                    _append(f'\n[Process exited with code {rc}]\n')
             timer.timeout.connect(_poll)
             timer.start(25)
             def _cleanup():
+                stop_ev.set()
                 try:
                     timer.stop()
+                except Exception:
+                    pass
+                try:
+                    os.close(master_fd)
                 except Exception:
                     pass
                 if proc.poll() is None:
