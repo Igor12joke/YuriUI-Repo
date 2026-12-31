@@ -8784,7 +8784,7 @@ class YuriUIWindow(QMainWindow):
             picker_box.hide()
             self.refresh_runpy_view()
             if hasattr(self, 'show_toast'):
-                self.show_toast(f'Installed: {clean_name}')
+                self.show_toast('RunPy', f'Installed: {clean_name}')
         def _do_import():
             import glob
             from PyQt6.QtWidgets import QListWidgetItem
