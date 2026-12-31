@@ -8782,7 +8782,7 @@ class YuriUIWindow(QMainWindow):
         if getattr(self, 'runpy_view', None) is not None:
             self.refresh_runpy_view()
             return
-        from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QListWidget, QPushButton
+        from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QListWidget, QPushButton, QLineEdit
         w = QWidget(self)
         w.setStyleSheet('QWidget { background: #0f172a; color: #e2e8f0; }')
         lay = QVBoxLayout(w)
