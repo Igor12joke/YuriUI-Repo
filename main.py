@@ -5434,7 +5434,7 @@ class YuriUIWindow(QMainWindow):
         try:
             from pathlib import Path
             from PyQt6.QtWidgets import QFileDialog, QMessageBox
-            path, _ = QFileDialog.getOpenFileName(self, "Select Python App", "", "Python Files (*.py)")
+            path, _ = QFileDialog.getOpenFileName(self, "Select Python App", "", "Python Files (*.py)", options=QFileDialog.Option.DontUseNativeDialog)
             if not path:
                 return
             src_path = Path(path)
@@ -5480,10 +5480,6 @@ class YuriUIWindow(QMainWindow):
         )
         sideload_btn.clicked.connect(self._sideload_ypkg_dialog)
         top.addWidget(sideload_btn)
-        py_import_btn = QPushButton("+ .py")
-        py_import_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        py_import_btn.clicked.connect(self._yurios_import_py_to_store)
-        top.addWidget(py_import_btn)
         lay.addLayout(top)
 
         meta_row = QHBoxLayout()
