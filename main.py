@@ -5201,6 +5201,7 @@ class YuriUIWindow(QMainWindow):
         elif view_name == "settings":
             self.build_settings_view()
             self._built_views.add("settings")
+            self._yuriui_hook_about_python_egg()
             self.apply_language()
             self._apply_glass_mode()
             self.apply_theme()
@@ -9019,6 +9020,22 @@ class YuriUIWindow(QMainWindow):
             stack.addWidget(w)
         self.refresh_runpy_view()
 
+    def _yuriui_hook_about_python_egg(self):
+        try:
+            from PyQt6.QtWidgets import QLabel, QFrame
+            root = getattr(self, 'settings_view', None)
+            if root is None:
+                return
+            for lbl in root.findChildren(QLabel):
+                txt = (lbl.text() or '').strip()
+                if 'Python Version' in txt:
+                    self._yuriui_bind_python_egg_taps(lbl)
+                    parent = lbl.parentWidget()
+                    if isinstance(parent, QFrame):
+                        self._yuriui_bind_python_egg_taps(parent)
+        except Exception:
+            pass
+
     def _yuriui_bind_python_egg_taps(self, widget):
         try:
             from PyQt6.QtCore import QEvent
@@ -9315,6 +9332,7 @@ class YuriUIWindow(QMainWindow):
                     v.hide()
 
         if view_name == "settings" and not catching:
+            self._yuriui_hook_about_python_egg()
             for i in range(self.settings_stack.count()):
                 wi = self.settings_stack.widget(i)
                 wi.setGraphicsEffect(None)
