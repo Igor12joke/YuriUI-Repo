@@ -5188,6 +5188,11 @@ class YuriUIWindow(QMainWindow):
             self.apply_language()
             self.refresh_wallet()
             self.apply_theme()
+        elif view_name == "runpy":
+            self.build_runpy_view()
+            self._built_views.add("runpy")
+            self.apply_language()
+            self.apply_theme()
         elif view_name == "store":
             self.build_store_view()
             self._built_views.add("store")
@@ -5405,7 +5410,7 @@ class YuriUIWindow(QMainWindow):
             'font-weight: 700; font-size: 12px; }'
             'QPushButton:hover { background: rgba(30,41,59,0.96); border-color: #7dd3fc; }'
         )
-        b_runpy.clicked.connect(self._yuriui_open_runpy_launcher)
+        b_runpy.clicked.connect(lambda: self.animate_to_view('runpy', b_runpy))
         d_lay.addWidget(b_runpy)
         self.dock_b_runpy = b_runpy
         dock.setFixedWidth(min(400, self.W - 20))
@@ -8225,6 +8230,7 @@ class YuriUIWindow(QMainWindow):
             "home": self.home_view,
             "wallet": self.wallet_view,
             "store": self.store_view,
+            "runpy": getattr(self, "runpy_view", None),
             "settings": self.settings_view,
             "app": self.app_view,
         }.get(key)
@@ -8636,6 +8642,109 @@ class YuriUIWindow(QMainWindow):
         except Exception:
             pass
 
+    def _yuriui_collect_py_scripts(self):
+        import glob, json
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        candidates = []
+        seen = set()
+        meta_path = os.path.join(base_dir, 'yuriui_data', 'py_apps', 'apps.json')
+        if os.path.isfile(meta_path):
+            try:
+                with open(meta_path, 'r', encoding='utf-8') as mf:
+                    meta = json.load(mf)
+                if isinstance(meta, list):
+                    for it in meta:
+                        if isinstance(it, dict) and it.get('path') and os.path.isfile(it['path']):
+                            rp = os.path.abspath(it['path'])
+                            if rp not in seen:
+                                seen.add(rp)
+                                candidates.append((str(it.get('name') or os.path.basename(rp)), rp))
+            except Exception:
+                pass
+        for it in (getattr(self, 'installed_py_apps', None) or []):
+            if isinstance(it, dict) and it.get('path') and os.path.isfile(it['path']):
+                rp = os.path.abspath(it['path'])
+                if rp not in seen:
+                    seen.add(rp)
+                    candidates.append((str(it.get('name') or os.path.basename(rp)), rp))
+        for pattern in ('yuriui_data/py_apps/*.py', 'yuriui_data/YFS/**/*.py', 'apps/**/*.py'):
+            for p in glob.glob(os.path.join(base_dir, pattern), recursive=True):
+                rp = os.path.abspath(p)
+                if rp not in seen:
+                    seen.add(rp)
+                    candidates.append((os.path.basename(rp), rp))
+        return candidates
+
+    def refresh_runpy_view(self):
+        lst = getattr(self, 'runpy_list', None)
+        if lst is None:
+            return
+        from PyQt6.QtWidgets import QListWidgetItem
+        lst.clear()
+        for label, rp in self._yuriui_collect_py_scripts():
+            item = QListWidgetItem(f'{label}  --  {os.path.basename(rp)}')
+            item.setData(Qt.ItemDataRole.UserRole, rp)
+            lst.addItem(item)
+        if lst.count() > 0:
+            lst.setCurrentRow(0)
+
+    def build_runpy_view(self):
+        if getattr(self, 'runpy_view', None) is not None:
+            self.refresh_runpy_view()
+            return
+        from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QListWidget, QPushButton
+        w = QWidget(self)
+        w.setStyleSheet('QWidget { background: #0f172a; color: #e2e8f0; }')
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(20, 20, 20, 20)
+        lay.setSpacing(12)
+        hdr = QHBoxLayout()
+        title = QLabel('RunPy')
+        title.setStyleSheet('font-size: 22px; font-weight: 700; color: #38bdf8;')
+        back_btn = QPushButton('Home')
+        back_btn.setStyleSheet('QPushButton { background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 8px; padding: 6px 12px; }')
+        back_btn.clicked.connect(lambda: self.animate_to_view('home', back_btn))
+        hdr.addWidget(title)
+        hdr.addStretch(1)
+        hdr.addWidget(back_btn)
+        lay.addLayout(hdr)
+        lay.addWidget(QLabel('Installed Python Scripts (Store / py_apps):'))
+        lst = QListWidget(w)
+        lst.setStyleSheet('QListWidget { background: #020617; color: #f8fafc; border: 1px solid #334155; border-radius: 10px; padding: 8px; }')
+        lay.addWidget(lst, 1)
+        self.runpy_list = lst
+        btns = QHBoxLayout()
+        run_btn = QPushButton('Run (stdin)')
+        imp_btn = QPushButton('+.py')
+        ref_btn = QPushButton('Refresh')
+        for b in (run_btn, imp_btn, ref_btn):
+            b.setStyleSheet('QPushButton { background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 8px; padding: 8px 14px; }')
+        def _do_run():
+            cur = lst.currentItem()
+            if not cur:
+                return
+            sp = cur.data(Qt.ItemDataRole.UserRole)
+            if hasattr(self, '_yuriui_open_py_stdin_runner'):
+                self._yuriui_open_py_stdin_runner(sp)
+        def _do_import():
+            if hasattr(self, '_yurios_import_py_to_store'):
+                self._yurios_import_py_to_store()
+            self.refresh_runpy_view()
+        run_btn.clicked.connect(_do_run)
+        lst.itemDoubleClicked.connect(lambda _i: _do_run())
+        imp_btn.clicked.connect(_do_import)
+        ref_btn.clicked.connect(self.refresh_runpy_view)
+        btns.addWidget(run_btn)
+        btns.addWidget(imp_btn)
+        btns.addWidget(ref_btn)
+        btns.addStretch(1)
+        lay.addLayout(btns)
+        self.runpy_view = w
+        stack = getattr(self, 'stack', None) or getattr(self, 'view_stack', None)
+        if stack is not None and hasattr(stack, 'addWidget'):
+            stack.addWidget(w)
+        self.refresh_runpy_view()
+
     def _yuriui_open_runpy_launcher(self):
         try:
             import glob, json
@@ -8812,6 +8921,7 @@ class YuriUIWindow(QMainWindow):
             "home": self.home_view,
             "wallet": self.wallet_view,
             "store": self.store_view,
+            "runpy": getattr(self, "runpy_view", None),
             "settings": self.settings_view,
         }
         views.update(self.app_views)
@@ -10884,6 +10994,7 @@ class YuriUIWindow(QMainWindow):
         title_map = {
             "settings": self.tr("set_title"),
             "store": "YuriStore",
+            "runpy": "RunPy",
             "wallet": self.tr("wallet_title"),
         }
         icon_map = {
