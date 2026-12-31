@@ -8644,7 +8644,15 @@ class YuriUIWindow(QMainWindow):
                 self._runpy_inp = inp
                 self._runpy_send_btn = send_btn
                 self._runpy_stop_btn = stop_btn
-                close_btn.clicked.connect(card.hide)
+                def _close_canvas_card():
+                    card.hide()
+                    for w_it in getattr(self, '_runpy_hidden_menu', None) or []:
+                        try:
+                            w_it.show()
+                        except Exception:
+                            pass
+                    self._runpy_hidden_menu = []
+                close_btn.clicked.connect(_close_canvas_card)
             card = self._runpy_canvas_card
             term = self._runpy_term
             lbl = self._runpy_lbl
@@ -8654,6 +8662,17 @@ class YuriUIWindow(QMainWindow):
             stop_btn = self._runpy_stop_btn
             if canvas is self:
                 card.setGeometry(40, 70, max(460, self.width() - 80), max(320, self.height() - 140))
+            runpy_host = getattr(self, 'runpy_view', None)
+            hidden_menu = []
+            if runpy_host is not None and runpy_host.layout() is not None:
+                lay_obj = runpy_host.layout()
+                for i in range(lay_obj.count()):
+                    it = lay_obj.itemAt(i)
+                    w_it = it.widget() if it is not None else None
+                    if w_it is not None and w_it is not card and w_it.isVisible():
+                        w_it.hide()
+                        hidden_menu.append(w_it)
+            self._runpy_hidden_menu = hidden_menu
             lbl.setText(f'RunPy Canvas -- {os.path.basename(script_path)}')
             prompt_lbl.setText('Running...')
             term.clear()
