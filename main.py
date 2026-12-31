@@ -9019,6 +9019,23 @@ class YuriUIWindow(QMainWindow):
             stack.addWidget(w)
         self.refresh_runpy_view()
 
+    def _yuriui_bind_python_egg_taps(self, widget):
+        try:
+            from PyQt6.QtCore import QEvent
+            if widget is None:
+                return
+            widget.setCursor(Qt.CursorShape.PointingHandCursor)
+            def _ev(obj, ev):
+                if ev.type() == QEvent.Type.MouseButtonRelease:
+                    self._yuriui_trigger_easter_egg()
+                return False
+            if not getattr(widget, '_yuriui_egg_hooked', False):
+                widget._yuriui_egg_hooked = True
+                widget.installEventFilter(widget)
+                widget.eventFilter = _ev
+        except Exception:
+            pass
+
     def _yuriui_trigger_easter_egg(self):
         try:
             self._yuriui_py_egg_taps = int(getattr(self, '_yuriui_py_egg_taps', 0) or 0) + 1
