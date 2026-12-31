@@ -8585,58 +8585,112 @@ class YuriUIWindow(QMainWindow):
         c_anim.start()
         QTimer.singleShot(cancel_dur + 80, on_cancel_done)
 
-    def _yuriui_open_py_stdin_runner(self, script_path: str, app_name: str = "Python App"):
-        """Interactive emulated stdin/stdout dialog for console .py apps inside YuriUI."""
+    def _yuriui_open_py_stdin_runner(self, script_path):
         try:
-            from pathlib import Path
-            import subprocess, sys
-            from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QTextEdit, QLineEdit, QPushButton
-
-            p = Path(script_path)
-            if not p.is_file():
+            import sys, subprocess
+            from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QTextEdit, QLineEdit, QPushButton, QLabel
+            if not script_path or not os.path.isfile(script_path):
                 return
             dlg = QDialog(self)
-            dlg.setWindowTitle(f"Console: {app_name}")
-            dlg.resize(460, 380)
+            dlg.setWindowTitle(f'RunPy: {os.path.basename(script_path)}')
+            dlg.resize(620, 440)
+            dlg.setStyleSheet('QDialog { background: #0f172a; color: #e2e8f0; }')
             lay = QVBoxLayout(dlg)
-
-            out_box = QTextEdit(dlg)
-            out_box.setReadOnly(True)
-            out_box.setStyleSheet("background:#0b1020;color:#e2e8f0;font-family:monospace;")
-            lay.addWidget(out_box, 1)
-
-            row = QHBoxLayout()
+            hdr = QLabel(f'Interactive stdin/stdout -- {os.path.basename(script_path)}')
+            hdr.setStyleSheet('color: #38bdf8; font-weight: 700;')
+            lay.addWidget(hdr)
+            term = QTextEdit(dlg)
+            term.setReadOnly(True)
+            term.setStyleSheet('QTextEdit { background: #020617; color: #e2e8f0; font-family: monospace; font-size: 13px; border: 1px solid #334155; border-radius: 8px; padding: 8px; }')
+            lay.addWidget(term, 1)
+            inp_row = QHBoxLayout()
             inp = QLineEdit(dlg)
-            inp.setPlaceholderText("stdin line (e.g. 5, 3, +)...")
-            btn_send = QPushButton("Send / Run")
-            row.addWidget(inp, 1)
-            row.addWidget(btn_send)
-            lay.addLayout(row)
-
-            lines = []
-            def _run_with_stdin():
+            inp.setPlaceholderText('Type input for input() and press Enter...')
+            inp.setStyleSheet('QLineEdit { background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 8px; font-family: monospace; }')
+            send_btn = QPushButton('Send')
+            send_btn.setStyleSheet('QPushButton { background: #0284c7; color: #ffffff; border-radius: 6px; padding: 8px 14px; font-weight: 700; }')
+            inp_row.addWidget(inp, 1)
+            inp_row.addWidget(send_btn)
+            lay.addLayout(inp_row)
+            env = os.environ.copy()
+            env['PYTHONUNBUFFERED'] = '1'
+            proc = subprocess.Popen(
+                [sys.executable or 'python3', '-u', script_path],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+                env=env,
+            )
+            def _append(txt):
+                if txt:
+                    cur = term.textCursor()
+                    cur.movePosition(cur.MoveOperation.End)
+                    cur.insertText(txt)
+                    term.setTextCursor(cur)
+                    term.ensureCursorVisible()
+            def _send_line():
+                if proc.poll() is not None or proc.stdin is None:
+                    return
                 line = inp.text()
                 inp.clear()
-                lines.append(line)
-                out_box.append(f"> {line}")
+                _append(line + '\n')
                 try:
-                    res = subprocess.run(
-                        [sys.executable, str(p)],
-                        input="\n".join(lines) + "\n",
-                        capture_output=True,
-                        text=True,
-                        timeout=10,
-                    )
-                    txt = (res.stdout or "") + (("\n" + res.stderr) if res.stderr else "")
-                    out_box.setPlainText(txt.strip() or "(waiting for more input...)")
-                except Exception as e:
-                    out_box.append(f"ERR: {e}")
-
-            btn_send.clicked.connect(_run_with_stdin)
-            inp.returnPressed.connect(_run_with_stdin)
-            dlg.show()
-        except Exception:
-            pass
+                    proc.stdin.write(line + '\n')
+                    proc.stdin.flush()
+                except Exception:
+                    pass
+            send_btn.clicked.connect(_send_line)
+            inp.returnPressed.connect(_send_line)
+            from PyQt6.QtCore import QTimer
+            import threading, queue
+            q = queue.Queue()
+            def _reader():
+                try:
+                    if proc.stdout is not None:
+                        while True:
+                            ch = proc.stdout.read(1)
+                            if not ch:
+                                break
+                            q.put(ch)
+                except Exception:
+                    pass
+                q.put(None)
+            threading.Thread(target=_reader, daemon=True).start()
+            timer = QTimer(dlg)
+            def _poll():
+                buf = []
+                done = False
+                while not q.empty():
+                    item = q.get_nowait()
+                    if item is None:
+                        done = True
+                        break
+                    buf.append(item)
+                if buf:
+                    _append(''.join(buf))
+                if done:
+                    timer.stop()
+                    _append(f'\n[Process exited with code {proc.returncode}]\n')
+            timer.timeout.connect(_poll)
+            timer.start(25)
+            def _cleanup():
+                try:
+                    timer.stop()
+                except Exception:
+                    pass
+                if proc.poll() is None:
+                    try:
+                        proc.terminate()
+                    except Exception:
+                        pass
+            dlg.finished.connect(lambda _r: _cleanup())
+            inp.setFocus()
+            dlg.exec()
+        except Exception as e:
+            if hasattr(self, 'show_toast'):
+                self.show_toast('RunPy', f'Runner failed: {e}')
 
     def _yuriui_collect_py_scripts(self):
         import glob, json
