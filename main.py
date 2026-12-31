@@ -9294,7 +9294,8 @@ class YuriUIWindow(QMainWindow):
             if k not in (view_name, "home") and k not in self.view_anims:
                 if v is not None:
                     v.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
-                v.hide()
+                if v is not None:
+                    v.hide()
 
         if view_name == "settings" and not catching:
             for i in range(self.settings_stack.count()):
