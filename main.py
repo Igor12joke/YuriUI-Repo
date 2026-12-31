@@ -8968,9 +8968,52 @@ class YuriUIWindow(QMainWindow):
         lst.itemDoubleClicked.connect(lambda _i: _do_run())
         imp_btn.clicked.connect(_do_import)
         ref_btn.clicked.connect(self.refresh_runpy_view)
+        del_btn = QPushButton('Delete')
+        del_btn.setStyleSheet('QPushButton { background: #450a0a; color: #fecaca; border: 1px solid #dc2626; border-radius: 8px; padding: 8px 14px; }')
+        def _do_delete():
+            cur = lst.currentItem()
+            if not cur:
+                return
+            sp = os.path.abspath(str(cur.data(Qt.ItemDataRole.UserRole) or ''))
+            if not sp:
+                return
+            base_dir = os.path.dirname(os.path.abspath(__file__))
+            apps_dir = os.path.join(base_dir, 'yuriui_data', 'py_apps')
+            meta_path = os.path.join(apps_dir, 'apps.json')
+            import json
+            apps_list = list(getattr(self, 'installed_py_apps', None) or [])
+            if os.path.isfile(meta_path):
+                try:
+                    with open(meta_path, 'r', encoding='utf-8') as mf:
+                        loaded = json.load(mf)
+                    if isinstance(loaded, list):
+                        apps_list = loaded
+                except Exception:
+                    pass
+            apps_list = [
+                x for x in apps_list
+                if not (isinstance(x, dict) and os.path.abspath(str(x.get('path') or '')) == sp)
+            ]
+            self.installed_py_apps = apps_list
+            try:
+                os.makedirs(apps_dir, exist_ok=True)
+                with open(meta_path, 'w', encoding='utf-8') as mf:
+                    json.dump(apps_list, mf, ensure_ascii=False, indent=2)
+            except Exception:
+                pass
+            if os.path.abspath(apps_dir) in os.path.dirname(sp) and os.path.isfile(sp):
+                try:
+                    os.remove(sp)
+                except Exception:
+                    pass
+            self.refresh_runpy_view()
+            if hasattr(self, 'show_toast'):
+                self.show_toast('RunPy', f'Deleted: {os.path.basename(sp)}')
+        del_btn.clicked.connect(_do_delete)
         btns.addWidget(run_btn)
         btns.addWidget(imp_btn)
         btns.addWidget(ref_btn)
+        btns.addWidget(del_btn)
         btns.addStretch(1)
         lay.addLayout(btns)
         self.runpy_view = w
