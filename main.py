@@ -9570,7 +9570,6 @@ class YuriUIWindow(QMainWindow):
         anim.start()
         QTimer.singleShot(open_dur + 220, on_open_done)
         try:
-            from PyQt6.QtCore import QTimer
             QTimer.singleShot(0, self._yuriui_pin_gesture_bar)
             QTimer.singleShot(260, self._yuriui_pin_gesture_bar)
         except Exception:
