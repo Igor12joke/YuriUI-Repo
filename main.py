@@ -8589,7 +8589,7 @@ class YuriUIWindow(QMainWindow):
         try:
             import sys, os, re, threading, queue, io, runpy
             from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QTextEdit, QLineEdit, QPushButton, QLabel
-            from PyQt6.QtCore import QTimer
+            from PyQt6.QtCore import QTimer, QObject, pyqtSignal, Qt
             if not script_path or not os.path.isfile(script_path):
                 return
             ansi_re = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
@@ -8615,8 +8615,13 @@ class YuriUIWindow(QMainWindow):
             inp_row.addWidget(send_btn)
             lay.addLayout(inp_row)
             out_q = queue.Queue()
-            state = {'rc': None, 'done': False, 'waiting': False, 'value': None}
-            ev = threading.Event()
+            done_state = {'rc': None, 'done': False}
+            class _Bridge(QObject):
+                ask_input = pyqtSignal(str)
+            bridge = _Bridge(dlg)
+            ask_lock = threading.Lock()
+            ask_ev = threading.Event()
+            ask_res = {'val': None, 'cancelled': False}
             def _append(txt):
                 if txt:
                     clean = ansi_re.sub('', txt)
@@ -8625,6 +8630,30 @@ class YuriUIWindow(QMainWindow):
                     cur.insertText(clean)
                     term.setTextCursor(cur)
                     term.ensureCursorVisible()
+            def _on_ask_input(prompt_text):
+                if done_state['done']:
+                    ask_res['cancelled'] = True
+                    ask_ev.set()
+                    return
+                if prompt_text:
+                    _append(prompt_text)
+                from PyQt6.QtWidgets import QInputDialog
+                val, ok = QInputDialog.getText(dlg, 'input()', prompt_text or 'Input:', QLineEdit.EchoMode.Normal, '')
+                if not ok:
+                    ask_res['cancelled'] = True
+                    ask_res['val'] = None
+                else:
+                    ask_res['cancelled'] = False
+                    ask_res['val'] = str(val)
+                    _append(str(val) + '\n')
+                ask_ev.set()
+            bridge.ask_input.connect(_on_ask_input, Qt.ConnectionType.QueuedConnection)
+            def _send_inline():
+                line = inp.text()
+                inp.clear()
+                _append(line + '\n')
+            send_btn.clicked.connect(_send_inline)
+            inp.returnPressed.connect(_send_inline)
             class _UiStream(io.TextIOBase):
                 def write(self, s):
                     if s:
@@ -8633,29 +8662,19 @@ class YuriUIWindow(QMainWindow):
                 def flush(self):
                     pass
             def _ui_input(prompt=''):
-                if prompt:
-                    out_q.put(str(prompt))
-                ev.clear()
-                state['value'] = None
-                state['waiting'] = True
-                while not ev.wait(0.1):
-                    if state['done']:
+                with ask_lock:
+                    if done_state['done']:
                         raise EOFError()
-                state['waiting'] = False
-                val = state['value']
-                if val is None:
-                    raise EOFError()
-                return str(val)
-            def _send_line():
-                if state['done'] or not state['waiting']:
-                    return
-                line = inp.text()
-                inp.clear()
-                _append(line + '\n')
-                state['value'] = line
-                ev.set()
-            send_btn.clicked.connect(_send_line)
-            inp.returnPressed.connect(_send_line)
+                    ask_ev.clear()
+                    ask_res['val'] = None
+                    ask_res['cancelled'] = False
+                    bridge.ask_input.emit(str(prompt or ''))
+                    while not ask_ev.wait(0.1):
+                        if done_state['done']:
+                            raise EOFError()
+                    if ask_res['cancelled'] or ask_res['val'] is None:
+                        raise EOFError()
+                    return ask_res['val']
             def _worker():
                 import builtins
                 stream = _UiStream()
@@ -8676,9 +8695,9 @@ class YuriUIWindow(QMainWindow):
                     rc = 1
                 finally:
                     sys.stdout, sys.stderr, builtins.input, sys.argv = orig_out, orig_err, orig_in, orig_argv
-                    state['rc'] = rc
-                    state['done'] = True
-                    ev.set()
+                    done_state['rc'] = rc
+                    done_state['done'] = True
+                    ask_ev.set()
                     out_q.put(None)
             threading.Thread(target=_worker, daemon=True).start()
             timer = QTimer(dlg)
@@ -8697,18 +8716,17 @@ class YuriUIWindow(QMainWindow):
                     timer.stop()
                     inp.setEnabled(False)
                     send_btn.setEnabled(False)
-                    _append(f'\n[Process exited with code {state["rc"]}]\n')
+                    _append(f'\n[Process exited with code {done_state["rc"]}]\n')
             timer.timeout.connect(_poll)
             timer.start(25)
             def _cleanup():
-                state['done'] = True
-                ev.set()
+                done_state['done'] = True
+                ask_ev.set()
                 try:
                     timer.stop()
                 except Exception:
                     pass
             dlg.finished.connect(lambda _r: _cleanup())
-            inp.setFocus()
             dlg.exec()
         except Exception as e:
             if hasattr(self, 'show_toast'):
