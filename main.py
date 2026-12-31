@@ -8587,17 +8587,18 @@ class YuriUIWindow(QMainWindow):
 
     def _yuriui_open_py_stdin_runner(self, script_path):
         try:
-            import sys, os, pty, select, subprocess, threading, queue
+            import sys, os, re, threading, queue, io, runpy
             from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QTextEdit, QLineEdit, QPushButton, QLabel
             from PyQt6.QtCore import QTimer
             if not script_path or not os.path.isfile(script_path):
                 return
+            ansi_re = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
             dlg = QDialog(self)
             dlg.setWindowTitle(f'RunPy: {os.path.basename(script_path)}')
             dlg.resize(620, 440)
             dlg.setStyleSheet('QDialog { background: #0f172a; color: #e2e8f0; }')
             lay = QVBoxLayout(dlg)
-            hdr = QLabel(f'PTY stdin/stdout -- {os.path.basename(script_path)}')
+            hdr = QLabel(f'Interactive Python Runner -- {os.path.basename(script_path)}')
             hdr.setStyleSheet('color: #38bdf8; font-weight: 700;')
             lay.addWidget(hdr)
             term = QTextEdit(dlg)
@@ -8613,94 +8614,93 @@ class YuriUIWindow(QMainWindow):
             inp_row.addWidget(inp, 1)
             inp_row.addWidget(send_btn)
             lay.addLayout(inp_row)
-            master_fd, slave_fd = pty.openpty()
-            env = os.environ.copy()
-            env['PYTHONUNBUFFERED'] = '1'
-            env['TERM'] = 'xterm-256color'
-            proc = subprocess.Popen(
-                [sys.executable or 'python3', '-u', script_path],
-                stdin=slave_fd,
-                stdout=slave_fd,
-                stderr=slave_fd,
-                close_fds=True,
-                env=env,
-            )
-            try:
-                os.close(slave_fd)
-            except Exception:
-                pass
+            out_q = queue.Queue()
+            in_q = queue.Queue()
+            done_state = {'rc': None, 'done': False}
             def _append(txt):
                 if txt:
+                    clean = ansi_re.sub('', txt)
                     cur = term.textCursor()
                     cur.movePosition(cur.MoveOperation.End)
-                    cur.insertText(txt)
+                    cur.insertText(clean)
                     term.setTextCursor(cur)
                     term.ensureCursorVisible()
+            class _UiStream(io.TextIOBase):
+                def write(self, s):
+                    if s:
+                        out_q.put(str(s))
+                    return len(s)
+                def flush(self):
+                    pass
+            def _ui_input(prompt=''):
+                if prompt:
+                    out_q.put(str(prompt))
+                while True:
+                    if done_state['done']:
+                        raise EOFError()
+                    try:
+                        return in_q.get(timeout=0.1)
+                    except queue.Empty:
+                        continue
             def _send_line():
-                if proc.poll() is not None:
+                if done_state['done']:
                     return
                 line = inp.text()
                 inp.clear()
-                try:
-                    os.write(master_fd, (line + '\r').encode('utf-8', errors='replace'))
-                except Exception:
-                    pass
+                _append(line + '\n')
+                in_q.put(line)
             send_btn.clicked.connect(_send_line)
             inp.returnPressed.connect(_send_line)
-            q = queue.Queue()
-            stop_ev = threading.Event()
-            def _reader():
+            def _worker():
+                import builtins
+                stream = _UiStream()
+                orig_out, orig_err, orig_in = sys.stdout, sys.stderr, builtins.input
+                orig_argv = list(sys.argv)
+                rc = 0
                 try:
-                    while not stop_ev.is_set():
-                        r, _, _ = select.select([master_fd], [], [], 0.05)
-                        if not r:
-                            if proc.poll() is not None:
-                                break
-                            continue
-                        try:
-                            data = os.read(master_fd, 4096)
-                        except OSError:
-                            break
-                        if not data:
-                            break
-                        q.put(data.decode('utf-8', errors='replace').replace('\r\n', '\n').replace('\r', '\n'))
+                    sys.stdout = stream
+                    sys.stderr = stream
+                    builtins.input = _ui_input
+                    sys.argv = [script_path]
+                    runpy.run_path(script_path, run_name='__main__')
+                except SystemExit as se:
+                    rc = se.code if isinstance(se.code, int) else 0
                 except Exception:
-                    pass
-                q.put(None)
-            threading.Thread(target=_reader, daemon=True).start()
+                    import traceback
+                    stream.write(traceback.format_exc())
+                    rc = 1
+                finally:
+                    sys.stdout, sys.stderr, builtins.input, sys.argv = orig_out, orig_err, orig_in, orig_argv
+                    done_state['rc'] = rc
+                    done_state['done'] = True
+                    out_q.put(None)
+            threading.Thread(target=_worker, daemon=True).start()
             timer = QTimer(dlg)
             def _poll():
                 buf = []
-                done = False
-                while not q.empty():
-                    item = q.get_nowait()
+                finished = False
+                while not out_q.empty():
+                    item = out_q.get_nowait()
                     if item is None:
-                        done = True
+                        finished = True
                         break
                     buf.append(item)
                 if buf:
                     _append(''.join(buf))
-                if done:
+                if finished:
                     timer.stop()
-                    rc = proc.poll()
-                    _append(f'\n[Process exited with code {rc}]\n')
+                    inp.setEnabled(False)
+                    send_btn.setEnabled(False)
+                    _append(f'\n[Process exited with code {done_state["rc"]}]\n')
             timer.timeout.connect(_poll)
             timer.start(25)
             def _cleanup():
-                stop_ev.set()
+                done_state['done'] = True
+                in_q.put('')
                 try:
                     timer.stop()
                 except Exception:
                     pass
-                try:
-                    os.close(master_fd)
-                except Exception:
-                    pass
-                if proc.poll() is None:
-                    try:
-                        proc.terminate()
-                    except Exception:
-                        pass
             dlg.finished.connect(lambda _r: _cleanup())
             inp.setFocus()
             dlg.exec()
