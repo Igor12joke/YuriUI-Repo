@@ -8588,40 +8588,83 @@ class YuriUIWindow(QMainWindow):
     def _yuriui_open_py_stdin_runner(self, script_path):
         try:
             import sys, os, re, threading, queue, io, runpy
-            from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QTextEdit, QLineEdit, QPushButton, QLabel
-            from PyQt6.QtCore import QTimer, QObject, pyqtSignal, Qt
+            from PyQt6.QtWidgets import QFrame, QVBoxLayout, QHBoxLayout, QTextEdit, QLineEdit, QPushButton, QLabel
+            from PyQt6.QtCore import QTimer
             if not script_path or not os.path.isfile(script_path):
                 return
+            canvas = getattr(self, 'canvas_view', None) or getattr(self, 'runpy_view', None) or self
+            card = getattr(self, '_runpy_canvas_card', None)
+            if card is None:
+                card = QFrame(canvas)
+                card.setObjectName('RunPyCanvasCard')
+                card.setStyleSheet(
+                    'QFrame#RunPyCanvasCard { background: rgba(2,6,23,0.96); border: 1.5px solid #38bdf8; border-radius: 16px; }'
+                )
+                clay = QVBoxLayout(card)
+                clay.setContentsMargins(14, 12, 14, 12)
+                clay.setSpacing(8)
+                top = QHBoxLayout()
+                lbl = QLabel('RunPy Canvas')
+                lbl.setStyleSheet('color: #38bdf8; font-weight: 700; font-size: 14px;')
+                stop_btn = QPushButton('Stop')
+                close_btn = QPushButton('Close')
+                for b in (stop_btn, close_btn):
+                    b.setStyleSheet('QPushButton { background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 8px; padding: 5px 12px; }')
+                top.addWidget(lbl)
+                top.addStretch(1)
+                top.addWidget(stop_btn)
+                top.addWidget(close_btn)
+                clay.addLayout(top)
+                term = QTextEdit(card)
+                term.setReadOnly(True)
+                term.setStyleSheet('QTextEdit { background: #0f172a; color: #e2e8f0; font-family: monospace; font-size: 13px; border: 1px solid #334155; border-radius: 10px; padding: 8px; }')
+                clay.addWidget(term, 1)
+                prompt_lbl = QLabel('Ready')
+                prompt_lbl.setStyleSheet('color: #94a3b8; font-size: 12px;')
+                clay.addWidget(prompt_lbl)
+                row = QHBoxLayout()
+                inp = QLineEdit(card)
+                inp.setPlaceholderText('Enter value for input() and press Enter...')
+                inp.setStyleSheet('QLineEdit { background: #1e293b; color: #f8fafc; border: 1px solid #38bdf8; border-radius: 8px; padding: 8px 10px; font-family: monospace; }')
+                send_btn = QPushButton('Send')
+                send_btn.setStyleSheet('QPushButton { background: #0284c7; color: #ffffff; border-radius: 8px; padding: 8px 16px; font-weight: 700; }')
+                row.addWidget(inp, 1)
+                row.addWidget(send_btn)
+                clay.addLayout(row)
+                if canvas.layout() is not None and canvas is not self:
+                    canvas.layout().addWidget(card, 1)
+                else:
+                    w = max(460, self.width() - 80)
+                    h = max(320, self.height() - 140)
+                    card.setGeometry(40, 70, w, h)
+                self._runpy_canvas_card = card
+                self._runpy_term = term
+                self._runpy_lbl = lbl
+                self._runpy_prompt_lbl = prompt_lbl
+                self._runpy_inp = inp
+                self._runpy_send_btn = send_btn
+                self._runpy_stop_btn = stop_btn
+                close_btn.clicked.connect(card.hide)
+            card = self._runpy_canvas_card
+            term = self._runpy_term
+            lbl = self._runpy_lbl
+            prompt_lbl = self._runpy_prompt_lbl
+            inp = self._runpy_inp
+            send_btn = self._runpy_send_btn
+            stop_btn = self._runpy_stop_btn
+            if canvas is self:
+                card.setGeometry(40, 70, max(460, self.width() - 80), max(320, self.height() - 140))
+            lbl.setText(f'RunPy Canvas -- {os.path.basename(script_path)}')
+            prompt_lbl.setText('Running...')
+            term.clear()
+            inp.setEnabled(True)
+            send_btn.setEnabled(True)
+            card.show()
+            card.raise_()
             ansi_re = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
-            dlg = QDialog(self)
-            dlg.setWindowTitle(f'RunPy: {os.path.basename(script_path)}')
-            dlg.resize(620, 440)
-            dlg.setStyleSheet('QDialog { background: #0f172a; color: #e2e8f0; }')
-            lay = QVBoxLayout(dlg)
-            hdr = QLabel(f'Interactive Python Runner -- {os.path.basename(script_path)}')
-            hdr.setStyleSheet('color: #38bdf8; font-weight: 700;')
-            lay.addWidget(hdr)
-            term = QTextEdit(dlg)
-            term.setReadOnly(True)
-            term.setStyleSheet('QTextEdit { background: #020617; color: #e2e8f0; font-family: monospace; font-size: 13px; border: 1px solid #334155; border-radius: 8px; padding: 8px; }')
-            lay.addWidget(term, 1)
-            inp_row = QHBoxLayout()
-            inp = QLineEdit(dlg)
-            inp.setPlaceholderText('Type input for input() and press Enter...')
-            inp.setStyleSheet('QLineEdit { background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 8px; font-family: monospace; }')
-            send_btn = QPushButton('Send')
-            send_btn.setStyleSheet('QPushButton { background: #0284c7; color: #ffffff; border-radius: 6px; padding: 8px 14px; font-weight: 700; }')
-            inp_row.addWidget(inp, 1)
-            inp_row.addWidget(send_btn)
-            lay.addLayout(inp_row)
             out_q = queue.Queue()
-            done_state = {'rc': None, 'done': False}
-            class _Bridge(QObject):
-                ask_input = pyqtSignal(str)
-            bridge = _Bridge(dlg)
-            ask_lock = threading.Lock()
-            ask_ev = threading.Event()
-            ask_res = {'val': None, 'cancelled': False}
+            state = {'rc': None, 'done': False, 'waiting': False, 'value': None}
+            ev = threading.Event()
             def _append(txt):
                 if txt:
                     clean = ansi_re.sub('', txt)
@@ -8630,30 +8673,40 @@ class YuriUIWindow(QMainWindow):
                     cur.insertText(clean)
                     term.setTextCursor(cur)
                     term.ensureCursorVisible()
-            def _on_ask_input(prompt_text):
-                if done_state['done']:
-                    ask_res['cancelled'] = True
-                    ask_ev.set()
+            def _ui_input(prompt=''):
+                p = str(prompt or '')
+                if p:
+                    out_q.put(p)
+                ev.clear()
+                state['value'] = None
+                state['waiting'] = True
+                while not ev.wait(0.1):
+                    if state['done']:
+                        raise EOFError()
+                state['waiting'] = False
+                val = state['value']
+                if val is None:
+                    raise EOFError()
+                return str(val)
+            def _send_line():
+                if state['done'] or not state['waiting']:
                     return
-                if prompt_text:
-                    _append(prompt_text)
-                from PyQt6.QtWidgets import QInputDialog
-                val, ok = QInputDialog.getText(dlg, 'input()', prompt_text or 'Input:', QLineEdit.EchoMode.Normal, '')
-                if not ok:
-                    ask_res['cancelled'] = True
-                    ask_res['val'] = None
-                else:
-                    ask_res['cancelled'] = False
-                    ask_res['val'] = str(val)
-                    _append(str(val) + '\n')
-                ask_ev.set()
-            bridge.ask_input.connect(_on_ask_input, Qt.ConnectionType.QueuedConnection)
-            def _send_inline():
                 line = inp.text()
                 inp.clear()
                 _append(line + '\n')
-            send_btn.clicked.connect(_send_inline)
-            inp.returnPressed.connect(_send_inline)
+                state['value'] = line
+                ev.set()
+            def _stop_proc():
+                state['done'] = True
+                ev.set()
+            for sig in (send_btn.clicked, inp.returnPressed, stop_btn.clicked):
+                try:
+                    sig.disconnect()
+                except Exception:
+                    pass
+            send_btn.clicked.connect(_send_line)
+            inp.returnPressed.connect(_send_line)
+            stop_btn.clicked.connect(_stop_proc)
             class _UiStream(io.TextIOBase):
                 def write(self, s):
                     if s:
@@ -8661,20 +8714,6 @@ class YuriUIWindow(QMainWindow):
                     return len(s)
                 def flush(self):
                     pass
-            def _ui_input(prompt=''):
-                with ask_lock:
-                    if done_state['done']:
-                        raise EOFError()
-                    ask_ev.clear()
-                    ask_res['val'] = None
-                    ask_res['cancelled'] = False
-                    bridge.ask_input.emit(str(prompt or ''))
-                    while not ask_ev.wait(0.1):
-                        if done_state['done']:
-                            raise EOFError()
-                    if ask_res['cancelled'] or ask_res['val'] is None:
-                        raise EOFError()
-                    return ask_res['val']
             def _worker():
                 import builtins
                 stream = _UiStream()
@@ -8695,12 +8734,19 @@ class YuriUIWindow(QMainWindow):
                     rc = 1
                 finally:
                     sys.stdout, sys.stderr, builtins.input, sys.argv = orig_out, orig_err, orig_in, orig_argv
-                    done_state['rc'] = rc
-                    done_state['done'] = True
-                    ask_ev.set()
+                    state['rc'] = rc
+                    state['done'] = True
+                    ev.set()
                     out_q.put(None)
             threading.Thread(target=_worker, daemon=True).start()
-            timer = QTimer(dlg)
+            timer = getattr(self, '_runpy_timer', None)
+            if timer is not None:
+                try:
+                    timer.stop()
+                except Exception:
+                    pass
+            timer = QTimer(self)
+            self._runpy_timer = timer
             def _poll():
                 buf = []
                 finished = False
@@ -8712,22 +8758,17 @@ class YuriUIWindow(QMainWindow):
                     buf.append(item)
                 if buf:
                     _append(''.join(buf))
+                if state['waiting']:
+                    prompt_lbl.setText('Waiting for input()...')
                 if finished:
                     timer.stop()
                     inp.setEnabled(False)
                     send_btn.setEnabled(False)
-                    _append(f'\n[Process exited with code {done_state["rc"]}]\n')
+                    prompt_lbl.setText(f'Exited ({state["rc"]})')
+                    _append(f'\n[Process exited with code {state["rc"]}]\n')
             timer.timeout.connect(_poll)
             timer.start(25)
-            def _cleanup():
-                done_state['done'] = True
-                ask_ev.set()
-                try:
-                    timer.stop()
-                except Exception:
-                    pass
-            dlg.finished.connect(lambda _r: _cleanup())
-            dlg.exec()
+            inp.setFocus()
         except Exception as e:
             if hasattr(self, 'show_toast'):
                 self.show_toast('RunPy', f'Runner failed: {e}')
