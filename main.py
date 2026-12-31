@@ -8615,8 +8615,8 @@ class YuriUIWindow(QMainWindow):
             inp_row.addWidget(send_btn)
             lay.addLayout(inp_row)
             out_q = queue.Queue()
-            in_q = queue.Queue()
-            done_state = {'rc': None, 'done': False}
+            state = {'rc': None, 'done': False, 'waiting': False, 'value': None}
+            ev = threading.Event()
             def _append(txt):
                 if txt:
                     clean = ansi_re.sub('', txt)
@@ -8635,20 +8635,25 @@ class YuriUIWindow(QMainWindow):
             def _ui_input(prompt=''):
                 if prompt:
                     out_q.put(str(prompt))
-                while True:
-                    if done_state['done']:
+                ev.clear()
+                state['value'] = None
+                state['waiting'] = True
+                while not ev.wait(0.1):
+                    if state['done']:
                         raise EOFError()
-                    try:
-                        return in_q.get(timeout=0.1)
-                    except queue.Empty:
-                        continue
+                state['waiting'] = False
+                val = state['value']
+                if val is None:
+                    raise EOFError()
+                return str(val)
             def _send_line():
-                if done_state['done']:
+                if state['done'] or not state['waiting']:
                     return
                 line = inp.text()
                 inp.clear()
                 _append(line + '\n')
-                in_q.put(line)
+                state['value'] = line
+                ev.set()
             send_btn.clicked.connect(_send_line)
             inp.returnPressed.connect(_send_line)
             def _worker():
@@ -8671,8 +8676,9 @@ class YuriUIWindow(QMainWindow):
                     rc = 1
                 finally:
                     sys.stdout, sys.stderr, builtins.input, sys.argv = orig_out, orig_err, orig_in, orig_argv
-                    done_state['rc'] = rc
-                    done_state['done'] = True
+                    state['rc'] = rc
+                    state['done'] = True
+                    ev.set()
                     out_q.put(None)
             threading.Thread(target=_worker, daemon=True).start()
             timer = QTimer(dlg)
@@ -8691,12 +8697,12 @@ class YuriUIWindow(QMainWindow):
                     timer.stop()
                     inp.setEnabled(False)
                     send_btn.setEnabled(False)
-                    _append(f'\n[Process exited with code {done_state["rc"]}]\n')
+                    _append(f'\n[Process exited with code {state["rc"]}]\n')
             timer.timeout.connect(_poll)
             timer.start(25)
             def _cleanup():
-                done_state['done'] = True
-                in_q.put('')
+                state['done'] = True
+                ev.set()
                 try:
                     timer.stop()
                 except Exception:
