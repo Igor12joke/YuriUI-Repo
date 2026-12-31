@@ -9019,6 +9019,95 @@ class YuriUIWindow(QMainWindow):
             stack.addWidget(w)
         self.refresh_runpy_view()
 
+    def _yuriui_trigger_easter_egg(self):
+        try:
+            self._yuriui_py_egg_taps = int(getattr(self, '_yuriui_py_egg_taps', 0) or 0) + 1
+            if self._yuriui_py_egg_taps < 3:
+                return
+            self._yuriui_py_egg_taps = 0
+            self._yuriui_open_bad_apple_egg()
+        except Exception:
+            pass
+
+    def _yuriui_open_bad_apple_egg(self):
+        try:
+            import os
+            from PyQt6.QtWidgets import QFrame, QVBoxLayout, QHBoxLayout, QLabel, QPushButton
+            from PyQt6.QtCore import Qt, QUrl
+            base_dir = os.path.dirname(os.path.abspath(__file__))
+            vid_path = os.path.join(base_dir, 'data', '5d1s5v.mp4')
+            top_pad = max(52, int(getattr(self, 'status_bar_height', 0) or 0) + 12)
+            bot_pad = max(48, int(getattr(self, 'gesture_bar_height', 0) or 0) + 14)
+            card = getattr(self, '_bad_apple_card', None)
+            if card is None:
+                card = QFrame(self)
+                card.setObjectName('BadAppleEggCard')
+                card.setStyleSheet(
+                    'QFrame#BadAppleEggCard { background: #050505; border: 2px solid #e2e8f0; border-radius: 16px; }'
+                )
+                lay = QVBoxLayout(card)
+                lay.setContentsMargins(12, 10, 12, 10)
+                lay.setSpacing(8)
+                hdr = QHBoxLayout()
+                title = QLabel('Bad Apple // 5d1s5v.mp4')
+                title.setStyleSheet('color: #f8fafc; font-weight: 700; font-size: 14px;')
+                close_btn = QPushButton('Close')
+                close_btn.setStyleSheet('QPushButton { background: #1e293b; color: #f8fafc; border: 1px solid #64748b; border-radius: 8px; padding: 5px 12px; }')
+                hdr.addWidget(title)
+                hdr.addStretch(1)
+                hdr.addWidget(close_btn)
+                lay.addLayout(hdr)
+                player_ok = False
+                try:
+                    from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput
+                    from PyQt6.QtMultimediaWidgets import QVideoWidget
+                    vw = QVideoWidget(card)
+                    vw.setStyleSheet('background: #000000; border-radius: 10px;')
+                    lay.addWidget(vw, 1)
+                    audio = QAudioOutput(card)
+                    player = QMediaPlayer(card)
+                    player.setAudioOutput(audio)
+                    player.setVideoOutput(vw)
+                    self._bad_apple_player = player
+                    self._bad_apple_audio = audio
+                    player_ok = True
+                except Exception:
+                    player_ok = False
+                status_lbl = QLabel('')
+                status_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                status_lbl.setStyleSheet('color: #cbd5e1; font-family: monospace; font-size: 12px;')
+                lay.addWidget(status_lbl)
+                def _close_egg():
+                    p = getattr(self, '_bad_apple_player', None)
+                    if p is not None:
+                        try:
+                            p.stop()
+                        except Exception:
+                            pass
+                    card.hide()
+                close_btn.clicked.connect(_close_egg)
+                self._bad_apple_card = card
+                self._bad_apple_status = status_lbl
+                self._bad_apple_player_ok = player_ok
+            w = max(360, self.width() - 48)
+            h = max(240, self.height() - top_pad - bot_pad)
+            card.setGeometry(24, top_pad, w, h)
+            card.show()
+            card.raise_()
+            if not os.path.isfile(vid_path):
+                self._bad_apple_status.setText(f'Put Bad Apple video at: {vid_path}')
+                return
+            if getattr(self, '_bad_apple_player_ok', False):
+                self._bad_apple_status.setText('Playing data/5d1s5v.mp4')
+                p = self._bad_apple_player
+                p.setSource(QUrl.fromLocalFile(vid_path))
+                p.play()
+            else:
+                self._bad_apple_status.setText(f'QtMultimedia unavailable; file ready: {vid_path}')
+        except Exception as e:
+            if hasattr(self, 'show_toast'):
+                self.show_toast('Bad Apple', f'Egg error: {e}')
+
     def _yuriui_open_runpy_launcher(self):
         try:
             import glob, json
