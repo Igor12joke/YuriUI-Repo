@@ -5395,6 +5395,19 @@ class YuriUIWindow(QMainWindow):
         d_lay.addWidget(b_set)
         d_lay.addWidget(b_wal)
         d_lay.addWidget(b_store)
+        b_runpy = QPushButton('RunPy')
+        b_runpy.setToolTip('RunPy - Python Scripts')
+        b_runpy.setFixedSize(58, 58)
+        b_runpy.setCursor(Qt.CursorShape.PointingHandCursor)
+        b_runpy.setStyleSheet(
+            'QPushButton { background: rgba(15,23,42,0.82); color: #38bdf8; '
+            'border: 1px solid rgba(56,189,248,0.45); border-radius: 16px; '
+            'font-weight: 700; font-size: 12px; }'
+            'QPushButton:hover { background: rgba(30,41,59,0.96); border-color: #7dd3fc; }'
+        )
+        b_runpy.clicked.connect(self._yuriui_open_runpy_launcher)
+        d_lay.addWidget(b_runpy)
+        self.dock_b_runpy = b_runpy
         dock.setFixedWidth(min(400, self.W - 20))
         lay.addWidget(dock, 0, Qt.AlignmentFlag.AlignHCenter)
 
@@ -8622,6 +8635,86 @@ class YuriUIWindow(QMainWindow):
             dlg.show()
         except Exception:
             pass
+
+    def _yuriui_open_runpy_launcher(self):
+        try:
+            import glob, json
+            from PyQt6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton
+            base_dir = os.path.dirname(os.path.abspath(__file__))
+            candidates = []
+            seen = set()
+            meta_path = os.path.join(base_dir, 'yuriui_data', 'py_apps', 'apps.json')
+            if os.path.isfile(meta_path):
+                try:
+                    with open(meta_path, 'r', encoding='utf-8') as mf:
+                        meta = json.load(mf)
+                    if isinstance(meta, list):
+                        for it in meta:
+                            if isinstance(it, dict) and it.get('path') and os.path.isfile(it['path']):
+                                rp = os.path.abspath(it['path'])
+                                if rp not in seen:
+                                    seen.add(rp)
+                                    candidates.append((str(it.get('name') or os.path.basename(rp)), rp))
+                except Exception:
+                    pass
+            for it in (getattr(self, 'installed_py_apps', None) or []):
+                if isinstance(it, dict) and it.get('path') and os.path.isfile(it['path']):
+                    rp = os.path.abspath(it['path'])
+                    if rp not in seen:
+                        seen.add(rp)
+                        candidates.append((str(it.get('name') or os.path.basename(rp)), rp))
+            for pattern in ('yuriui_data/py_apps/*.py', 'yuriui_data/YFS/**/*.py', 'apps/**/*.py'):
+                for p in glob.glob(os.path.join(base_dir, pattern), recursive=True):
+                    rp = os.path.abspath(p)
+                    if rp not in seen:
+                        seen.add(rp)
+                        candidates.append((os.path.basename(rp), rp))
+            dlg = QDialog(self)
+            dlg.setWindowTitle('RunPy')
+            dlg.resize(460, 360)
+            dlg.setStyleSheet('QDialog { background: #0f172a; color: #e2e8f0; }')
+            lay = QVBoxLayout(dlg)
+            lay.addWidget(QLabel('Installed Python Scripts (Store / py_apps):'))
+            lst = QListWidget(dlg)
+            lst.setStyleSheet('QListWidget { background: #020617; color: #f8fafc; border: 1px solid #334155; border-radius: 8px; padding: 6px; }')
+            for label, rp in candidates:
+                item = QListWidgetItem(f'{label}  --  {os.path.basename(rp)}')
+                item.setData(Qt.ItemDataRole.UserRole, rp)
+                lst.addItem(item)
+            if lst.count() > 0:
+                lst.setCurrentRow(0)
+            lay.addWidget(lst)
+            btns = QHBoxLayout()
+            run_btn = QPushButton('Run (stdin)')
+            imp_btn = QPushButton('+.py')
+            cls_btn = QPushButton('Close')
+            for b in (run_btn, imp_btn, cls_btn):
+                b.setStyleSheet('QPushButton { background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 8px; padding: 8px 14px; }')
+            def _do_run():
+                cur = lst.currentItem()
+                if not cur:
+                    return
+                script_path = cur.data(Qt.ItemDataRole.UserRole)
+                dlg.accept()
+                if hasattr(self, '_yuriui_open_py_stdin_runner'):
+                    self._yuriui_open_py_stdin_runner(script_path)
+            def _do_import():
+                dlg.close()
+                if hasattr(self, '_yurios_import_py_to_store'):
+                    self._yurios_import_py_to_store()
+            run_btn.clicked.connect(_do_run)
+            lst.itemDoubleClicked.connect(lambda _i: _do_run())
+            imp_btn.clicked.connect(_do_import)
+            cls_btn.clicked.connect(dlg.reject)
+            btns.addWidget(run_btn)
+            btns.addWidget(imp_btn)
+            btns.addStretch(1)
+            btns.addWidget(cls_btn)
+            lay.addLayout(btns)
+            dlg.exec()
+        except Exception as e:
+            if hasattr(self, 'show_toast'):
+                self.show_toast(f'RunPy error: {e}')
 
     def _yuriui_remaster_app_anim(self, view_widget, origin_rect=None, opening: bool = True):
         """Remastered open/close animation inspired by 1000127338.mp4: smooth geometry + opacity without effect churn."""
