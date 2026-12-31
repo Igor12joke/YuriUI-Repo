@@ -8722,10 +8722,94 @@ class YuriUIWindow(QMainWindow):
             sp = cur.data(Qt.ItemDataRole.UserRole)
             if hasattr(self, '_yuriui_open_py_stdin_runner'):
                 self._yuriui_open_py_stdin_runner(sp)
-        def _do_import():
-            if hasattr(self, '_yurios_import_py_to_store'):
-                self._yurios_import_py_to_store()
+        picker_box = QWidget(w)
+        picker_box.setStyleSheet('QWidget { background: #020617; border: 1px solid #38bdf8; border-radius: 10px; padding: 10px; }')
+        picker_lay = QVBoxLayout(picker_box)
+        picker_lay.setContentsMargins(10, 10, 10, 10)
+        picker_lay.setSpacing(6)
+        picker_lbl = QLabel('Select .py from YFS (yuriui_data/YFS):')
+        picker_lbl.setStyleSheet('color: #7dd3fc; font-weight: 600;')
+        picker_lay.addWidget(picker_lbl)
+        picker_lst = QListWidget(picker_box)
+        picker_lst.setMaximumHeight(160)
+        picker_lay.addWidget(picker_lst)
+        picker_row = QHBoxLayout()
+        pick_ok_btn = QPushButton('Install Selected')
+        pick_cancel_btn = QPushButton('Cancel')
+        for pb in (pick_ok_btn, pick_cancel_btn):
+            pb.setStyleSheet('QPushButton { background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 6px 12px; }')
+        picker_row.addWidget(pick_ok_btn)
+        picker_row.addWidget(pick_cancel_btn)
+        picker_row.addStretch(1)
+        picker_lay.addLayout(picker_row)
+        picker_box.hide()
+        lay.insertWidget(3, picker_box)
+        def _finish_import_yfs(src_path):
+            if not src_path or not os.path.isfile(src_path):
+                return
+            from PyQt6.QtWidgets import QInputDialog, QLineEdit
+            import json, shutil
+            default_name = os.path.splitext(os.path.basename(src_path))[0] or 'PythonApp'
+            app_name, ok = QInputDialog.getText(
+                self, 'App Name', 'How should this app be named?', QLineEdit.EchoMode.Normal, default_name
+            )
+            if not ok:
+                return
+            clean_name = ' '.join(str(app_name or '').strip().split()) or default_name
+            safe_slug = ''.join(ch if ch.isalnum() or ch in ('_', '-') else '_' for ch in clean_name).strip('_') or 'py_app'
+            base_dir = os.path.dirname(os.path.abspath(__file__))
+            apps_dir = os.path.join(base_dir, 'yuriui_data', 'py_apps')
+            os.makedirs(apps_dir, exist_ok=True)
+            dst_path = os.path.join(apps_dir, f'{safe_slug}.py')
+            shutil.copy2(src_path, dst_path)
+            meta_path = os.path.join(apps_dir, 'apps.json')
+            apps_list = list(getattr(self, 'installed_py_apps', None) or [])
+            if os.path.isfile(meta_path):
+                try:
+                    with open(meta_path, 'r', encoding='utf-8') as mf:
+                        loaded = json.load(mf)
+                    if isinstance(loaded, list):
+                        apps_list = loaded
+                except Exception:
+                    pass
+            entry = {'name': clean_name, 'slug': safe_slug, 'path': dst_path, 'source': src_path}
+            apps_list = [x for x in apps_list if not (isinstance(x, dict) and (x.get('slug') == safe_slug or x.get('name') == clean_name))]
+            apps_list.append(entry)
+            self.installed_py_apps = apps_list
+            try:
+                with open(meta_path, 'w', encoding='utf-8') as mf:
+                    json.dump(apps_list, mf, ensure_ascii=False, indent=2)
+            except Exception:
+                pass
+            picker_box.hide()
             self.refresh_runpy_view()
+            if hasattr(self, 'show_toast'):
+                self.show_toast(f'Installed: {clean_name}')
+        def _do_import():
+            import glob
+            from PyQt6.QtWidgets import QListWidgetItem
+            if picker_box.isVisible():
+                picker_box.hide()
+                return
+            base_dir = os.path.dirname(os.path.abspath(__file__))
+            yfs_root = os.path.join(base_dir, 'yuriui_data', 'YFS')
+            picker_lst.clear()
+            found = sorted(glob.glob(os.path.join(yfs_root, '**', '*.py'), recursive=True)) if os.path.isdir(yfs_root) else []
+            for p in found:
+                rel = os.path.relpath(p, yfs_root)
+                it = QListWidgetItem(rel)
+                it.setData(Qt.ItemDataRole.UserRole, p)
+                picker_lst.addItem(it)
+            if picker_lst.count() > 0:
+                picker_lst.setCurrentRow(0)
+            picker_box.show()
+        def _pick_confirm():
+            cur = picker_lst.currentItem()
+            if cur:
+                _finish_import_yfs(cur.data(Qt.ItemDataRole.UserRole))
+        pick_ok_btn.clicked.connect(_pick_confirm)
+        picker_lst.itemDoubleClicked.connect(lambda _i: _pick_confirm())
+        pick_cancel_btn.clicked.connect(picker_box.hide)
         run_btn.clicked.connect(_do_run)
         lst.itemDoubleClicked.connect(lambda _i: _do_run())
         imp_btn.clicked.connect(_do_import)
