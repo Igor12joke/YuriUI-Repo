@@ -5401,15 +5401,19 @@ class YuriUIWindow(QMainWindow):
         d_lay.addWidget(b_set)
         d_lay.addWidget(b_wal)
         d_lay.addWidget(b_store)
-        b_runpy = QPushButton('RunPy')
+        b_runpy = QPushButton()
         b_runpy.setToolTip('RunPy - Python Scripts')
         b_runpy.setFixedSize(58, 58)
         b_runpy.setCursor(Qt.CursorShape.PointingHandCursor)
+        try:
+            b_runpy.setIcon(self._cc_svg_icon('terminal', '#38bdf8', 26))
+            b_runpy.setIconSize(QSize(26, 26))
+        except Exception:
+            b_runpy.setText('Py')
         b_runpy.setStyleSheet(
-            'QPushButton { background: rgba(15,23,42,0.82); color: #38bdf8; '
-            'border: 1px solid rgba(56,189,248,0.45); border-radius: 16px; '
-            'font-weight: 700; font-size: 12px; }'
-            'QPushButton:hover { background: rgba(30,41,59,0.96); border-color: #7dd3fc; }'
+            'QPushButton { background: rgba(15,23,42,0.78); '
+            'border: 1px solid rgba(56,189,248,0.45); border-radius: 16px; }'
+            'QPushButton:hover { background: rgba(30,41,59,0.95); border-color: #7dd3fc; }'
         )
         b_runpy.clicked.connect(lambda: self.animate_to_view('runpy', b_runpy))
         d_lay.addWidget(b_runpy)
